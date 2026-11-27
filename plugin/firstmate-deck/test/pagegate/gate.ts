@@ -78,7 +78,7 @@ const snapshot = async (): Promise<Record<string, string>> => (await frame()).ev
     return `<${tag} ${attrs}>${ticking ? "" : [...e.childNodes].map(canon).filter(Boolean).join("\n")}</${tag}>`;
   };
   const shown = (e: Element | null) => !!e && e.getClientRects().length > 0;
-  const out: Record<string, string> = { "page mode": [...document.body.classList].sort().join(" "), "focus bar": document.getElementById("tn-fbar")!.textContent ?? "", navigator: canon(document.getElementById("tn-fl")!) };
+  const out: Record<string, string> = { "page mode": [...document.body.classList].sort().join(" "), "focus bar": shown(document.getElementById("tn-fbar")) ? document.getElementById("tn-fbar")!.textContent ?? "" : "", navigator: canon(document.getElementById("tn-fl")!) };
   for (const a of document.querySelectorAll("#live article.task")) {
     out[`${a.id} shown`] = `group ${a.closest(".grp")?.id} card ${shown(a)} canvas ${shown(a.querySelector(".cv"))} full ${shown(a.querySelector(".cv-f"))} compact ${shown(a.querySelector(".cv-c"))} open ${[...a.querySelectorAll("details")].filter((d) => d.open).map((d) => d.id).join(",")}`;
     out[`${a.id} content`] = canon(a);

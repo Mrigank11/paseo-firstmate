@@ -1,5 +1,5 @@
 <!doctype html>
-<!--fd-sig:717476f4be1b3d683c67af7c0052d71fbfc0d091-->
+<!--fd-sig:0fce2ca580387fdd6de29e7afa29f9f5b72f3559-->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Deck demo project · status</title>
 <style>
@@ -545,10 +545,9 @@ function fdTouch(list,id){var next=[id].concat(list.filter(function(x){return x!
   // ---- small per-page preferences other scripts keep in this state (the task navigator's fold): saved like the rest, synced
   window.__fdPref=function(k,v){if(arguments.length<2)return S[k];S[k]=v;save();push()};
   window.__fdPrefKeys=function(p){return Object.keys(S).filter(function(k){return k.indexOf(p)===0&&S[k]===1})};
-  function restore(root){q(root,"details[id]").forEach(function(x){if(x.id in S)x.open=!!S[x.id]})}
-  // a fold of a task this tab does not hold is shut because it is empty: that is not the captain's choice, so not stored
-  d.addEventListener("toggle",function(e){var x=e.target;if(!x||!x.id)return;var c=x.closest&&x.closest("#live article.task");
-    if(c&&held.indexOf(c.id.slice(2))<0)return;S[x.id]=x.open?1:0;save()},true);
+  // put the stored choices on folds. On the whole document this leaves the cards alone: how a card's folds stand depends on
+  // whether the tab holds that task, which drawing it already decides (card-script.ts)
+  function restore(root){q(root,"details[id]").forEach(function(x){if(x.id in S&&!(root===d&&x.closest("#live article.task")))x.open=!!S[x.id]})}
   // ---- the six tasks this tab holds: the last opened or focused, then those that need the captain
   function wanted(){var l=S._lru.filter(function(i){return (!M.seq||!!M.cards[i])&&i!==F});if(F)l.unshift(F);
     M.groups.forEach(function(g){if(g.k==="you")g.ids.forEach(function(i){if(l.indexOf(i)<0)l.push(i)})});
@@ -630,10 +629,15 @@ function fdTouch(list,id){var next=[id].concat(list.filter(function(x){return x!
     var cards=b.classList.contains("mr")?[b.closest(".task")]:q(d,"#g-doneu .task");
     cards.forEach(function(t){var h=t&&t.getAttribute("data-h");if(h)R[t.id]=h});
     save();render([]);push()});
-  // ---- opening. A click on a fold of a task not held takes it in (its inside follows); on a held one it just counts as recent
-  d.addEventListener("click",function(e){var s=e.target.closest&&e.target.closest("summary");if(!s)return;
-    var x=s.parentElement,c=x&&x.closest&&x.closest("#live article.task");if(!c)return;var id=c.id.slice(2);
-    if(held.indexOf(id)<0){e.preventDefault();if(x.id){S[x.id]=1}touch(id)}else if(S._lru[0]!==id)touch(id)});
+  // ---- folds. Only the captain's own opening and shutting is a choice (a click; Enter and Space click too): what a redraw
+  // opens or shuts is the page's default and is not stored. A click on a fold of a task not held takes the task in (its
+  // inside follows); on a held one it also counts as recent.
+  d.addEventListener("click",function(e){var s=e.target.closest&&e.target.closest("summary");
+    if(!s||e.defaultPrevented||e.target.closest("a,button"))return;
+    var x=s.parentElement,c=x&&x.closest&&x.closest("#live article.task"),id=c&&c.id.slice(2);
+    if(id&&held.indexOf(id)<0){e.preventDefault();if(x.id)S[x.id]=1;touch(id);return}
+    if(x.id){S[x.id]=x.open?0:1;save()}
+    if(id&&S._lru[0]!==id)setTimeout(function(){touch(id)},0)});
   function reveal(id){var t=id&&$(id);if(!t)return;
     var c=t.closest&&t.closest("#live article.task");
     if(c){var tid=c.id.slice(2);if(c===t&&c.querySelector(":scope > details.lz"))S["lz-"+tid]=1;if(S._lru[0]!==tid||c===t)touch(tid);t=$(id)}

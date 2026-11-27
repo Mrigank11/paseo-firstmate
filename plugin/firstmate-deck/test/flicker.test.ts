@@ -17,6 +17,8 @@ import { loadProject, type ProjectModel } from "../server/state.ts";
 import { renderProject, STALE_TEXT, type RenderOpts } from "../server/render.ts";
 import { Feed } from "../server/feed.ts";
 import type { UiState } from "../server/marks.ts";
+import type { CanvasData } from "../server/canvas-port.ts";
+import { summary } from "./fake-canvas.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const agents = JSON.parse(readFileSync(join(here, "fixtures", "agents.json"), "utf8"));
@@ -369,5 +371,55 @@ test("a navigator choice and the held tasks survive Lavish reloading the page", 
   assert.deepEqual((await again.last())[0].want, ["done-5"]);
   await again.push();
   assert.ok(await again.page.evaluate(() => (document.getElementById("lz-done-5") as HTMLDetailsElement).open));
+  await again.page.close();
+});
+
+test("a fold the captain never touched follows the card: shut when it leaves Needs you, open again when it returns; a choice is kept", async () => {
+  const canvas: CanvasData = { status: "ok", css: ".acv{}", cards: { "ag-pick": `<div class="acv"><article class="canvas"><p>THE CREW CANVAS</p></article></div>` }, summaries: { "ag-pick": summary("ag-pick", { bluf: "Which one?" }) } };
+  const p = await open({ render: { canvas } });
+  const fold = () => p.page.evaluate(() => (document.getElementById("cvd-ag-pick") as HTMLDetailsElement).open);
+  await p.push();
+  assert.equal(await fold(), true, "in Needs you the whole canvas is open");
+  await p.page.evaluate(() => (window as any).__fdOpen("t-pick-db")); // among the tasks last opened: held wherever it goes
+  await p.answer();
+  const away = structuredClone(p.model());
+  away.tasks.find((t) => t.id === "pick-db")!.asks = [];
+  const back = structuredClone(model);
+  await p.push(away);
+  await p.page.waitForTimeout(100);
+  assert.equal(await fold(), false);
+  await p.push(back);
+  await p.page.waitForTimeout(100);
+  assert.equal(await fold(), true, "what the page itself shut is not a choice");
+  // the captain shuts it (by keyboard): kept through the moves
+  await p.page.evaluate(() => (document.querySelector("#cvd-ag-pick > summary") as HTMLElement).focus());
+  await p.page.keyboard.press("Enter");
+  await p.page.waitForTimeout(100);
+  assert.equal(await fold(), false);
+  await p.push(away);
+  await p.push(back);
+  await p.page.waitForTimeout(100);
+  assert.equal(await fold(), false);
+  await p.page.click("#cvd-ag-pick > summary");
+  await p.push(away);
+  await p.page.waitForTimeout(100);
+  assert.equal(await fold(), true, "opened by hand it stays open in any group");
+  assert.deepEqual(p.errors, []);
+  await p.page.close();
+});
+
+test("after a reload, a fold left open on a task no longer held stays shut and empty, as in the tab before", async () => {
+  const first = await open({ m: crowd() });
+  await first.push();
+  for (let i = 0; i < 8; i++) await first.openCard(`done-${i}`);
+  const shut = (page: Page) => page.evaluate(() => [...document.querySelectorAll("#live article.task details")].filter((d) => (d as HTMLDetailsElement).open).map((d) => d.id).sort());
+  const before = await shut(first.page);
+  assert.ok(!before.includes("lz-done-0"));
+  const name = await first.page.evaluate(() => window.name);
+  await first.page.close();
+  const again = await open({ m: crowd(), name });
+  await again.push();
+  assert.deepEqual(await shut(again.page), before);
+  assert.deepEqual(again.errors, []);
   await again.page.close();
 });
