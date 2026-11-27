@@ -1,10 +1,10 @@
-// Deterministic renderer: node render-cli.ts <firstmateRoot> <project> [--out <file>] [--agents <agents.json>]
-import { createHash, randomBytes } from "node:crypto";
+// Deterministic renderer of the page file (the frame; the plugin pushes the data): node render-cli.ts <firstmateRoot> <project> [--out <file>] [--agents <agents.json>]
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { loadProject } from "./state.ts";
 import { assetDir, resolveAssets } from "./asset-store.ts";
-import { liveJs, liveVersionFileOf, liveVersionJs, renderProject, type AgentView } from "./render.ts";
+import { renderProject, type AgentView } from "./render.ts";
 
 const args = process.argv.slice(2);
 const flag = (name: string): string | undefined => {
@@ -32,24 +32,13 @@ try {
     now,
     tickSeconds: 1,
     paseoAgentUrl: (id) => `${process.env.PASEO_WEB_URL ?? "http://localhost:6767/agent/"}${id}`,
-    pageFile: basename(target),
   });
-  const p2 = (n: number) => String(n).padStart(2, "0");
-  const ts = `${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}`;
   mkdirSync(dirname(target), { recursive: true });
-  const put = (path: string, text: string) => { // atomic: Lavish and the plugin never see a half-written file
-    const tmp = join(dirname(path), "." + basename(path) + "." + process.pid + "." + randomBytes(4).toString("hex") + ".tmp");
-    writeFileSync(tmp, text);
-    renameSync(tmp, path);
-  };
-  // no deck server here: pictures go back inline
-  const dir = assetDir(resolve(root));
-  const live = resolveAssets(r.live, "", dir);
-  const hash = createHash("sha1").update(live).digest("hex").slice(0, 16);
-  const seq = Date.now();
-  put(target, resolveAssets(r.page, "", dir));
-  put(target.replace(/\.[^./]*$/, "") + ".live.js", liveJs(live.replace(/\{TS\}/g, ts), now.toISOString(), seq, hash));
-  put(liveVersionFileOf(target), liveVersionJs(hash, now.toISOString(), seq));
+  // atomic: Lavish and the plugin never see a half-written file
+  const tmp = join(dirname(target), "." + basename(target) + "." + process.pid + "." + randomBytes(4).toString("hex") + ".tmp");
+  // only the frame: the running plugin's web server sends the page its tasks
+  writeFileSync(tmp, resolveAssets(r.page, "", assetDir(resolve(root))));
+  renameSync(tmp, target);
   console.log(`wrote ${target} (signature ${r.signature.slice(0, 12)})`);
 } catch (e) {
   console.error((e as Error).message);

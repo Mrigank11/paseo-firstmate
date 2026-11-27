@@ -8,12 +8,20 @@ import { join } from "node:path";
 import { Deck, type DeckOpts } from "../server/runtime.ts";
 import { hasLivePoll } from "../server/lavish.ts";
 import { readInbox, readPageJson } from "../server/store.ts";
+import { createServer as netServer } from "node:net";
+import type { ProjectView } from "../server/view.ts";
+import { drawnView } from "./bodies.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(cond: () => boolean, ms = 3000) {
   const t0 = Date.now();
   while (!cond()) { if (Date.now() - t0 > ms) throw new Error("timeout"); await sleep(10); }
 }
+/** The data the deck last published for a page (what its open tabs are sent), and that data drawn the way the browser draws it. */
+const viewOf = (d: Deck, p = "demo"): ProjectView | undefined => (d as any).views.get(p);
+const shown = (d: Deck, p = "demo"): string => { const v = viewOf(d, p); return v ? drawnView(v) : ""; };
+const banner = (d: Deck, p = "demo"): string => viewOf(d, p)?.globals.banner?.text ?? "";
+const feedSeq = (d: Deck, p = "demo"): number => (d as any).hub.feeds.get(p)?.seq ?? 0;
 
 import { CliPort } from "../server/paseo-cli.ts";
 import { PortSelector, SdkPort } from "../server/paseo-port.ts";
@@ -63,44 +71,56 @@ function rig(fleet: object, o: { sdk?: boolean; hosts?: FakeHosts; ttlMs?: numbe
   const mkDeck = (cfg: Record<string, string> = {}) => new Deck({ exec, ports, batchMs: 30, readConfig: async () => ({ root, firstmateLabel: "firstmate=true", ...cfg }), ...o.deck });
   const deck = mkDeck();
   return {
-    root, pdir, world, fw, cliCalls, ports, deck, mkDeck, page: join(pdir, "page.html"), live: join(pdir, "page.live.js"),
+    root, pdir, world, fw, cliCalls, ports, deck, mkDeck, page: join(pdir, "page.html"),
     get rows() { return fw.rows.map((r) => ({ agentId: r.agentId, id: (r.item as any).id as string, data: (r.item as any).data })); },
   };
 }
 const FLEET = { tasks: [{ id: "t1", intent: "do it", state: "active", project: "demo", agentId: "ag-1", shape: "ship" }] };
 
-test("page.html is rewritten only when the signature moves; live.js only when its content moves, the version file on every render", async () => {
+test("page.html is rewritten only when the frame itself changes: a change of tasks travels as data, with no files beside the page", async () => {
   const r = rig(FLEET);
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.ok(existsSync(r.page) && existsSync(r.live));
   assert.match(readFileSync(r.page, "utf8"), /Demo/);
 
   // an untouched file is never rewritten: watch its identity
   const stamp = () => { const st = statSync(r.page); return `${st.ino}:${st.mtimeMs}`; };
   const before = stamp();
-  writeFileSync(r.live, "MARKER");
+  const seq = feedSeq(r.deck);
   await sleep(20);
   await r.deck.render("demo");
   assert.equal(stamp(), before, "same signature: html untouched");
-  assert.equal(readFileSync(r.live, "utf8"), "MARKER", "nothing changed: the full payload is not rewritten");
-  assert.match(readFileSync(r.live.replace(".live.js", ".live.v.js"), "utf8"), /__fdVer\("[0-9a-f]{16}",\d+,/, "the version file is");
-  writeFileSync(r.live, "MARKER"); // (a later change must overwrite it)
+  assert.equal(feedSeq(r.deck), seq, "nothing changed: no new number, so nothing is sent");
 
-  r.world.status = "idle"; // agent status is part of the signature
+  r.world.status = "idle";
   r.deck.onAgentEvent("ag-1");
   await r.deck.render("demo");
   assert.equal(stamp(), before, "agent status changed: html untouched (Lavish reloads the page when it is rewritten)");
 
-
   writeFileSync(join(r.root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [{ ...FLEET.tasks[0], state: "done" }] }));
   await r.deck.render("demo");
   assert.equal(stamp(), before, "fleet change: html untouched");
-  assert.match(readFileSync(r.live, "utf8"), /done/, "the change reaches the page through live.js");
+  assert.match(groupOfCard(shown(r.deck), "t1") ?? "", /^done/, "the change reaches the page as data");
+  assert.ok(feedSeq(r.deck) > seq);
 
   writeFileSync(join(r.root, "state", "projects", "demo", "project.json"), JSON.stringify({ title: "Renamed", sections: ["endpoints"] }));
   await r.deck.render("demo");
   assert.notEqual(stamp(), before, "title change: html rewritten");
+  assert.deepEqual(readdirSync(r.pdir).filter((f) => /\.live\.|\.d$/.test(f)), []);
+  r.deck.stop();
+});
+
+test("the files the page used to poll are removed; anything else in that folder stays", async () => {
+  const r = rig(FLEET);
+  writeFileSync(join(r.pdir, "page.live.js"), "old");
+  writeFileSync(join(r.pdir, "page.live.v.js"), "old");
+  mkdirSync(join(r.pdir, "page.d"));
+  writeFileSync(join(r.pdir, "page.d", "b.t1.0123456789ab.js"), "old");
+  writeFileSync(join(r.pdir, "page.d", "mine.txt"), "keep");
+  await r.deck.configure();
+  await r.deck.render("demo");
+  assert.ok(!existsSync(join(r.pdir, "page.live.js")) && !existsSync(join(r.pdir, "page.live.v.js")));
+  assert.deepEqual(readdirSync(join(r.pdir, "page.d")), ["mine.txt"]);
   r.deck.stop();
 });
 
@@ -122,10 +142,10 @@ test("a fleet.json change re-renders the page within a second (watcher + debounc
   const r = rig({ tasks: [] });
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.ok(!/Fresh task/.test(readFileSync(r.live, "utf8")));
+  assert.ok(!/Fresh task/.test(shown(r.deck)));
   const t0 = Date.now();
   writeFileSync(join(r.root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [{ id: "n1", intent: "x", title: "Fresh task", state: "queued", project: "demo" }] }));
-  await until(() => /Fresh task/.test(readFileSync(r.live, "utf8")), 1500);
+  await until(() => /Fresh task/.test(shown(r.deck)), 1500);
   assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
   r.deck.stop();
 });
@@ -139,7 +159,7 @@ test("repeated atomic replaces of fleet.json (temp file + rename, like bin/fleet
     const t0 = Date.now();
     writeFileSync(fleet + ".tmpXYZ", JSON.stringify({ version: 2, tasks: [{ id: "n1", intent: "x", title: `Round ${i}`, status: "queued", project: "demo" }] }));
     renameSync(fleet + ".tmpXYZ", fleet);
-    await until(() => readFileSync(r.live, "utf8").includes(`Round ${i}`), 1500);
+    await until(() => shown(r.deck).includes(`Round ${i}`), 1500);
     assert.ok(Date.now() - t0 < 1000, `round ${i} took ${Date.now() - t0} ms`);
   }
   r.deck.stop();
@@ -152,7 +172,7 @@ test("a task card appearing later (new tasks/<id>/ dir) is picked up", async () 
   mkdirSync(join(r.root, "state", "tasks", "n1"), { recursive: true });
   await sleep(300); // the new directory gets its watch
   writeFileSync(join(r.root, "state", "tasks", "n1", "card.md"), "Card body from the first mate\n");
-  await until(() => readFileSync(r.live, "utf8").includes("Card body from the first mate"), 1500);
+  await until(() => shown(r.deck).includes("Card body from the first mate"), 1500);
   r.deck.stop();
 });
 
@@ -227,27 +247,15 @@ test("summary follows the contract shape", async () => {
   r.deck.stop();
 });
 
-/** The live block html out of page.live.js (a JSON string literal inside a function call). */
-const liveHtml = (f: string): string => {
-  const m = /__fdLive\((.*)\);\n$/s.exec(readFileSync(f, "utf8")); // (html, isoTimestamp)
-  return m ? JSON.parse(`[${m[1]}]`)[0] : "";
-};
-
-/** The ISO timestamp the page script compares with the browser clock. */
-const liveStamp = (f: string): string => {
-  const m = /__fdLive\((.*)\);\n$/s.exec(readFileSync(f, "utf8"));
-  return m ? JSON.parse(`[${m[1]}]`)[1] : "";
-};
-
 test("a polled comment renders on the page at once, then 'first mate has it' once delivered", async () => {
   const r = rig(FLEET);
   await r.deck.configure();
   await r.deck.render("demo");
   r.deck.ingest("demo", [{ prompt: "please look at this", selector: "#t-t1" }]);
   const t0 = Date.now();
-  await until(() => /please look at this/.test(liveHtml(r.live)), 1000);
+  await until(() => /please look at this/.test(shown(r.deck)), 1000);
   assert.ok(Date.now() - t0 < 500, `took ${Date.now() - t0} ms`);
-  await until(() => /first mate has it/.test(liveHtml(r.live)), 1500);
+  await until(() => /first mate has it/.test(shown(r.deck)), 1500);
   assert.equal(r.world.sent.length, 1);
   r.deck.stop();
 });
@@ -257,13 +265,13 @@ test("bin/page reply (inbox.jsonl rewritten from outside) re-renders with 'answe
   await r.deck.configure();
   await r.deck.render("demo");
   r.deck.ingest("demo", [{ prompt: "ping", selector: "#t-t1" }]);
-  await until(() => /first mate has it/.test(liveHtml(r.live)), 1500);
+  await until(() => /first mate has it/.test(shown(r.deck)), 1500);
   const f = join(r.pdir, "inbox.jsonl");
   const rows = readFileSync(f, "utf8").trim().split("\n").map((l) => ({ ...JSON.parse(l), answered: true }));
   writeFileSync(join(r.pdir, ".inbox.jsonl.tmp"), rows.map((x) => JSON.stringify(x) + "\n").join(""));
   renameSync(join(r.pdir, ".inbox.jsonl.tmp"), f);
   const t0 = Date.now();
-  await until(() => /class="st st-answered">answered/.test(liveHtml(r.live)), 1000);
+  await until(() => /class="st st-answered">answered/.test(shown(r.deck)), 1000);
   assert.ok(Date.now() - t0 < 500, `took ${Date.now() - t0} ms`);
   r.deck.stop();
 });
@@ -272,10 +280,10 @@ test("an ask-choice prompt is stored with its choice and shows 'You picked' imme
   const r = rig({ tasks: [{ id: "t1", intent: "x", title: "Pick one", state: "active", project: "demo", asks: [{ text: "Which design?", since: "2026-10-21T09:00:00Z", options: ["A card", "B console"] }] }] });
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.match(liveHtml(r.live), /class="opt"/);
+  assert.match(shown(r.deck), /class="opt"/);
   const data = JSON.stringify({ kind: "ask-choice", task: "t1", ask: "a1", option: "B console" }, null, 2);
   r.deck.ingest("demo", [{ prompt: `Picked: B console\n\nContext data:\n${data}`, selector: "article#t-t1" }]);
-  await until(() => /You picked <b>B console<\/b> · the first mate is applying it/.test(liveHtml(r.live)), 1000);
+  await until(() => /You picked <b>B console<\/b> · the first mate is applying it/.test(shown(r.deck)), 1000);
   const [e] = readInbox(join(r.pdir, "inbox.jsonl"));
   assert.equal(e.target, "t-t1#a1", "a click targets its ask");
   assert.deepEqual(e.choice, { task: "t1", ask: "a1", option: "B console", askText: "Which design?" });
@@ -284,7 +292,7 @@ test("an ask-choice prompt is stored with its choice and shows 'You picked' imme
   assert.match(r.world.sent[0], /- \[t-t1#a1 · "Pick one"\] \(c-[^)]+\) picked option "B console" for ask a1 \("Which design\?"\)/);
   assert.match(r.world.sent[0], /Option picks are applied automatically when you reply; use --keep-open <task>#<askId> to keep an ask open\.$/);
   assert.ok(!/Apply with/.test(r.world.sent[0]), "the relay no longer tells the first mate to run bin/fleet answer");
-  const g = liveHtml(r.live);
+  const g = shown(r.deck);
   assert.ok(g.indexOf("With the first mate") > 0 && !/Needs you/.test(g));
   r.deck.stop();
 });
@@ -310,12 +318,12 @@ test("C1: answering ask 1 does not move a click on ask 2 onto another question",
   await r.deck.configure();
   await r.deck.render("demo");
   r.deck.ingest("demo", [click("pick", "a2", "Buildkite")]);
-  await until(() => /You picked/.test(liveHtml(r.live)), 1000);
-  assert.match(askBlock(liveHtml(r.live), "pick", "a2"), /You picked <b>Buildkite<\/b>/);
+  await until(() => /You picked/.test(shown(r.deck)), 1000);
+  assert.match(askBlock(shown(r.deck), "pick", "a2"), /You picked <b>Buildkite<\/b>/);
   // the first mate answers ask 1 first: ask 2 becomes the first element of the array
   writeFileSync(join(r.root, "state", "fleet.json"), JSON.stringify({ version: 2, ...THREE(ASKS3.slice(1)) }));
   await r.deck.render("demo");
-  const html = liveHtml(r.live);
+  const html = shown(r.deck);
   assert.match(askBlock(html, "pick", "a2"), /You picked <b>Buildkite<\/b>/, "the pick still sits under 'Which CI provider?'");
   assert.match(askBlock(html, "pick", "a2"), /Which CI provider\?/);
   const a3 = askBlock(html, "pick", "a3");
@@ -341,8 +349,8 @@ test("C1: a click on an ask that is no longer open is recorded as stale, relayed
   assert.match(msg, /\(c-[^)]+\) option click on an ask that is no longer open, ignored: option "Postgres" for ask a1/);
   assert.match(msg, /option click on an ask that is no longer open, ignored: option "Bogus option" for ask a2/);
   assert.match(msg, /picked option "Actions" for ask a2/);
-  await until(() => /You picked/.test(liveHtml(r.live)), 1000);
-  const html = liveHtml(r.live);
+  await until(() => /You picked/.test(shown(r.deck)), 1000);
+  const html = shown(r.deck);
   assert.match(askBlock(html, "pick", "a2"), /You picked <b>Actions<\/b>/, "only the valid click is shown as a pick");
   assert.ok(!/You picked <b>(Postgres|Bogus)/.test(html));
   assert.match(html, /that question was already closed|clicked <b>/, "the stale click stays visible on the card, marked as not applied");
@@ -362,7 +370,7 @@ test("C1: asks without ids (written before ids existed) fall back to their index
   const r = rig(THREE([{ text: "Old one?", since: "2026-10-21T09:00:00Z", options: ["Yes", "No"] }]));
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.match(liveHtml(r.live), /id="a-pick-a1"/);
+  assert.match(shown(r.deck), /id="a-pick-a1"/);
   r.deck.ingest("demo", [click("pick", "a1", "Yes")]);
   assert.equal(readInbox(join(r.pdir, "inbox.jsonl"))[0].stale, undefined);
   r.deck.stop();
@@ -391,7 +399,7 @@ test("C3: a malformed archive line is skipped with a warning; the page still ren
   const deck = new Deck({ exec: async () => "", ports: r.ports, log: (m) => logs.push(m), readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true" }) });
   await deck.configure();
   await deck.render("demo");
-  const html = liveHtml(r.live);
+  const html = shown(deck);
   assert.ok(/Archived one/.test(html) && /Archived two/.test(html), "good archive lines still show");
   assert.ok(logs.some((l) => /skipped 1 malformed line\(s\) in fleet-archive\.jsonl/.test(l)));
   assert.equal(readPageJson(join(r.pdir, "page.json")).loadError ?? null, null, "a bad archive line is not a load error");
@@ -403,23 +411,23 @@ test("C3: an empty or malformed fleet.json keeps the last good view, sets loadEr
   const r = rig({ tasks: [{ id: "t1", intent: "keep me visible", state: "queued", project: "demo" }] });
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.match(liveHtml(r.live), /keep me visible/);
+  assert.match(shown(r.deck), /keep me visible/);
   const fleet = join(r.root, "state", "fleet.json");
   writeFileSync(fleet, "");
   await r.deck.render("demo");
-  assert.match(liveHtml(r.live), /keep me visible/, "an empty fleet.json does not empty the page");
+  assert.match(shown(r.deck), /keep me visible/, "an empty fleet.json does not empty the page");
   assert.equal(readPageJson(join(r.pdir, "page.json")).loadError, "fleet.json: file is empty");
-  assert.match(liveHtml(r.live), /Task state could not be read \(fleet\.json\): showing the last good view/);
+  assert.match(banner(r.deck), /Task state could not be read \(fleet\.json\): showing the last good view/);
   assert.match((await r.deck.summary()).projects[0].banner ?? "", /Task state could not be read \(fleet\.json\)/);
   writeFileSync(fleet, '{"tasks":[{"id":"t1","intent":"half');
   await r.deck.render("demo");
-  assert.match(liveHtml(r.live), /keep me visible/);
+  assert.match(shown(r.deck), /keep me visible/);
   assert.match(readPageJson(join(r.pdir, "page.json")).loadError ?? "", /^fleet\.json: invalid JSON/);
   writeFileSync(fleet, JSON.stringify({ version: 2, tasks: [{ id: "t1", intent: "back to normal", state: "queued", project: "demo" }] }));
   await r.deck.render("demo");
-  assert.match(liveHtml(r.live), /back to normal/);
+  assert.match(shown(r.deck), /back to normal/);
   assert.equal(readPageJson(join(r.pdir, "page.json")).loadError, null);
-  assert.ok(!/Task state could not be read/.test(liveHtml(r.live)), "the banner goes away");
+  assert.ok(!/Task state could not be read/.test(banner(r.deck)), "the banner goes away");
   r.deck.stop();
 });
 
@@ -428,20 +436,8 @@ test("C3: with no last good view (plugin just started) a broken fleet.json rende
   writeFileSync(join(r.root, "state", "fleet.json"), "{ nope");
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.match(liveHtml(r.live), /Task state could not be read \(fleet\.json\)/);
+  assert.match(banner(r.deck), /Task state could not be read \(fleet\.json\)/);
   assert.match(readPageJson(join(r.pdir, "page.json")).loadError ?? "", /^fleet\.json: invalid JSON/);
-  r.deck.stop();
-});
-
-test("M4: every version file carries a growing sequence number", async () => {
-  const r = rig(FLEET);
-  await r.deck.configure();
-  const seq = () => Number(/__fdVer\("[^"]*",(\d+),/.exec(readFileSync(r.live.replace(".live.js", ".live.v.js"), "utf8"))?.[1]);
-  await r.deck.render("demo");
-  const a = seq();
-  await r.deck.render("demo");
-  const b = seq();
-  assert.ok(Number.isInteger(a) && b > a, `seq ${a} -> ${b}`);
   r.deck.stop();
 });
 
@@ -455,8 +451,8 @@ test("failed tasks are counted as failed, not done, in the summary", async () =>
   const c = (await r.deck.summary()).projects[0].counts;
   assert.deepEqual([c.done, c.failed], [2, 2]);
   await r.deck.render("demo");
-  assert.match(liveHtml(r.live), /class="sum c-done">2 done</);
-  assert.match(liveHtml(r.live), /class="sum c-fail">2 failed</);
+  assert.match(shown(r.deck), /class="sum c-done">2 done</);
+  assert.match(shown(r.deck), /class="sum c-fail">2 failed</);
   r.deck.stop();
 });
 
@@ -465,22 +461,22 @@ test("a comment on the ask moves it to 'With the first mate' at once; so does on
   await r.deck.configure();
   await r.deck.render("demo");
   r.deck.ingest("demo", [{ prompt: "why so slow?", selector: "article#t-t1 > div.tt" }]);
-  await until(() => /why so slow/.test(liveHtml(r.live)), 1000);
-  await until(() => /With the first mate/.test(liveHtml(r.live)), 1000);
-  assert.ok(!/Needs you/.test(liveHtml(r.live)), "the task has one ask, so a card comment can only be about it");
+  await until(() => /why so slow/.test(shown(r.deck)), 1000);
+  await until(() => /With the first mate/.test(shown(r.deck)), 1000);
+  assert.ok(!/Needs you/.test(shown(r.deck)), "the task has one ask, so a card comment can only be about it");
   const s = (await r.deck.summary()).projects[0];
   assert.deepEqual([s.counts.needsYou, s.counts.withFirstMate, s.needsYou.length], [0, 1, 0]);
   r.deck.stop();
 });
 
-test("each page is stamped with the plugin's root and Lavish config, and the live payload with its production time", async () => {
+test("each page is stamped with the plugin's root and Lavish config, and its data with the time of the last change", async () => {
   const r = rig(FLEET);
   await r.deck.configure();
   const pj = () => readPageJson(join(r.pdir, "page.json"));
   assert.equal(pj().pluginRoot, r.root);
   assert.ok("lavishPort" in pj() && "lavishStateDir" in pj());
   await r.deck.render("demo");
-  assert.match(liveStamp(r.live), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z$/, "the payload carries an ISO production time");
+  assert.match((r.deck as any).hub.feeds.get("demo").since(0).at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z$/);
   r.deck.stop();
 });
 
@@ -660,16 +656,16 @@ test("HTTP comment check falls back to the lavish-axi CLI when Lavish refuses co
 
 // ---------- agent views: SDK only, stale without a handle, refreshed by events ----------
 
-const pill = (f: string) => /<span class="pill p-[\w-]+"><span class="dot"><\/span>([^<]*)<\/span>/.exec(liveHtml(f))?.[1];
+const pill = (d: Deck) => /<span class="pill p-[\w-]+"><span class="dot"><\/span>([^<]*)<\/span>/.exec(shown(d))?.[1];
 const VIEW_CALLS = /^(ls|inspect|logs)$/;
 
 test("rendering never touches the CLI: pills and steps come from the SDK", async () => {
   const r = rig(FLEET);
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.equal(pill(r.live), "running");
-  assert.match(liveHtml(r.live), /Ran make build/);
-  assert.match(liveHtml(r.live), /1 steps/);
+  assert.equal(pill(r.deck), "running");
+  assert.match(shown(r.deck), /Ran make build/);
+  assert.match(shown(r.deck), /1 steps/);
   assert.deepEqual(r.cliCalls.filter((c) => VIEW_CALLS.test(c[0])), []);
   assert.ok(r.fw.count("refetch:ag-1") >= 1);
   r.deck.stop();
@@ -679,11 +675,11 @@ test("without a handle the CLI cannot see fm.task labels: no agent is claimed, n
   const r = rig(FLEET, { sdk: false });
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.equal(pill(r.live), "Dispatching");
+  assert.equal(pill(r.deck), "Dispatching");
   assert.deepEqual(r.cliCalls.filter((c) => VIEW_CALLS.test(c[0])), [], "no CLI calls to render");
   // the first hook hands over a handle: the very next render asks the daemon, finds the agent by its label, and the pill is real
   r.ports.capture({ paseo: fakePaseo(r.fw) }, "hook agent.turn_started");
-  await until(() => pill(r.live) === "running", 1500);
+  await until(() => pill(r.deck) === "running", 1500);
   r.deck.stop();
 });
 
@@ -695,11 +691,11 @@ test("after a reload (no SDK handle yet) the labelled agents come from the daemo
   const deck = new Deck({ exec: async (a: string[]) => (a[0] === "ls" ? JSON.stringify([{ id: "ag-1", status: "running" }]) : ""), ports: r.ports, batchMs: 30, agentsDir, readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true" }) });
   await deck.configure();
   await deck.render("demo");
-  assert.notEqual(pill(r.live), "Dispatching");
-  assert.match(readFileSync(r.live, "utf8"), /Running/);
+  assert.notEqual(pill(deck), "Dispatching");
+  assert.match(shown(deck), /Running/);
   // a later SDK handle takes over without a flicker back to Dispatching
   r.ports.capture({ paseo: fakePaseo(r.fw) }, "hook agent.turn_started");
-  await until(() => pill(r.live) === "running", 1500);
+  await until(() => pill(deck) === "running", 1500);
   deck.stop();
   r.deck.stop();
 });
@@ -708,13 +704,13 @@ test("a failed SDK read keeps the last view but marks it stale", async () => {
   const r = rig(FLEET);
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.equal(pill(r.live), "running");
+  assert.equal(pill(r.deck), "running");
   r.fw.refetchFails.add("ag-1");
   await r.deck.render("demo");
-  assert.equal(pill(r.live), "status unknown (reconnecting)");
+  assert.equal(pill(r.deck), "status unknown (reconnecting)");
   r.fw.refetchFails.clear();
   await r.deck.render("demo");
-  assert.equal(pill(r.live), "running");
+  assert.equal(pill(r.deck), "running");
   r.deck.stop();
 });
 
@@ -737,7 +733,7 @@ test("an agent event refreshes just that agent and re-renders its project; ticks
   r.fw.agents.get("ag-2")!.status = "running";
   r.fw.agents.get("ag-2")!.items!.push(shell("make three"));
   r.deck.onAgentEvent("ag-2"); // turn_started
-  await until(() => r.fw.count("refetch:ag-2") === 2 && /Ran make three/.test(liveHtml(r.live)), 1500);
+  await until(() => r.fw.count("refetch:ag-2") === 2 && /Ran make three/.test(shown(r.deck)), 1500);
   assert.equal(r.fw.count("refetch:ag-1"), 3 - 1 + 1 - 1 + (r.fw.count("refetch:ag-1") - 2), "ag-1 only refreshes because it is running");
 
   r.fw.agents.get("ag-2")!.status = "idle";
@@ -805,12 +801,12 @@ test("per-project claims: a comment on each page reaches only that page's first 
 import { assistant } from "./fake-paseo.ts";
 
 const taskCard = (live: string, id: string) => {
-  const i = live.indexOf(`id=\\"t-${id}\\"`);
+  const i = live.indexOf(`id="t-${id}"`);
   return i < 0 ? "" : live.slice(i, live.indexOf("</article>", i) > 0 ? live.indexOf("</article>", i) : undefined);
 };
 const groupOfCard = (live: string, id: string) => {
-  const m = [...live.matchAll(/id=\\"g-(\w+)\\"/g)].map((x) => [x[1], x.index!] as const);
-  const at = live.indexOf(`id=\\"t-${id}\\"`);
+  const m = [...live.matchAll(/id="g-(\w+)"/g)].map((x) => [x[1], x.index!] as const);
+  const at = live.indexOf(`id="t-${id}"`);
   return m.filter(([, i]) => i < at).pop()?.[0];
 };
 
@@ -820,9 +816,9 @@ test("stage: a running agent found by its fm.task label is Running, not whatever
   r.fw.add({ id: "ag-2", status: "running", labels: { "fm.task": "t2", "fm.project": "demo" }, createdAt: "2026-10-24T10:00:00Z", items: [shell("npm test")] });
   await r.deck.configure();
   await r.deck.render("demo");
-  const live = readFileSync(r.live, "utf8");
+  const live = shown(r.deck);
   assert.equal(groupOfCard(live, "t2"), "running");
-  assert.match(taskCard(live, "t2"), /class=\\"stg\\">Running</);
+  assert.match(taskCard(live, "t2"), /class="stg">Running</);
   const sum = await r.deck.summary("demo");
   assert.deepEqual([sum.projects[0].counts.needsYou, sum.projects[0].counts.running, sum.projects[0].running[0].agentId], [0, 1, "ag-2"]);
   r.deck.stop();
@@ -833,21 +829,21 @@ test("stage: follows the agent: DONE: line -> Review; archived -> drift badge; a
   r.fw.add({ id: "ag-2", status: "running", labels: { "fm.task": "t2" }, createdAt: "2026-10-24T10:00:00Z", items: [shell("ls")] });
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.equal(groupOfCard(readFileSync(r.live, "utf8"), "t2"), "running");
+  assert.equal(groupOfCard(shown(r.deck), "t2"), "running");
 
   const a = r.fw.agents.get("ag-2")!;
   a.status = "idle"; a.items = [shell("ls"), assistant("DONE: report written")];
   r.deck.onAgentEvent("ag-2");
   await r.deck.render("demo");
-  let live = readFileSync(r.live, "utf8");
+  let live = shown(r.deck);
   assert.equal(groupOfCard(live, "t2"), "fm");
-  assert.match(taskCard(live, "t2"), /class=\\"stg\\">Review</);
+  assert.match(taskCard(live, "t2"), /class="stg">Review</);
 
   a.archivedAt = "2026-10-24T11:00:00Z";
   r.deck.onAgentEvent("ag-2");
   await r.deck.render("demo");
-  live = readFileSync(r.live, "utf8");
-  assert.match(taskCard(live, "t2"), /fl fl-d\\" title=\\"archived-agent-open-task\\"/);
+  live = shown(r.deck);
+  assert.match(taskCard(live, "t2"), /fl fl-d" title="archived-agent-open-task"/);
   r.deck.stop();
 });
 
@@ -859,11 +855,11 @@ test("stage: drift is shown, not hidden: a queued task with a running agent; a t
   r.fw.add({ id: "ag-q", status: "running", labels: { "fm.task": "q1" }, createdAt: "2026-10-24T10:00:00Z", items: [shell("ls")] });
   await r.deck.configure();
   await r.deck.render("demo");
-  const live = readFileSync(r.live, "utf8");
+  const live = shown(r.deck);
   assert.equal(groupOfCard(live, "q1"), "running", "T4: the running agent decides the card");
-  assert.match(taskCard(live, "q1"), /title=\\"queued-but-has-agent\\"/);
+  assert.match(taskCard(live, "q1"), /title="queued-but-has-agent"/);
   assert.equal(groupOfCard(live, "l1"), "fm");
-  assert.match(taskCard(live, "l1"), /title=\\"no-agent\\"/);
+  assert.match(taskCard(live, "l1"), /title="no-agent"/);
   r.deck.stop();
 });
 
@@ -871,18 +867,18 @@ test("stage: a new labelled agent seen on an event is picked up once", async () 
   const r = rig({ tasks: [{ id: "t3", intent: "x", state: "active", since: new Date().toISOString(), project: "demo", shape: "ship" }] });
   await r.deck.configure();
   await r.deck.render("demo");
-  assert.match(taskCard(readFileSync(r.live, "utf8"), "t3"), /Dispatching/);
+  assert.match(taskCard(shown(r.deck), "t3"), /Dispatching/);
   r.fw.add({ id: "ag-3", status: "running", labels: { "fm.task": "t3" }, items: [shell("ls")] });
   r.deck.onAgentEvent("ag-3");
-  await until(() => /class=\\"stg\\">Running</.test(taskCard(readFileSync(r.live, "utf8"), "t3")), 2000);
+  await until(() => /class="stg">Running</.test(taskCard(shown(r.deck), "t3")), 2000);
   r.deck.stop();
 });
 
 // ---- the crew's canvas in the card (F1), against a fake agent-canvas on loopback ----
 import { FakeCanvas, summary as canvasSummary } from "./fake-canvas.ts";
 
-const canvasDeck = (r: ReturnType<typeof rig>, fc: FakeCanvas, url = fc.url) =>
-  new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, canvasPollMs: 30, readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", canvasUrl: url }) });
+const canvasDeck = (r: ReturnType<typeof rig>, fc: FakeCanvas, url = fc.url, o: { holdMs?: number } = {}) =>
+  new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, canvasPollMs: 30, ...o, readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", canvasUrl: url }) });
 const CV_FLEET = { version: 2, tasks: [{ id: "t2", intent: "build", title: "Build it", state: "active", since: "2026-10-24T09:00:00Z", project: "demo", shape: "ship" }] };
 const cvRig = () => {
   const r = rig(CV_FLEET);
@@ -897,16 +893,17 @@ test("canvas: the live page shows the agent's canvas, follows its changes, and r
   const deck = canvasDeck(r, fc);
   await deck.configure();
   await deck.render("demo");
-  await until(() => /Wiring the routes/.test(readFileSync(r.live, "utf8")), 3000);
-  assert.match(taskCard(readFileSync(r.live, "utf8"), "t2"), /Open canvas ↗/);
-  assert.match(readFileSync(r.page, "utf8"), /\.acv \.blk\{color:red\}/);
+  await until(() => /Wiring the routes/.test(shown(deck)), 3000);
+  assert.match(taskCard(shown(deck), "t2"), /Open canvas ↗/);
+  assert.match(viewOf(deck)!.css, /\.acv \.blk\{color:red\}/);
+  assert.ok(!readFileSync(r.page, "utf8").includes(".acv .blk{color:red}"), "a canvas stylesheet change does not rewrite the page");
   assert.equal(readPageJson(join(r.pdir, "page.json")).canvasUrl, fc.url);
   // the canvas moves: the page follows without any agent event
   fc.set(canvasSummary("ag-2", { rev: 2, bluf: "Routes done, tests next" }));
-  await until(() => /Routes done, tests next/.test(readFileSync(r.live, "utf8")), 3000);
+  await until(() => /Routes done, tests next/.test(shown(deck)), 3000);
   // a raw question lands in the stage
   fc.set(canvasSummary("ag-2", { rev: 3, openAsks: [{ id: "db", question: "pg or sqlite?", blocking: true, options: [{ value: "pg", label: "pg" }, { value: "sqlite", label: "sqlite" }] }] }));
-  await until(() => /Running · 1 question/.test(readFileSync(r.live, "utf8")), 3000);
+  await until(() => /Running · 1 question/.test(shown(deck)), 3000);
   const sum = await deck.summary("demo");
   assert.equal(sum.projects[0].counts.running, 1);
   deck.stop(); await fc.stop();
@@ -919,7 +916,7 @@ test("canvas: a click on a raw ask is validated against the live canvas and reac
   const deck = canvasDeck(r, fc);
   await deck.configure();
   await deck.render("demo");
-  await until(() => /Uncurated/.test(readFileSync(r.live, "utf8")), 3000);
+  await until(() => /Uncurated/.test(shown(deck)), 3000);
   const pick = (opt: string) => ({ prompt: `Picked: ${opt}\n\nContext data:\n${JSON.stringify({ kind: "ask-choice", task: "t2", ask: "c-db", option: opt })}`, selector: "#o-t2-c-db-1" });
   deck.ingest("demo", [pick("pg"), pick("mysql")]);
   await until(() => r.world.sent.length > 0, 3000);
@@ -929,8 +926,8 @@ test("canvas: a click on a raw ask is validated against the live canvas and reac
   const inbox = readInbox(join(r.pdir, "inbox.jsonl"));
   assert.deepEqual(inbox.map((e) => [e.target, !!e.stale]), [["t-t2#c-db", false], ["t-t2#c-db", true]]);
   // the pick moves the card to "sent to the first mate" and the stage to With the first mate
-  await until(() => /Sent to the first mate/.test(readFileSync(r.live, "utf8")), 3000);
-  assert.match(taskCard(readFileSync(r.live, "utf8"), "t2"), /class=\\"stg\\">With the first mate</);
+  await until(() => /Sent to the first mate/.test(shown(deck)), 3000);
+  assert.match(taskCard(shown(deck), "t2"), /class="stg">With the first mate</);
   deck.stop(); await fc.stop();
 });
 
@@ -941,7 +938,7 @@ test("canvas: a comment on deep canvas content (stamped anchor) reaches the firs
   const deck = canvasDeck(r, fc);
   await deck.configure();
   await deck.render("demo");
-  await until(() => /Uncurated/.test(readFileSync(r.live, "utf8")), 3000);
+  await until(() => /Uncurated/.test(shown(deck)), 3000);
   deck.ingest("demo", [
     { prompt: "plan this option", selector: "p#k_t-t2_2-1-1-0-0-0-3-0-2", tag: "p", text: "Option B only: staging gets its own bundle id" } as any,
     { prompt: "what is this?", selector: "div:nth-of-type(4) > ul > li > div > p", tag: "p", text: "A bullet outside any card" } as any,
@@ -962,13 +959,13 @@ test("canvas: agent-canvas down is a soft badge and the page keeps working; it h
   fc.set(canvasSummary("ag-2", { bluf: "Up" }));
   fc.down = true;
   const r = cvRig();
-  const deck = canvasDeck(r, fc);
+  const deck = canvasDeck(r, fc, fc.url, { holdMs: 0 }); // (what is held back at a start has its own test)
   await deck.configure();
   await deck.render("demo");
-  await until(() => /canvas unavailable/.test(readFileSync(r.live, "utf8")), 3000);
-  assert.match(taskCard(readFileSync(r.live, "utf8"), "t2"), /class=\\"stg\\">Running</);
+  await until(() => /canvas unavailable/.test(shown(deck)), 3000);
+  assert.match(taskCard(shown(deck), "t2"), /class="stg">Running</);
   fc.down = false;
-  await until(() => /Up/.test(readFileSync(r.live, "utf8")) && !/canvas unavailable/.test(readFileSync(r.live, "utf8")), 3000);
+  await until(() => /Up/.test(shown(deck)) && !/canvas unavailable/.test(shown(deck)), 3000);
   deck.stop(); await fc.stop();
 });
 
@@ -981,7 +978,7 @@ test("canvas: 'off' in settings means no requests at all", async () => {
   await deck.render("demo");
   await sleep(150);
   assert.equal(fc.hits.length, 0);
-  assert.ok(!/Open canvas/.test(readFileSync(r.live, "utf8")));
+  assert.ok(!/Open canvas/.test(shown(deck)));
   deck.stop(); await fc.stop();
 });
 
@@ -993,13 +990,14 @@ test("first render seeds what the captain has seen; a later change is unseen; th
   assert.deepEqual(Object.keys(ui().s.keys).sort(), ["page", "t-t1"], "seeded with the keys of the first render");
   const seeded = ui().s.keys["t-t1"];
   await r.deck.render("demo");
-  assert.match(readFileSync(r.live, "utf8"), /data-seen=/, "the next payload carries the seen keys");
+  assert.deepEqual((r.deck as any).hub.feeds.get("demo").since(0).ui.s.keys, ui().s.keys, "the data carries the seen keys");
   assert.equal(ui().s.keys["t-t1"], seeded, "the seed is not re-written");
+  const before = statSync(r.page).mtimeMs;
   writeFileSync(join(r.root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [{ ...FLEET.tasks[0], state: "done" }] }));
   await r.deck.render("demo");
-  const m = /data-keys="([^"]*)"/.exec(readFileSync(r.live, "utf8").replace(/\\"/g, '"'))!;
-  assert.notEqual(JSON.parse(m[1].replace(/&quot;/g, '"'))["t-t1"], seeded, "a stage change moves the key");
+  assert.notEqual(viewOf(r.deck)!.cards.t1.attn, seeded, "a stage change moves the key");
   assert.equal(ui().s.keys["t-t1"], seeded, "the stored seen keys stay what the captain saw");
+  assert.equal(statSync(r.page).mtimeMs, before);
   r.deck.stop();
 });
 
@@ -1015,7 +1013,7 @@ test("stages.json: the plugin's one evaluation agrees with the page card for car
   await r.deck.render("demo");
   await r.deck.publishStages();
   const snap = JSON.parse(readFileSync(join(r.root, "state", "stages.json"), "utf8"));
-  const live = readFileSync(r.live, "utf8");
+  const live = shown(r.deck);
   assert.deepEqual(snap.rows.map((x: any) => [x.id, x.group]), [["q1", "next"], ["l1", "fm"], ["r1", "running"], ["a1", "you"]]);
   for (const row of snap.rows) assert.equal(groupOfCard(live, row.id), row.group, `${row.id}: page and snapshot agree`);
   const l1 = snap.rows.find((x: any) => x.id === "l1");
@@ -1047,7 +1045,7 @@ test("enforcement reaches the page and stages.json together: a stalled task move
   await r.deck.publishStages();
   assert.deepEqual([l1().stage, l1().group, l1().owner], ["Needs you · first mate stalled", "you", "captain"]);
   assert.match(l1().reason, /did not act on 2 reminders/);
-  assert.equal(groupOfCard(readFileSync(r.live, "utf8"), "l1"), "you", "the page agrees");
+  assert.equal(groupOfCard(shown(r.deck), "l1"), "you", "the page agrees");
   const r1 = read().find((x: any) => x.id === "r1");
   assert.deepEqual([r1.stage, r1.group, r1.owner], ["Idle", "fm", "firstmate"], "after the reminder the silent crew reaches the first mate");
   assert.equal((await r.deck.summary()).projects[0].needsYou.length, 1, "the sidebar counts it");
@@ -1073,7 +1071,7 @@ function macRig(o: { ttlMs?: number } = {}) {
   const r = rig(MACTASK, { hosts: new FakeHosts(mac), ttlMs: o.ttlMs ?? 0 });
   r.fw.add(crew("old-local", "2026-10-20T09:00:00Z", "idle"));
   const row = () => r.deck.snapshot()?.rows.find((x) => x.id === "demo-ux-task");
-  const show = async () => { await r.deck.configure(); await r.deck.render("demo"); await r.deck.publishStages(); return readFileSync(r.live, "utf8"); };
+  const show = async () => { await r.deck.configure(); await r.deck.render("demo"); await r.deck.publishStages(); return shown(r.deck); };
   return { ...r, mac, row, show };
 }
 
@@ -1138,11 +1136,11 @@ test("a Mac card names its host beside the title; offline it keeps the lost perm
   const deck = r.mkDeck({ canvasUrl: fc.url });
   await deck.configure();
   await deck.render("demo");
-  const card = (id: string) => taskCard(readFileSync(r.live, "utf8"), id);
+  const card = (id: string) => taskCard(shown(deck), id);
   const NOTE = /mac is offline: your answer is saved here\. The crew can only get it once mac is back\./;
   await until(() => /FULL CANVAS m-perm/.test(card("perm")) && /Uncurated/.test(card("raw")), 3000);
   for (const id of ["asks", "raw", "perm", "old"]) {
-    assert.match(card(id), /class=\\"chip c-host\\">on mac</, `${id} names the host in its title row`);
+    assert.match(card(id), /class="chip c-host">on mac</, `${id} names the host in its title row`);
     assert.equal(card(id).match(/on mac/g)?.length, 1, `${id} names it once`);
     assert.doesNotMatch(card(id), NOTE);
     assert.doesNotMatch(card(id), /last seen/);
@@ -1158,7 +1156,7 @@ test("a Mac card names its host beside the title; offline it keeps the lost perm
   assert.match(card("asks"), NOTE);
   assert.match(card("raw"), NOTE);
   assert.doesNotMatch(card("perm"), NOTE, "no question, so nothing to say about answers");
-  assert.match(card("old"), /class=\\"chip c-host\\">on mac</);
+  assert.match(card("old"), /class="chip c-host">on mac</);
   assert.doesNotMatch(card("old"), /was waiting|your answer is saved/);
   deck.stop(); await fc.stop();
 });
@@ -1202,31 +1200,83 @@ test("before the first SDK handle, remembered Mac crews are not replaced by an o
   r.deck.stop();
 });
 
-test("the page's 'still alive' number comes from rendering: it moves on every tick, and stops when rendering stops working", async () => {
-  const r = rig(FLEET);
-  const deck = new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, tickMs: 40, readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true" }) });
-  const seq = () => Number(/__fdVer\("[^"]*",(\d+),/.exec(readFileSync(r.live.replace(".live.js", ".live.v.js"), "utf8"))?.[1]);
+/** A port nothing listens on. */
+const freePort = () => new Promise<number>((resolve) => { const s = netServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as { port: number }).port; s.close(() => resolve(p)); }); });
+
+/** A deck with its web server on, and a tab connected to a page the way the page's script connects. */
+async function served(r: ReturnType<typeof rig>, o: Partial<ConstructorParameters<typeof Deck>[0]> = {}) {
+  const port = await freePort();
+  const deck = new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, tailnetIp: async () => "", ...o, readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", readMarksPort: port }) });
+  await deck.start();
+  await until(() => !!viewOf(deck) && /"key":"[0-9a-f]{32}"/.test(readFileSync(r.page, "utf8")), 3000);
+  const key = /"key":"([0-9a-f]{32})"/.exec(readFileSync(r.page, "utf8"))![1];
+  const got: any[] = [];
+  const connect = async (k = key) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/demo/feed?k=${k}`);
+    ws.onmessage = (e) => got.push(JSON.parse(String(e.data)));
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error("refused")); });
+    return ws;
+  };
+  return { deck, port, key, got, connect };
+}
+
+test("a tab on the deck's web server gets the tasks, then only what changed; the page file and its key survive a restart", async () => {
+  const r = rig({ tasks: [FLEET.tasks[0], { id: "t2", intent: "other", state: "queued", project: "demo" }] });
+  const a = await served(r);
+  const ws = await a.connect();
+  ws.send(JSON.stringify({ t: "hello", epoch: "", seq: 0, want: ["t1"], have: {} }));
+  await until(() => a.got.some((m) => m.t === "snap") && a.got.some((m) => m.t === "body"), 3000);
+  const snap = a.got.find((m) => m.t === "snap");
+  assert.deepEqual(Object.keys(snap.cards).sort(), ["t1", "t2"]);
+  assert.equal(a.got.find((m) => m.t === "body").id, "t1");
+  const page = readFileSync(r.page, "utf8"), written = statSync(r.page).mtimeMs;
+  a.got.length = 0;
+  writeFileSync(join(r.root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [FLEET.tasks[0], { id: "t2", intent: "other", title: "Moved on", state: "queued", project: "demo" }] }));
+  await until(() => a.got.some((m) => m.t === "delta" && m.cards?.t2), 3000);
+  const delta = a.got.find((m) => m.t === "delta" && m.cards?.t2);
+  assert.deepEqual(Object.keys(delta.cards), ["t2"]);
+  await assert.rejects(a.connect("0".repeat(32)), /refused/);
+  ws.close();
+  a.deck.stop();
+  const again = new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, tailnetIp: async () => "", readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", readMarksPort: a.port }) });
   try {
-    await deck.start();
-    await until(() => existsSync(r.live), 3000);
-    const a = seq();
-    await until(() => seq() > a, 3000);
-    (deck as any).writePage = () => { throw new Error("the render is broken"); };
+    await again.start();
+    await until(() => !!viewOf(again), 3000);
     await sleep(100);
-    const b = seq();
-    await sleep(200); // five ticks
-    assert.equal(seq(), b, "no render, no new number: the open page warns that it is stale");
-  } finally { deck.stop(); }
+    assert.equal(readFileSync(r.page, "utf8"), page, "same frame, same key");
+    assert.equal(statSync(r.page).mtimeMs, written, "a restart does not rewrite the page, so an open tab is not reloaded");
+  } finally { again.stop(); }
 });
 
-test("a one-line card's body file has a name safe for any task id, the same one the page asks for", async () => {
-  const id = "odd id#1?";
-  const r = rig({ tasks: [{ id, intent: "done thing", state: "done", project: "demo", notes: "the body" }] });
-  await r.deck.configure();
-  await r.deck.render("demo");
-  const files = readdirSync(r.page.replace(/\.html$/, ".d"));
-  assert.equal(files.length, 1);
-  assert.match(files[0], /^b\.odd_id_1_\.[0-9a-f]{12}\.js$/);
-  assert.match(readFileSync(r.page, "utf8"), /sc\.src=D\+"b\."\+id\.replace\(\/\[\^\\w\.-\]\/g,"_"\)\+"\."\+h\+"\.js"/);
-  r.deck.stop();
+test("a quiet page is beaten while rendering works, and goes silent when it stops", async () => {
+  const r = rig(FLEET);
+  const a = await served(r, { tickMs: 40 });
+  try {
+    (a.deck as any).hub.quietMs = 0;
+    const ws = await a.connect();
+    ws.send(JSON.stringify({ t: "hello", epoch: "", seq: 0, want: [], have: {} }));
+    const beats = () => a.got.filter((m) => m.t === "beat").length;
+    await until(() => beats() >= 3, 3000);
+    (a.deck as any).writePage = () => { throw new Error("the render is broken"); };
+    await sleep(120);
+    const n = beats();
+    await sleep(200); // five ticks
+    assert.equal(beats(), n, "no render, no beat: the open page warns that it is stale");
+    ws.close();
+  } finally { a.deck.stop(); }
+});
+
+test("after a start nothing is published until the canvases have arrived, for at most the hold time", async () => {
+  const fc = await new FakeCanvas().start();
+  fc.set(canvasSummary("ag-2", { bluf: "Wiring the routes" }));
+  fc.down = true;
+  const r = cvRig();
+  const deck = new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, canvasPollMs: 30, holdMs: 400, readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", canvasUrl: fc.url }) });
+  try {
+    await deck.start();
+    await sleep(150);
+    assert.equal(viewOf(deck), undefined, "the open tab keeps what it shows");
+    await until(() => !!viewOf(deck), 2000);
+    assert.match(shown(deck), /canvas unavailable/);
+  } finally { deck.stop(); await fc.stop(); }
 });

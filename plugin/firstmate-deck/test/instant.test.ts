@@ -9,6 +9,7 @@ import { renderProject, trailHtml } from "../server/render.ts";
 import { pageScript } from "../server/page-script.ts";
 import { classifyPoll, decodePoll } from "../server/toon.ts";
 import { formatMessage, newEntries, parseChoice } from "../server/relay.ts";
+import { drawn } from "./bodies.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const NOW = new Date("2026-10-21T10:15:30Z");
@@ -46,13 +47,13 @@ test("trail renders on the card, and sections/page via slots filled by the scrip
     { id: "3", at: "2026-10-21T10:12:00Z", target: "page", text: "page note", delivered: true, answered: true },
   ] };
   const r = renderProject(m, {}, opts);
-  const card = r.live.slice(r.live.indexOf('id="t-ship-api"'));
+  const card = drawn(r).slice(drawn(r).indexOf('id="t-ship-api"'));
   assert.match(card.slice(0, 600), /card note/);
-  assert.match(r.live, /<div data-trail-for="endpoints"><div class="trail">.*section note/);
-  assert.match(r.live, /<div data-trail-for="page">.*page note/);
+  assert.match(r.view.globals.trails.endpoints, /^<div class="trail">.*section note/);
+  assert.match(r.view.globals.trails.page, /page note/);
   assert.match(r.page, /<section id="endpoints"[^>]*><h2>[^<]*<\/h2>\n<div class="trail-slot" data-trail-slot="endpoints">/);
   assert.match(r.page, /<div class="trail-slot" data-trail-slot="page">/);
-  assert.match(r.live, /the page checks every second; the plugin refreshes it on every change \(last change /);
+  assert.match(drawn(r), /live: the deck pushes each change as it happens \(last change /);
 });
 
 test("comments do not move the page signature (no page reload per comment)", () => {
@@ -65,13 +66,13 @@ test("options render as real buttons with a hint; picked card shows the choice",
   const m = structuredClone(base);
   const t = m.tasks.find((x) => x.id === "ask-fm")!;
   t.asks[0] = { id: "a1", text: "Layout?", contextMd: "", options: ["A index card", "B live <console>", "C status board"] };
-  let live = renderProject(m, {}, opts).live;
+  let live = drawn(renderProject(m, {}, opts));
   assert.equal((live.match(/<button type="button" class="opt"/g) ?? []).length, 3);
   assert.match(live, /data-task="ask-fm" data-ask="a1" data-opt="B live &lt;console&gt;"/);
   assert.match(live, /or comment on the card/);
   assert.match(live, /data-key="ask-ask-fm-a1"/);
   t.asks[0] = { ...t.asks[0], repliedAt: "2026-10-21T09:10:00Z", replyText: "Picked: B", replyChoice: "B live <console>", replyAnswered: false };
-  live = renderProject(m, {}, opts).live;
+  live = drawn(renderProject(m, {}, opts));
   const fm = live.slice(live.indexOf('id="g-fm"'), live.indexOf('id="g-running"'));
   assert.ok(fm.includes('id="t-ask-fm"'));
   assert.match(fm, /You picked <b>B live &lt;console&gt;<\/b> · the first mate is applying it/);
@@ -83,64 +84,13 @@ test("options render as real buttons with a hint; picked card shows the choice",
   assert.ok(!/class="trail"/.test(fm.slice(fm.indexOf('id="t-ask-fm"'), fm.indexOf('id="a-ask-fm-a1"'))), "no card-level trail repeats the pick above the question");
 });
 
-test("page script: 1 s reload, lavish guard, optimistic map, queuePrompt + send", () => {
-  const js = pageScript("p", "page.live.js", 1);
-  assert.match(js, /setInterval\(tick,1000\)/);
+test("page script: a websocket, lavish guard, queuePrompt + send", () => {
+  const js = pageScript("p", { base: "http://h:4398", key: "k" });
+  assert.match(js, /new WebSocket\(address\(\)\)/);
   assert.match(js, /open this page in Lavish to answer/);
   assert.match(js, /kind:"ask-choice"/);
   assert.match(js, /sendQueuedPrompts/);
   assert.doesNotThrow(() => new Function(js));
-});
-
-test("page script in a fake DOM: click marks optimistically, queues, sends, survives a swap", () => {
-  // minimal DOM: just enough of the surface the script's click handler and swap re-apply touch
-  const mkBtn = (opt: string) => {
-    const attrs: Record<string, string> = { "data-task": "pick-db", "data-ask": "a1", "data-opt": opt, "data-title": "Pick DB" };
-    const b: any = { disabled: false, attrs, getAttribute: (k: string) => attrs[k], setAttribute: (k: string, v: string) => (attrs[k] = v), removeAttribute(k: string) { if (k === "disabled") this.disabled = false; }, classList: { on: false, toggle(_c: string, on: boolean) { this.on = on; }, remove() { this.on = false; }, contains() { return this.on; } } };
-    return b;
-  };
-  const btns = [mkBtn("A"), mkBtn("B")];
-  const line: any = { hidden: true, textContent: "" };
-  const box: any = { getAttribute: () => "ask-pick-db-a1", querySelectorAll: () => btns, querySelector: () => line };
-  const card = {};
-  btns.forEach((b) => { b.closest = (sel: string) => (sel === ".opts" ? box : card); });
-  let click: ((e: any) => void) | undefined;
-  const liveEl: any = { querySelectorAll: (s: string) => (s === ".opts[data-key]" ? [box] : []), querySelector: () => null, set innerHTML(_v: string) {} };
-  const doc: any = {
-    addEventListener: (ev: string, fn: any) => { if (ev === "click") click = fn; },
-    getElementById: (id: string) => (id === "live" ? liveEl : null),
-    querySelectorAll: () => [], createElement: () => ({}), head: { appendChild() {} },
-  };
-  const queued: any[] = []; let sent = 0;
-  const win: any = { name: "", scrollY: 0, scrollTo() {}, lavish: { queuePrompt: (p: string, o: any) => queued.push([p, o]), sendQueuedPrompts: () => { sent++; } } };
-  const js = pageScript("p", "page.live.js", 1);
-  new Function("document", "window", "location", "localStorage", "setInterval", js)(doc, win, { hash: "" }, undefined, () => 0);
-  click!({ target: { closest: (s: string) => (s === "button.opt" ? btns[1] : null) } });
-  assert.deepEqual([btns[0].disabled, btns[1].disabled], [true, false], "the others are disabled, the pick stays enabled (focusable) and pressed");
-  assert.deepEqual([btns[0].attrs["aria-pressed"], btns[1].attrs["aria-pressed"]], ["false", "true"]);
-  assert.equal(btns[1].classList.on, true);
-  assert.equal(btns[0].classList.on, false);
-  assert.equal(line.textContent, "You picked B · sending…");
-  assert.equal(queued.length, 1);
-  assert.equal(queued[0][0], "Picked: B");
-  assert.deepEqual(queued[0][1].data, { kind: "ask-choice", task: "pick-db", ask: "a1", option: "B" });
-  assert.equal(queued[0][1].queueKey, "ask-pick-db-a1");
-  assert.equal(queued[0][1].tag, "choice");
-  assert.equal(queued[0][1].text, "Pick DB: B");
-  assert.equal(queued[0][1].element, card);
-  assert.equal(sent, 1);
-  // a live swap brings fresh, enabled buttons: the pick is re-applied
-  btns.forEach((b) => { b.disabled = false; b.classList.on = false; }); line.hidden = true; line.textContent = "";
-  win.__fdLive("<p>new</p>");
-  assert.equal(btns[1].classList.on && btns[0].disabled, true);
-  assert.equal(line.textContent, "You picked B · sending…");
-  // outside Lavish: no pick, a hint instead
-  btns.forEach((b) => { b.disabled = false; b.classList.on = false; }); line.textContent = "";
-  delete win.lavish; queued.length = 0;
-  click!({ target: { closest: (s: string) => (s === "button.opt" ? btns[0] : null) } });
-  assert.equal(line.textContent, "open this page in Lavish to answer");
-  assert.equal(btns[0].disabled, false);
-  assert.equal(queued.length, 0);
 });
 
 test("ask-choice parsed from a realistic poll prompt (lavish folds data into the prompt text)", async () => {

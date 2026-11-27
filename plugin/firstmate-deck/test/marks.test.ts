@@ -10,7 +10,7 @@ import { renderProject } from "../server/render.ts";
 import { loadProject } from "../server/state.ts";
 import { markdown } from "../server/markdown.ts";
 import { pageScript } from "../server/page-script.ts";
-import { withBodies } from "./bodies.ts";
+import { drawn } from "./bodies.ts";
 
 function world() {
   const root = mkdtempSync(join(tmpdir(), "marks-"));
@@ -39,21 +39,24 @@ test("the hash is the first 8 hex of the sha1 of the card text, so editing a car
 test("done tasks with a card go under Done, unread (ordered, hashed, with buttons); the rest under Done", () => {
   const root = world();
   const r = renderProject(loadProject(root, "demo"), {}, opts);
-  const u = r.live.slice(r.live.indexOf('id="g-doneu"'), r.live.indexOf('id="g-done"'));
+  const u = drawn(r).slice(drawn(r).indexOf('id="g-doneu"'), drawn(r).indexOf('id="g-done"'));
   assert.ok(u.indexOf('id="t-b"') < u.indexOf('id="t-a"'), "order=1 before order=2");
-  assert.match(u, new RegExp(`id="t-a" data-i="1" data-h="${cardHash("Card **A**\n")}"`));
+  assert.match(u, new RegExp(`id="t-a" data-h="${cardHash("Card **A**\n")}"`));
   assert.equal(u.split('class="mr"').length - 1, 2);
   assert.match(u, /Mark all read/);
-  const d = r.live.slice(r.live.indexOf('id="g-done"'));
+  const d = drawn(r).slice(drawn(r).indexOf('id="g-done"'));
   assert.ok(d.includes('id="t-c"') && !d.includes('class="mr"'));
-  assert.match(r.live, /class="sum c-done" data-k="u">2 done, unread/);
+  assert.match(drawn(r), /class="sum c-done" data-k="u">2 done, unread/);
 });
 
-test("the page script carries the endpoint URL and degrades silently without fetch", () => {
-  const js = pageScript("demo", "page.live.js", 1, "http://h:4398/demo/state");
-  assert.match(js, /http:\/\/h:4398\/demo\/state/);
+test("the page script carries where to connect and the page's key, and nothing when there is no server", () => {
+  const feed = { base: "http://h:4398", key: "abc123def" };
+  const js = pageScript("demo", feed);
+  assert.ok(js.includes("http://h:4398") && js.includes("abc123def"));
   assert.doesNotThrow(() => new Function(js));
-  assert.ok(renderProject(loadProject(world(), "demo"), {}, { ...opts, marksUrl: "http://h:4398/demo/state" }).page.includes("http://h:4398/demo/state"));
+  assert.ok(renderProject(loadProject(world(), "demo"), {}, { ...opts, feed }).page.includes("abc123def"));
+  assert.match(pageScript("demo"), /FEED=null/);
+  assert.match(pageScript("demo"), /switched off/);
 });
 
 test("cleanUi / mergeUi: only valid keys survive; marks add", () => {
@@ -97,7 +100,7 @@ test("Needs-you ask: BLUF text is the bold label, context is open and does not r
     { id: "q", intent: "q", state: "active", project: "demo", asks: [{ id: "a1", text: "BLUF: pick one.", since: "2026-10-21T09:00:00Z", context: "tasks/q/asks/1.md" }] },
     { id: "b", intent: "b", state: "done", project: "demo" },
   ] }));
-  const rr = renderProject(loadProject(root, "demo"), {}, opts), live = withBodies(rr);
+  const rr = renderProject(loadProject(root, "demo"), {}, opts), live = drawn(rr);
   assert.match(live, /<div class="ask"><b>BLUF: pick one\.<\/b><\/div>/);
   assert.ok(!live.includes("Your call:"));
   assert.match(live, /<details class="actx" id="x-q-a1" open><summary>Context<\/summary><div><ol>/);
@@ -105,12 +108,13 @@ test("Needs-you ask: BLUF text is the bold label, context is open and does not r
   assert.match(live, /<p>Brief body<\/p><details class="cnotes" id="n-b"><summary>Notes<\/summary><p>Side notes<\/p><\/details>/);
 });
 
-test("stored marks put read cards under Done on the first paint", () => {
+test("the marks this browser has put read cards under Done", () => {
   const root = world();
   writeFileSync(join(root, "state/projects/demo/ui-state.json"), JSON.stringify({ o: {}, r: { "t-a": cardHash("Card **A**\n") } }));
   const r = renderProject(loadProject(root, "demo"), {}, opts);
-  assert.match(r.live, /data-k="u">1 done, unread/);
-  const d = r.live.slice(r.live.indexOf('id="g-done"'));
+  const marked = drawn(r, { R: { "t-a": cardHash("Card **A**\n") } });
+  assert.match(marked, /data-k="u">1 done, unread/);
+  const d = marked.slice(marked.indexOf('id="g-done"'));
   assert.ok(d.includes('id="t-a"'));
 });
 
@@ -119,7 +123,7 @@ test("a 160-char title renders in full and the title cell wraps", async () => {
   const root = world();
   const long = ("A very long task title with words " + "and-an-unbreakable-" + "x".repeat(40) + " ").repeat(1).padEnd(160, "y").slice(0, 160);
   writeFileSync(join(root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [{ id: "lt", intent: "lt", title: long, state: "queued", project: "demo" }] }));
-  const rr = renderProject(loadProject(root, "demo"), {}, opts), live = withBodies(rr);
+  const rr = renderProject(loadProject(root, "demo"), {}, opts), live = drawn(rr);
   assert.ok(live.includes(long));
   assert.match(CSS, /\.tt\{flex-wrap:wrap\}\.ttl\{min-width:0;overflow-wrap:anywhere\}/);
 });

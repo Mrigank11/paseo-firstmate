@@ -76,8 +76,9 @@ test("ui marks travel as the changed keys only", () => {
   const f = new Feed();
   f.update(view({ a: "A" }), ui({ x: 1, y: 0 }, { "t-a": "aa" }), NOW);
   const from = f.seq;
-  f.update(view({ a: "A" }), ui({ x: 1, y: 1 }, { "t-a": "aa" }), NOW);
+  f.update(view({ a: "A" }), ui({ x: 1, y: 1 }, { "t-a": "aa" }), new Date("2026-11-27T11:00:00Z"));
   assert.deepEqual((f.since(from) as any).ui, { o: { y: 1 }, r: {} });
+  assert.equal((f.since(from) as any).at, NOW.toISOString(), "a mark is not a change of what the page shows");
 });
 
 test("a number from the future or from before this feed existed gets a snapshot", () => {

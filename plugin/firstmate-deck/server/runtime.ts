@@ -1,10 +1,10 @@
 // The deck's daemon-side brain: watches the first mate's state, renders each project page, owns each page's
 // Lavish poll, and relays page comments to the first mate.
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, readFileSync, statSync, unlinkSync, watch, type FSWatcher } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, watch, type FSWatcher } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { execFile, type ChildProcess } from "node:child_process";
-import { assetDir, resolveAssets } from "./asset-store.ts";
+import { ASSET_MARK, assetDir, resolveAssets } from "./asset-store.ts";
 import { normalizeRoot, type DeckConfig } from "./config.ts";
 import { hasLivePoll, killAllPolls, killStalePoll, lavishEnv, PagePoller, removePid, resolveLavishBin, spawnPoll, writePid, type PollRun } from "./lavish.ts";
 import { httpPoll, PollSource } from "./http-poll.ts";
@@ -16,7 +16,9 @@ import { NO_CLAIM_MESSAGE, NoFirstMateError, PortSelector, resolveFirstMate, sen
 import { Relay, newEntries, parseTarget, type AskLookup, type TargetInfo } from "./relay.ts";
 import type { Known } from "./target.ts";
 import { CanvasPort, type FmSummary } from "./canvas-port.ts";
-import { bodyDirOf, bodyFileName, bodyJs, liveJs, pageSigOf, liveVersionJs, liveVersionFileOf, offlineText, renderProject, stageOf, stagesOf, type AgentView, type Banner, type Body } from "./render.ts";
+import { offlineText, pageSigOf, renderProject, stageOf, stagesOf, type AgentView, type Banner } from "./render.ts";
+import { FeedHub } from "./feed-server.ts";
+import type { ProjectView } from "./view.ts";
 import { currentAgent, type LabeledAgent } from "./stage.ts";
 import { inputsMtimeMs, readSnapshot, writeSnapshot, type Snapshot, type StageRow } from "./stages-file.ts";
 import { ownerOf } from "./gate.ts";
@@ -56,6 +58,8 @@ export type DeckOpts = {
   readConfig: () => Promise<DeckConfig>;
   batchMs?: number;
   tickMs?: number;
+  /** How long a start may wait for labels and canvases before publishing (a test shortens it). */
+  holdMs?: number;
   rescanMs?: number;
   /** The host's Tailscale IPv4 address ("" when there is none). Defaults to `tailscale ip -4`. */
   tailnetIp?: () => Promise<string>;
@@ -78,6 +82,8 @@ function detectTailnetIp(): Promise<string> {
 
 const TICK_MS = 20_000;
 const RESCAN_MS = 30_000;
+/** How long a start may wait for labels and canvases before it publishes what it has. */
+const HOLD_MS = 15_000;
 const DEBOUNCE_MS = 150;
 /** A poll still running after this long has registered as Lavish's listener. */
 const LISTENER_OK_AFTER_MS = 1200;
@@ -131,9 +137,8 @@ export class Deck {
   /** Why each project's state cannot be read right now ("<file>: <why>"), mirrored to page.json `loadError`. */
   private loadErrors = new Map<string, string>();
   private skippedLogged = new Map<string, number>();
-  private liveSeq = Date.now();
-  /** Content hash of the payload last written to each page's live file. */
-  private liveHashes = new Map<string, string>();
+  /** The push to open pages (served by the same web server as the read marks). */
+  private hub: FeedHub;
   private watchedDir = "";
   private timers: ReturnType<typeof setInterval>[] = [];
   private debounce = new Map<string, ReturnType<typeof setTimeout>>();
@@ -218,6 +223,16 @@ export class Deck {
         this.marks.push = (path, method, body, from) => push.route(path, method, body, from);
       } catch (e) { this.log(`PROBLEM: web push is off: ${(e as Error).message}`); }
     }
+    this.hub = new FeedHub({
+      key: (p) => (this.cfg.root && existsSync(join(projectDir(this.cfg.root, p), "project.json")) ? readPageJson(pageJsonPath(this.cfg.root, p)).feedKey || null : null),
+      marks: (p, inc) => {
+        updateUi(this.cfg.root, p, inc);
+        const view = this.views.get(p);
+        if (view) this.hub.publish(p, view, readUi(this.cfg.root, p));
+      },
+      log: (m) => this.log(m),
+    });
+    this.marks.upgrade = (req, socket, head) => this.hub.upgrade(req, socket, head);
     this.ports = o.ports ?? new PortSelector(new CliPort(o.exec, { root: () => this.cfg.root }), (m) => this.log(m));
     this.ports.root ??= () => this.cfg.root; // where the port remembers other hosts' crews
     // the first handle: everything on the pages was last-known until now, so ask about it all
@@ -257,9 +272,10 @@ export class Deck {
     await this.configure();
     this.timers.push(setInterval(() => void this.configure().catch((e) => this.log(`rescan failed: ${e}`)), this.o.rescanMs ?? RESCAN_MS));
     // Every tick re-renders: for the things that change by the clock alone (a stage that goes quiet, a day-old answered comment),
-    // and as the page's "still alive" watch, so a page whose rendering has stopped warns. An unchanged payload is not rewritten
-    // (only the tiny version file moves), so an idle tab downloads nothing.
+    // and as the page's "still alive" watch (open tabs get a beat), so a page whose rendering has stopped warns. Nothing that
+    // did not move is sent again.
     this.timers.push(setInterval(() => { this.scheduleAll("tick", 0); this.scheduleStages(0); }, this.o.tickMs ?? TICK_MS));
+    this.timers.push(setTimeout(() => this.scheduleAll("held", 0), (this.o.holdMs ?? HOLD_MS) + 100));
     this.scheduleStages(500);
   }
 
@@ -276,6 +292,7 @@ export class Deck {
     for (const e of this.pollers.values()) killEntry(e);
     this.pollers.clear();
     killAllPolls();
+    this.hub.stop();
     this.push?.stop();
     void this.marks.close();
   }
@@ -319,6 +336,8 @@ export class Deck {
     }
     if (rootChanged) {
       this.sigs.clear();
+      this.views.clear();
+      this.hub.stop();
       this.stalePollsChecked.clear();
       this.hydrated.clear();
       this.log(next.root ? `first mate root: ${next.root}` : "no firstmateRoot configured (settings or FIRSTMATE_ROOT); idle");
@@ -355,13 +374,7 @@ export class Deck {
     for (const p of this.projectNames()) this.sigs.delete(p); // pages carry the endpoint's URL: render them again
   }
 
-  /** Where the page syncs its read marks: the host the captain reached the page on (the Lavish link), else the tailnet IP. */
-  private marksUrl(project: string, pj: PageJson): string | undefined {
-    const base = this.marksBase(pj);
-    return base ? `${base}/${project}/state` : undefined;
-  }
-
-  /** `http://host:port` of the deck's web server as the captain reaches it; it also serves the crew screenshots. */
+  /** `http://host:port` of the deck's web server as the captain reaches it (the host of the page's Lavish link, else the tailnet IP). */
   private marksBase(pj: PageJson): string {
     const port = this.cfg.readMarksPort ?? 0;
     if (!port || !this.marks.bound.length) return "";
@@ -768,12 +781,25 @@ export class Deck {
         const sdk = this.ports.sdkPort();
         if (sdk) await this.refreshViews(project, ids2, sdk);
         const key = this.viewsKey(project, ids2);
-        if (key !== this.usedViews.get(project)) this.writePage(project, this.load(project) ?? model);
+        if (key !== this.usedViews.get(project) || !this.views.has(project)) this.writePage(project, this.load(project) ?? model);
       } while (state.again && !this.stopped);
     } finally {
       this.rendering.delete(project);
       this.scheduleStages();
     }
+  }
+
+  /** The last view published for each project: sent again when a tab changes the read marks. */
+  private views = new Map<string, ProjectView>();
+  /** Projects whose old side files (page.live.js and <page>.d/, from before the data was pushed) have been removed. */
+  private tidied = new Set<string>();
+
+  /** Where the page's script connects, and the key it shows: made once per page and kept, so the page file stays the same. */
+  private feedFor(project: string, pj: PageJson): { base: string; key: string } | undefined {
+    const base = this.marksBase(pj);
+    if (!base) return undefined;
+    const key = pj.feedKey || patchPageJson(pageJsonPath(this.cfg.root, project), { feedKey: randomBytes(16).toString("hex") }).feedKey;
+    return key ? { base, key } : undefined;
   }
 
   /**
@@ -800,39 +826,30 @@ export class Deck {
     await here;
   }
 
-  /** Body files written so far, per project: content-named, so each is written once and never changes. */
-  private bodyFiles = new Map<string, Set<string>>();
-  private bodyGcAt = new Map<string, number>();
-  /** When each page's content last really changed (ISO): the page shows it as "last update". */
-  private changedAt = new Map<string, string>();
-
   /**
-   * Writes the bodies of the one-line cards next to the page in `<page>.d/`. Each is named by its content, so an existing one is
-   * never rewritten and a page that holds an older version can still fetch it; files nothing references for 10 minutes are removed.
+   * Is the first view after a start whole enough to send? Until the crews' labels and canvases have arrived it would take
+   * every canvas off an open tab for a moment, so the tab keeps what it shows ("Reconnecting" is over, the list is not)
+   * for at most HOLD_MS.
    */
-  private writeBodies(project: string, target: string, bodies: Record<string, Body>): void {
-    const dir = bodyDirOf(target);
-    const have = this.bodyFiles.get(project) ?? new Set<string>();
-    this.bodyFiles.set(project, have);
-    const keep = new Set<string>();
+  private whole(project: string, model: ProjectModel, ids: string[]): boolean {
+    if (this.views.has(project) || Date.now() - this.startedAt >= (this.o.holdMs ?? HOLD_MS)) return true;
+    const canAsk = !!this.ports.sdkPort() || (!!this.o.agentsDir && model.tasks.length > 0);
+    if (canAsk && !this.labeledKey) return false;
+    return !this.canvas.configured || this.canvas.covers(ids);
+  }
+
+  /** Remove the files the page used to poll. Only files the deck itself wrote under those names. */
+  private tidy(project: string, target: string): void {
+    if (this.tidied.has(project)) return;
+    this.tidied.add(project);
+    const stem = target.replace(/\.[^./]*$/, "");
     try {
-      mkdirSync(dir, { recursive: true });
-      for (const [id, b] of Object.entries(bodies)) {
-        const name = bodyFileName(id, b.hash);
-        keep.add(name);
-        if (have.has(name) && existsSync(join(dir, name))) continue;
-        writeAtomic(join(dir, name), bodyJs(id, b));
-        have.add(name);
-      }
-      const now = Date.now();
-      if (now - (this.bodyGcAt.get(project) ?? 0) > 600_000) {
-        this.bodyGcAt.set(project, now);
-        for (const f of readdirSync(dir)) {
-          if (keep.has(f) || !f.endsWith(".js")) continue;
-          try { if (now - statSync(join(dir, f)).mtimeMs > 600_000) { unlinkSync(join(dir, f)); have.delete(f); } } catch { /* gone already */ }
-        }
-      }
-    } catch (e) { this.log(`card bodies for ${project}: ${e}`); }
+      for (const f of [`${stem}.live.js`, `${stem}.live.v.js`]) rmSync(f, { force: true });
+      const dir = `${stem}.d`;
+      if (!existsSync(dir)) return;
+      for (const f of readdirSync(dir)) if (/^b\..*\.js$/.test(f)) unlinkSync(join(dir, f));
+      if (!readdirSync(dir).length) rmdirSync(dir);
+    } catch (e) { this.log(`old page files of ${project}: ${e}`); }
   }
 
   /** Has `bin/page stop` stopped this page? Remembers it, so the resume is noticed. */
@@ -939,24 +956,19 @@ export class Deck {
       catch (e) { this.log(`web push failed for ${project}: ${(e as Error).message}`); } // the page is rendered regardless
     }
     const r = renderProject(model, views, {
-      now, tickSeconds: 1, refreshSeconds: Math.round((this.o.tickMs ?? TICK_MS) / 1000), paseoAgentUrl: this.agentUrl, paseoAppUrl: this.appUrl, banner, pageFile: basename(target),
-      marksUrl: this.marksUrl(project, pj), notifyUrl: this.notifyUrl(pj), labeled: this.labeledFor(model), canvas, stalled: this.stalled,
+      now, tickSeconds: 1, refreshSeconds: Math.round((this.o.tickMs ?? TICK_MS) / 1000), paseoAgentUrl: this.agentUrl, paseoAppUrl: this.appUrl, banner,
+      feed: this.feedFor(project, pj), notifyUrl: this.notifyUrl(pj), labeled: this.labeledFor(model), canvas, stalled: this.stalled,
     });
     // first render of a page that has never stored what the captain saw: seed it, so turning this on does not light every page
     // pictures are links to the deck's web server (or, with no server, the bytes inline)
     const adir = assetDir(this.cfg.root), abase = this.marksBase(pj);
     r.page = resolveAssets(r.page, abase, adir);
-    r.live = resolveAssets(r.live, abase, adir);
     if (!model.seen && !readUi(this.cfg.root, project).s) updateUi(this.cfg.root, project, { o: {}, r: {}, s: { at: now.toISOString(), keys: r.attention.keys } });
     let rewrote = false;
-    // also rewrite when the file is not the one we wrote (`bin/page start` re-renders it without the canvas stylesheet)
-    // Lavish reloads the page frame whenever this file changes, so it is written only when its shell really changed: a plugin
-    // restart finds the signature it would write already on disk and leaves the file (and every open tab) alone.
-    // Just after a restart the canvas stylesheet has not arrived yet, so the shell would differ from the one on disk (no canvas css)
-    // and be rewritten twice (without it, then with it): two reloads of every open tab. A page already on disk waits for it.
-    const cv = this.canvas.data(ids);
-    const waitCss = this.canvas.configured && !cv.css && Date.now() - this.startedAt < 90_000 && this.pageSignature(target) !== "";
-    if (!waitCss && (r.signature !== this.sigs.get(project) || this.pageStamp(target) !== this.stamps.get(project))) {
+    // Lavish reloads the page frame whenever this file changes, so it is written only when the frame really changed: a plugin
+    // restart finds the signature it would write already on disk and leaves the file (and every open tab) alone. Also
+    // rewritten when the file is not the one we wrote (`bin/page start` re-renders it without the server's address).
+    if (r.signature !== this.sigs.get(project) || this.pageStamp(target) !== this.stamps.get(project)) {
       if (this.pageSignature(target) !== r.signature) {
         writeAtomic(target, r.page);
         rewrote = true;
@@ -964,18 +976,13 @@ export class Deck {
       this.sigs.set(project, r.signature);
       this.stamps.set(project, this.pageStamp(target));
     }
-    // The page polls the tiny version file each second and fetches the full payload only when its content hash moved, so
-    // the payload is rewritten only then (the clock stamp is not part of the hash: it shows the last real change).
-    this.writeBodies(project, target, r.bodies);
-    const hash = createHash("sha1").update(r.live).digest("hex").slice(0, 16);
-    const liveFile = target.replace(/\.[^./]*$/, "") + ".live.js";
-    const seq = ++this.liveSeq;
-    if (hash !== this.liveHashes.get(project) || !existsSync(liveFile)) {
-      this.changedAt.set(project, now.toISOString());
-      writeAtomic(liveFile, liveJs(r.live, this.changedAt.get(project), seq, hash));
-      this.liveHashes.set(project, hash);
+    this.tidy(project, target);
+    if (this.whole(project, model, ids)) {
+      const text = JSON.stringify(r.view);
+      const view: ProjectView = text.includes(ASSET_MARK) ? JSON.parse(resolveAssets(text, abase, adir)) : r.view;
+      this.views.set(project, view);
+      this.hub.publish(project, view, readUi(this.cfg.root, project), now);
     }
-    writeAtomic(liveVersionFileOf(target), liveVersionJs(hash, now.toISOString(), seq, this.changedAt.get(project)));
     patchPageJson(pageJsonPath(this.cfg.root, project), { lastRender: now.toISOString(), banner: banner?.text ?? null, agentViews: this.agents.snapshot(ids) });
     if (rewrote) this.log(`rendered ${project} (${r.signature.slice(0, 8)})`);
   }

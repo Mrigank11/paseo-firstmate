@@ -13,6 +13,13 @@ const NAV_ICONS = { you: svg(ICON.you), fm: svg(ICON.fm), running: svg(ICON.runn
 export const CARD_JS = String.raw`
 var FD_RECENT=__RECENT__,FD_ICONS=__ICONS__,FD_MORE=__MORE__,FD_DOWN=__DOWN__;
 function fdEsc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;")}
+// the page runs inside Lavish's sandboxed frame: a link without a target loads where it points in place of the page. Every
+// link that leaves the page takes this (paseo:// ones too)
+var FD_NEW_TAB=' target="_blank" rel="noopener noreferrer"';
+// "Open in Paseo" (the web UI) and, when the app link is known, "app ↗" (the same agent in the Paseo app) kept beside it
+function fdPaseo(url,app){var web='<a class="open" href="'+fdEsc(url)+'"'+FD_NEW_TAB+'>Open in Paseo</a>';
+  return app?'<span class="open-pair">'+web+'<a class="app-open" href="'+fdEsc(app)+'"'+FD_NEW_TAB+' title="Open in the Paseo app">app ↗</a></span>':web}
+function fdAway(h){if(!h)return"";h=fdEsc(h);return '<div class="m away">'+h+' is offline: your answer is saved here. The crew can only get it once '+h+' is back.</div>'}
 function fdCut(s,n){var a=Array.from(String(s));return a.length>n?a.slice(0,n-1).join("")+"…":String(s)}
 function fdChip(c){return c==="answered"?'<span class="st st-answered">answered</span>':c==="has"?'<span class="st st-has">first mate has it</span>':'<span class="st st-send" data-late="10000">sending…</span>'}
 function fdTrail(t){if(!t)return"";return '<div class="trail"><span class="tr-who">💬 You'+t.time+'</span><span class="tr-txt">'+t.said+'</span>'+(t.count>1?'<span class="tr-n">'+t.count+' comments</span>':"")+fdChip(t.chip)+'</div>'}
@@ -23,11 +30,11 @@ function fdFold(cls,id,label,slot,def,X,forced){
   var open=X.held&&(forced||(id in X.S?!!X.S[id]:def)),inner=!X.held?"":X.body?(X.body.slots[slot]||""):'<div class="m fd-wait">Loading…</div>';
   return '<details class="'+cls+'" id="'+fdEsc(id)+'"'+(open?" open":"")+'><summary>'+label+'</summary>'+inner+'</details>'}
 function fdAgent(a,task,X){if(!a)return"";
-  var pill='<div class="ag"><span class="pill p-'+a.pill[0]+'"><span class="dot"></span>'+fdEsc(a.pill[1])+'</span>',open=a.url?'<a class="open" href="'+fdEsc(a.url)+'">Open in Paseo</a>':"";
+  var pill='<div class="ag"><span class="pill p-'+a.pill[0]+'"><span class="dot"></span>'+fdEsc(a.pill[1])+'</span>',open=a.url?fdPaseo(a.url,a.app):"";
   if(a.done)return pill+(a.who?'<span class="facts">'+fdEsc(a.who)+'</span>':"")+fdFlags(a.flags)+open+'</div>';
   if(a.stage===undefined)return pill+fdFlags(a.flags)+'</div>';
   var facts=(a.before||[]).map(fdEsc).concat(a.since?['<span class="ck" data-so="'+a.since+'"></span>']:[],(a.after||[]).map(fdEsc)).join(" · ");
-  var head=pill+'<span class="stg">'+fdEsc(a.stage)+'</span>'+fdFlags(a.flags)+'<span class="facts">'+facts+'</span>'+open+'</div>';
+  var head=pill+(a.stage?'<span class="stg">'+fdEsc(a.stage)+'</span>':"")+fdFlags(a.flags)+'<span class="facts">'+facts+'</span>'+open+'</div>';
   if(a.cur===undefined)return head;
   if(!a.steps)return head+'<div class="cur">'+fdEsc(a.cur)+'</div>';
   var id="s-"+task,isOpen=X.held&&!!X.S[id],inner=!X.held?"":X.body?(X.body.slots.steps||""):'<div class="m fd-wait">Loading…</div>';
@@ -36,10 +43,10 @@ function fdCanvas(v,X){if(!v)return"";
   var whole=v.whole&&v.hasFull&&X.held,s=v.steps,segs="";
   if(s)for(var i=0;i<s.segs;i++)segs+='<i class="'+(i<s.on?"on":i===s.on&&s.now?"now":"")+'"></i>';
   var steps=s?'<div class="cv-steps"><span class="cv-bar" aria-hidden="true">'+segs+'</span><span class="cv-n">'+s.done+'/'+s.total+' steps</span>'+(s.now?'<span class="cv-now"><b>Now</b> '+fdEsc(s.now)+'</span>':"")+'</div>':"";
-  var compact='<div class="cv-c"><div class="cv-top"><span class="cv-v cv-'+v.verdict.tone+'">'+fdEsc(v.verdict.label)+'</span>'+
+  var compact='<div class="cv-c"><div class="cv-top"><span class="cv-v cv-'+(v.away?"mut":v.verdict.tone)+'">'+(v.away?"last seen: ":"")+fdEsc(v.verdict.label)+'</span>'+
     v.flags.map(function(f){return '<span class="fl" title="'+fdEsc(f.title)+'">'+fdEsc(f.text)+'</span>'}).join("")+
     (v.auto?'<span class="fl" title="no canvas was written: this is the one agent-canvas drew from the agent\'s timeline">auto canvas</span>':"")+'</div>'+
-    (!whole&&v.bluf?'<div class="cv-bluf">'+fdEsc(v.bluf)+'</div>':"")+(whole?"":steps)+'</div>';
+    (!whole&&v.bluf?'<div class="cv-bluf">'+v.bluf+'</div>':"")+(whole?"":steps)+'</div>';
   return '<div class="cv'+(v.hasFull?" has-full":"")+(whole?" cv-whole":"")+'">'+compact+(v.hasFull?fdFold("cnotes cv-d","cvd-"+v.agentId,"Full canvas","canvas",v.whole,X,X.focus):"")+'</div>'}
 function fdButtons(opts,task,ask,name,picked){return opts.map(function(o){var on=picked!==undefined&&o.value===picked;
   return '<button type="button" class="opt'+(on?" on":"")+'" id="'+fdEsc(o.id)+'" data-task="'+fdEsc(task)+'" data-ask="'+fdEsc(ask)+'" data-opt="'+fdEsc(o.value)+'" data-title="'+fdEsc(name)+'" aria-pressed="'+on+'"'+(picked!==undefined&&!on?" disabled":"")+'>'+fdEsc(o.label)+'</button>'}).join("")}
@@ -57,14 +64,14 @@ function fdAsk(task,a,X){
   else if(a.form==="resolved")box=asked+'<div class="ask replied">Resolved on canvas · the first mate will close this</div>';
   else{box=a.bluf?'<div class="ask"><b>'+a.text+'</b></div>':'<div class="ask"><b>Your call:</b> '+a.text+'</div>';
     if(a.options)box+=fdOpts(key,a.options,task,a.id,a.name,undefined,"",'<span class="hint">or comment on the card</span>',X)}
-  box+=fdTrail(a.trail);
+  box+=fdAway(a.away)+fdTrail(a.trail);
   if(a.ctx)box+=fdFold("actx"+(a.ctx.note?" note":""),"x-"+task+"-"+a.id,a.ctx.note?"First mate adds":"Context","ctx:"+a.id,a.ctx.open,X);
   return '<div class="askbox" id="a-'+fdEsc(task)+'-'+fdEsc(a.id)+'">'+box+'</div>'}
 function fdRaw(task,r,X){
   var key="ask-"+task+"-c-"+r.id,q='<div class="ask"><b>Your call:</b> '+r.text+(r.blocking?' <span class="fl">blocking</span>':"")+'</div>',body;
-  if(r.noButtons)body=q+'<div class="m">No buttons here: '+fdEsc(r.noButtons)+'. <a href="'+fdEsc(r.url)+'">Answer it on the canvas ↗</a>, or comment on this card.</div>';
+  if(r.noButtons)body=q+'<div class="m">No buttons here: '+fdEsc(r.noButtons)+'. <a href="'+fdEsc(r.url)+'"'+FD_NEW_TAB+'>Answer it on the canvas ↗</a>, or comment on this card.</div>';
   else body=q+fdOpts(key,r.options,task,"c-"+r.id,r.name,r.picked,r.picked!==undefined?'You picked <b>'+fdEsc(fdCut(r.picked,100))+'</b> · the first mate is delivering it':"",r.picked===undefined?'<span class="hint">or comment on the card</span>':"",X);
-  return '<div class="askbox raw" id="a-'+fdEsc(task)+'-c-'+fdEsc(r.id)+'"><div class="ask-tag">'+fdEsc(r.tag)+'</div>'+body+fdTrail(r.trail)+'</div>'}
+  return '<div class="askbox raw" id="a-'+fdEsc(task)+'-c-'+fdEsc(r.id)+'"><div class="ask-tag">'+fdEsc(r.tag)+'</div>'+body+fdAway(r.away)+fdTrail(r.trail)+'</div>'}
 function fdLinks(list){return list.map(function(l){return '<a href="#t-'+fdEsc(l.id)+'">'+fdEsc(l.title)+'</a>'}).join(", ")}
 // everything of a card below its title, strip and trail
 function fdInside(c,X){
@@ -73,7 +80,7 @@ function fdInside(c,X){
   (c.asks||[]).forEach(function(a){h+=fdAsk(c.id,a,X)});
   if(c.answered&&X.body)h+=X.body.slots.answered||"";
   (c.raw||[]).forEach(function(r){h+=fdRaw(c.id,r,X)});
-  if(c.links)h+='<div class="cv-links"><a class="cv-open" href="'+fdEsc(c.links.canvas)+'">Open canvas ↗</a><a class="open" href="'+fdEsc(c.links.paseo)+'">Open in Paseo</a></div>';
+  if(c.links)h+='<div class="cv-links"><a class="cv-open" href="'+fdEsc(c.links.canvas)+'"'+FD_NEW_TAB+'>Open canvas ↗</a>'+fdPaseo(c.links.paseo,c.links.app)+'</div>';
   h+=fdAgent(c.endAgent,c.id,X);
   if(c.blockedOn!==undefined)h+='<div class="bo"><b>Blocked on:</b> '+fdEsc(c.blockedOn)+'</div>';
   if(c.text)h+='<div class="nt">'+c.text+'</div>';
@@ -82,8 +89,8 @@ function fdInside(c,X){
   if(c.after||c.then)h+='<div class="dp">'+[c.after?"after "+fdLinks(c.after):"",c.then?"then "+fdLinks(c.then):""].filter(Boolean).join(" · ")+'</div>';
   return h}
 function fdCardHtml(c,X){
-  var name=fdEsc(c.title),title=c.url?'<a href="'+fdEsc(c.url)+'">'+name+'</a>':name,id="t-"+c.id;
-  var head='<article class="task s-'+c.group+(c.failed?" s-failed":"")+'" id="'+fdEsc(id)+'"'+(c.read?' data-h="'+c.read+'"':"")+'><div class="tt"><span class="ttl">'+title+'</span>'+(c.failed?'<span class="chip c-fail">failed</span>':"")+(c.read?'<button class="mr" type="button">Mark read</button>':"")+'</div>'+fdRecap(c.recap)+fdTrail(c.trail);
+  var name=fdEsc(c.title),title=c.url?'<a href="'+fdEsc(c.url)+'"'+FD_NEW_TAB+'>'+name+'</a>':name,id="t-"+c.id;
+  var head='<article class="task s-'+c.group+(c.failed?" s-failed":"")+'" id="'+fdEsc(id)+'"'+(c.read?' data-h="'+c.read+'"':"")+'><div class="tt"><span class="ttl">'+title+'</span>'+(c.host?'<span class="chip c-host">on '+fdEsc(c.host)+'</span>':"")+(c.failed?'<span class="chip c-fail">failed</span>':"")+(c.read?'<button class="mr" type="button">Mark read</button>':"")+'</div>'+fdRecap(c.recap)+fdTrail(c.trail);
   if(!c.lite)return head+fdInside(c,X)+'</article>';
   var z="lz-"+c.id,open=X.held&&(X.focus||!!X.S[z]),inner=!X.held?"":X.body?(X.body.slots.main||""):'<div class="m fd-wait">Loading…</div>';
   return head+'<details class="lz" id="'+fdEsc(z)+'"'+(open?" open":"")+'><summary>Show card</summary><div class="lzb">'+inner+'</div></details></article>'}

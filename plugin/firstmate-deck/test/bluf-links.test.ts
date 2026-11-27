@@ -8,13 +8,14 @@ import { join } from "node:path";
 import { loadProject } from "../server/state.ts";
 import { canvasFragment, recapStrip, renderProject } from "../server/render.ts";
 import { summary } from "./fake-canvas.ts";
-import { withBodies } from "./bodies.ts";
+import { drawn } from "./bodies.ts";
+import { draw } from "../server/card-script.ts";
 import type { CanvasData } from "../server/canvas-port.ts";
 
 const NOW = new Date("2026-10-24T12:00:00Z");
 const a = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 const blufOf = (bluf: string, full = false) => /<div class="cv-bluf">([\s\S]*?)<\/div>/.exec(canvasFragment(summary("a", { bluf }), undefined, full))![1];
-const strip = (asked: string, did: string) => recapStrip({ id: "t1" } as any, "you", { asked, did }, Date.parse("2026-10-24T11:30:00Z"), [], NOW).html;
+const strip = (asked: string, did: string) => draw.fdRecap(recapStrip({ id: "t1" } as any, "you", { asked, did }, Date.parse("2026-10-24T11:30:00Z"), [], NOW).strip);
 const values = (html: string) => [...html.matchAll(/<span class="rc-v" title="([^"]*)">([\s\S]*?)<\/span>/g)].map((m) => ({ title: m[1], html: m[2] }));
 
 test("BLUF: a link becomes an anchor that opens in a new tab", () => {
@@ -97,7 +98,7 @@ test("a done card: the saved canvas's BLUF and its recap strip show links", () =
     "canvas.final.tsx": `<Canvas title="x" status="done"><Bluf>b</Bluf><Markdown id="recap">**You asked:** see [it](https://x.test/it) **I did:** opened [PR](https://x.test/pr)</Markdown></Canvas>`,
   });
   const empty: CanvasData = { status: "ok", css: "", summaries: {}, cards: {} };
-  const html = withBodies(renderProject(model, {}, { ...OPTS, canvas: empty }));
+  const html = drawn(renderProject(model, {}, { ...OPTS, canvas: empty }));
   assert.ok(html.includes(LINKED + OTHER), html);
   assert.ok(html.includes(`see ${a("https://x.test/it", "it")}`));
   assert.ok(html.includes(`opened ${a("https://x.test/pr", "PR")}`));

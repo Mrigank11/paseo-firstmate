@@ -1,11 +1,12 @@
-// The task navigator's inline script. The live block carries a hidden template (render.ts navHtml: one .tn-st per
-// non-empty stage, titles linking to the cards); this script builds the chrome from it, outside the live block, so a
-// live swap never resets it:
+// The task navigator's inline script. The page script gives it a template drawn from the data (card-script.ts fdNavHtml:
+// one .tn-st per non-empty stage, titles linking to the cards); this script builds the chrome from it, outside the list,
+// so an update never resets it:
 //   - 640 px and up: a fixed left rail. Folded it is a 48 px spine of stage badges (hover or tap one: its titles fly
 //     out beside it); unfolded it lists every stage's titles (it pushes the page at 1200 px and up, overlays it below).
 //   - under 640 px: a bar under the sticky nav with the stage counts and the first title that needs the captain;
 //     tapping it drops down a sheet with the full list.
-// The page script calls window.__tn() after every swap and every read-mark change. The fold choice ("tn-exp", 1 or 0) is
+// The page script calls window.__tn(template) after every update and every read-mark change; this script calls
+// window.__fdFocus() when the focus view or its selection changes. The fold choice ("tn-exp", 1 or 0) is
 // kept in the page script's state (window.__fdPref), which survives a page reload inside Lavish's sandboxed iframe
 // (localStorage is blocked there) and syncs through the marks endpoint like the open/closed sections.
 import { ICON, svg } from "./icons.ts";
@@ -29,7 +30,7 @@ export function navScript(): string {
   // ---- focus view: only the selected task's card shows. On/off is "tn-focus"; the selection is the one "tn-sel:<card id>"
   // set to 1 (the marks endpoint stores only 0/1 flags, so switching sets the old key to 0). Both persist like the fold.
   // Which card shows is a style rule this script owns, never a mark on the card: a live update rewrites the cards.
-  var fbar=$("tn-fbar"),fcss=null;
+  var fbar=$("tn-fbar"),fcss=null,focusWas="";
   function focusRule(id){if(!fcss){fcss=d.createElement("style");fcss.id="fd-focus";d.head.appendChild(fcss)}
     var c='[id="'+id.replace(/["\\\\]/g,"\\\\$&")+'"]',css="body.tn-focus #live .task:not("+c+"),body.tn-focus #live .grp:not(:has("+c+")),body.tn-focus #live .summary{display:none}"+
       "body.tn-focus "+c+" .cv.has-full .cv-c{display:none}";
@@ -40,7 +41,9 @@ export function navScript(): string {
   function applyFocus(){var want=fp("tn-focus")===1,id=want?selected():null;
     if(want&&!id){var a=(cur&&fl.querySelector('.tn-a[data-t="'+cur+'"]'))||fl.querySelector(".tn-a");if(a){id=a.getAttribute("data-t");select(id)}}
     var on=want&&!!id;body.classList.toggle("tn-focus",on);
-    if(on){focusRule(id);var t=$(id);q(t,"details.cv-d,details.lz").forEach(function(x){x.open=true});for(var p=t.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS"&&!p.open)p.open=true}
+    if(on){focusRule(id);for(var p=$(id).parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS"&&!p.open)p.open=true}
+    // the page script draws the focused task with its canvas open, and takes it into the tasks it holds
+    var now=on?id:"";if(now!==focusWas){focusWas=now;if(window.__fdFocus)window.__fdFocus()}
     q(d,".tn-fx").forEach(function(b){b.setAttribute("aria-pressed",on?"true":"false")});
     if(fbar){fbar.hidden=!on;if(on){var l=fl.querySelector('.tn-a[data-t="'+id+'"]'),name=l?l.textContent:id,key=fbar.getAttribute("data-id")+"|"+name;
       if(key!==id+"|"+name){fbar.setAttribute("data-id",id);fbar.innerHTML=${JSON.stringify(svg(ICON.focus))}+'<span>Focus view: <b></b></span><button type="button" class="tn-fall">Show all tasks</button>';fbar.querySelector("b").textContent=name}}}}
@@ -73,7 +76,7 @@ export function navScript(): string {
     if(!on&&!sheet.hidden)closeSheet(false)}
   function unread(){var u=$("g-doneu"),ids={};if(u&&!u.hidden)q(u,".task[id]").forEach(function(t){ids[t.id]=1});
     [fl,sl,fly].forEach(function(r){q(r,".tn-a").forEach(function(a){a.parentNode.classList.toggle("un",!!ids[a.getAttribute("data-t")])})})}
-  window.__tn=function(){var live=$("live"),src=live&&live.querySelector("[data-tn]"),html=src?src.innerHTML:"";
+  window.__tn=function(html){if(html===undefined)html=tpl;
     if(html!==tpl){tpl=html;var y=fl.scrollTop;build(html);fl.scrollTop=y}
     adopt();unread();observe();mark()};
   // ---- flyout beside the spine

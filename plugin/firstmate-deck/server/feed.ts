@@ -45,10 +45,13 @@ export class Feed {
       this.bodies.set(id, { hash, slots: b.slots, css: b.css });
       moved = true;
     }
+    // "last change" is about what the page shows: a read mark or a fold the captain moved does not count
+    const shown = moved;
     for (const [k, v] of Object.entries(ui.o)) this.o.set(k, take(this.o.get(k), v));
     for (const [k, v] of Object.entries(ui.r)) this.r.set(k, take(this.r.get(k), v));
     if (ui.s) this.seen = take(this.seen, ui.s);
-    if (moved) { this.seq = next; this.at = now.toISOString(); }
+    if (moved) this.seq = next;
+    if (shown) this.at = now.toISOString();
     return moved;
   }
 
