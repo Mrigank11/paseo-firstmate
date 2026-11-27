@@ -4,10 +4,13 @@
 //   POST /<project>/state  body = the same shape (JSON, sent as text/plain to skip the CORS preflight) -> merged state
 // Stored per project in state/projects/<p>/ui-state.json, a file the plugin owns (it never writes fleet.json).
 // GET /asset/<hash> serves a crew screenshot the deck stored (asset-store.ts); the pages link to it instead of embedding it.
-// CORS is open: the only things reachable are a list of "I have read this card" hashes and crew screenshots, on the tailnet.
+// The page's live data comes from the same server: a websocket upgrade is handed to `upgrade` (feed-server.ts), which
+// asks for the page's key.
+// CORS is open: without that key the only things reachable are a list of "I have read this card" hashes and crew screenshots, on the tailnet.
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
+import type { Duplex } from "node:stream";
 import { cleanUi, emptyUi, mergeUi, type UiState } from "./marks.ts";
 import { assetDir, readAsset } from "./asset-store.ts";
 import { projectDir, withLock, writeAtomic } from "./store.ts";
@@ -35,6 +38,10 @@ const MAX_PUSH_BODY = 16 * 1024;
 
 export class MarksServer {
   private servers: Server[] = [];
+  /** Takes websocket upgrades (the page's live data). Without it they are refused. */
+  upgrade?: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
+  /** Upgraded sockets: closing the servers has to end these too. */
+  private held = new Set<Duplex>();
   /** Web push's page, worker and posts, everything under /_push/ (no project can be named so). No CORS: this origin only. */
   push?: (path: string, method: string, body: string, from: { ip: string; agent: string }) => PushReply;
   /** "host:port" each listener is bound to. */
@@ -124,6 +131,13 @@ export class MarksServer {
       });
       if (!bound) continue;
       srv.on("error", () => {});
+      srv.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+        this.held.add(socket);
+        socket.on("close", () => this.held.delete(socket));
+        socket.on("error", () => {});
+        try { if (this.upgrade) return this.upgrade(req, socket, head); } catch (e) { this.log(`feed upgrade: ${e}`); }
+        socket.destroy();
+      });
       srv.unref();
       this.servers.push(srv);
       ok.push(`${host}:${port}`);
@@ -140,6 +154,8 @@ export class MarksServer {
     const all = this.servers;
     this.servers = [];
     this.bound = [];
+    for (const s of this.held) s.destroy();
+    this.held.clear();
     await Promise.all(all.map((s) => new Promise<void>((r) => { s.close(() => r()); s.closeAllConnections?.(); })));
   }
 }
