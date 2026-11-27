@@ -71,13 +71,15 @@ export type BodyMsg = { t: "body"; id: string; hash: string; slots: Record<strin
 export const RECENT = 6;
 
 /**
- * An agent-canvas card without what only the clock moves: the "N s ago" words, the "active / updated / N tool calls since"
- * line and the revision number. Two cards that differ only there are the same card, so nothing is sent for them.
+ * An agent-canvas card without what only the clock moves: the timers (a finished job keeps its exit code), the "active /
+ * updated / N tool calls since" facts (a waiting lead stays), the running counts in its warnings and the revision number.
+ * Two cards that differ only there are the same card, so nothing is sent for them.
  */
 export function steadyCard(html: string): string {
   return html
-    .replace(/<span class="el(?: [^"]*)?">[^<]*<\/span>/g, "")
-    .replace(/<div class="meta l2">(?:<span[^>]*>[^<]*<\/span>)*<\/div>/g, "")
+    .replace(/(<span class="el(?: [^"]*)?">)([^<]*)<\/span>/g, (_, open: string, text: string) => { const kept = /^(?:exit -?\d+|killed|lost|failed)\b/.exec(text)?.[0]; return kept ? `${open}${kept}</span>` : ""; })
+    .replace(/<div class="meta l2">(<b[^>]*>[^<]*<\/b>)?(?:<span[^>]*>[^<]*<\/span>)*<\/div>/g, (_, lead?: string) => (lead ? `<div class="meta l2">${lead}</div>` : ""))
+    .replace(/(<div class="flag [a-z]+"><span[^>]*>[^<]*<\/span><span>)([^<]*)/g, (_, open: string, text: string) => open + steadyFlag(text))
     .replace(/ data-rev="\d+"/g, "");
 }
 

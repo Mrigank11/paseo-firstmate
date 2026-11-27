@@ -11,6 +11,7 @@ import { renderProject } from "../server/render.ts";
 import type { CanvasData } from "../server/canvas-port.ts";
 import { summary } from "./fake-canvas.ts";
 import { drawn } from "./bodies.ts";
+import { steadyCard } from "../server/view.ts";
 
 const NOW = new Date("2026-10-24T12:00:00Z");
 const opts = { now: NOW, paseoAgentUrl: (id: string) => `http://paseo.test/agent/${id}`, tickSeconds: 20, labeled: { t1: [{ id: "ag-1", status: "running", archived: false, createdAt: "2026-10-24T11:00:00Z" }] } };
@@ -62,6 +63,19 @@ test("a canvas that only ticked is the same card and the same body", () => {
   const c = renderProject(m, agents, { ...opts, canvas: data(card(10, 1, "Merged"), 41, 10) }).view;
   assert.deepEqual(c.cards, a.cards);
   assert.notDeepEqual(c.bodies.t1, a.bodies.t1);
+});
+
+/** The run line of a real agent-canvas card that waits: a lead, ticking facts, a finished job, a flag with running counts. */
+const waiting = (min: number, calls: number) => `<div class="statusline"><div class="now job err"><span class="nt"><span class="nl">Ran the tests</span></span><span class="el err">exit 1 · ${min}m ago</span></div><div class="now job run"><span class="el run">≥ ${min}m ${calls}s</span></div><div class="meta l2"><b class="c-hot">Waiting for your answer</b><span class="sep"> · </span><span class="c-run">in a long step · ${min}m</span><span class="sep"> · </span><span>active ${min}m ago</span><span class="sep"> · </span><span>${calls} tool calls since</span></div><div class="flag warn"><span class="gc warn">!</span><span>May be stale: ${calls} tool calls and ${min} min since the last update.</span></div><div class="flag warn"><span class="gc warn">!</span><span>In a long step: Bash has been running ${min} min, so the canvas cannot be updated until it ends.</span></div></div>`;
+
+test("only the clock's words leave a canvas: the waiting line, the exit code and the flags stay, and do not move", () => {
+  const a = steadyCard(waiting(3, 11)), b = steadyCard(waiting(47, 29));
+  assert.equal(b, a);
+  assert.match(a, /Waiting for your answer/);
+  assert.match(a, /<span class="el err">exit 1<\/span>/);
+  assert.match(a, /May be stale: no canvas update for a while\./);
+  assert.match(a, /Bash has been running for a while, so the canvas/);
+  assert.ok(!/\d+m ago|tool calls since|active \d/.test(a), a);
 });
 
 test("the browser draws a held card with its inside, and one not held with its folds shut and empty", () => {
