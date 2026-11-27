@@ -5,7 +5,8 @@
 //   profile:  the word in PG_LINK_FILE ("normal" | "slow4g" | "3g" | "cut"), read every 200 ms; "cut" is a dead network:
 //             every open connection is dropped and new ones are refused
 //   counters: PG_STATS_FILE gets {"<listen port>": {"up": n, "down": n}, ...} every 200 ms
-//   switch:   PG_CONTROL="host:port" serves a small page with one link per profile
+//   switch:   PG_CONTROL="host:port" serves a small page with one link per profile, and the demo pages named in
+//             PG_DEMO_LINKS="Label=<file holding its URL>,…"
 import { createServer, connect, type Socket } from "node:net";
 import { createServer as http } from "node:http";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
@@ -84,7 +85,8 @@ if (forwards.length) {
       const cur = PROFILES[word()] ?? PROFILES.normal;
       const links = Object.values(PROFILES).map((p) => `<p><a href="/?mode=${p.name}">${p.name === cur.name ? "● " : "○ "}${p.label}</a></p>`).join("");
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-      res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Demo link speed</title><body style="font:18px/1.6 system-ui;padding:16px"><h3>Demo link speed</h3><p>Now: <b>${cur.label}</b>. It applies to the demo page at once.</p>${links}${process.env.PG_DEMO_URL ? `<p><a href="${process.env.PG_DEMO_URL}">Open the demo page ↗</a></p>` : ""}</body>`);
+      const demos = (process.env.PG_DEMO_LINKS ?? "").split(",").filter(Boolean).map((d) => { const [label, file] = d.split("="); try { return `<p><a href="${readFileSync(file, "utf8").trim()}" target="_blank">${label} ↗</a></p>`; } catch { return `<p>${label}: not up yet</p>`; } }).join("");
+      res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Demo link speed</title><body style="font:18px/1.6 system-ui;padding:16px"><h3>Demo link speed</h3><p>Now: <b>${cur.label}</b>. It applies to the demo page at once.</p>${links}<h3>Pages</h3>${demos}</body>`);
     }).listen(+control.slice(i + 1), control.slice(0, i), () => console.log("link switch on http://" + control));
   }
 }

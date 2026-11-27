@@ -94,6 +94,7 @@ const rand = <T>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 const write = (id: string) => { const a = world.agents.get("ag-" + id) as any; a.updatedAt = new Date().toISOString(); a.items.push(shell(`make step-${n}`)); const c = cards.get("ag-" + id)!; c.rev++; c.v++; c.at = Date.now(); deck.onAgentEvent(a.id); };
 const fleetFile = join(root, "state/fleet.json");
 const parked = new Set<string>();
+let comments = 0; // a demo left running for hours must not grow its inbox without end
 const park = (id: string) => {
   const f = JSON.parse(readFileSync(fleetFile, "utf8")), t = Object.values<any>(f.tasks ?? f).find((x) => x?.id === id);
   if (!t) return;
@@ -113,7 +114,8 @@ for (;;) {
   else if (r < 0.55) { const c = cards.get("ag-" + id)!; c.ask = !c.ask; write(id); }
   else if (r < 0.7) { const a = world.agents.get("ag-" + id) as any; a.status = a.status === "running" ? "idle" : "running"; write(id); }
   else if (r < 0.85) park(id);
-  else comment(id);
+  else if (comments++ < 60) comment(id);
+  else write(id);
   n++;
   if (n % 50 === 0) log("crew changes", n);
 }
