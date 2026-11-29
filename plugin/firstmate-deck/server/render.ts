@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { cut } from "./humanize.ts";
 import type { Recap } from "./recap.ts";
 import { cardHash } from "./marks.ts";
-import { inline, markdown } from "./markdown.ts";
+import { inline, linkBluf, linkLine, markdown } from "./markdown.ts";
 import { ICON, svg } from "./icons.ts";
 import { navScript } from "./nav-script.ts";
 import { pageScript } from "./page-script.ts";
@@ -12,6 +12,7 @@ import { CSS, scaleText } from "./style.ts";
 import type { ProjectModel, Task, TrailComment } from "./state.ts";
 import { activeSinceOf, applyStalled, computeStage, currentAgent, stageAgentsFor, type GroupKey, type LabeledAgent, type Stage, type StageFlag } from "./stage.ts";
 import { attentionOf, type Attention } from "./attention.ts";
+import { notifyPageSide } from "./notify.ts";
 import { canvasInput, clickedPick, SAFE_ASK } from "./canvas-view.ts";
 import type { CanvasData, FmSummary } from "./canvas-port.ts";
 
@@ -39,6 +40,8 @@ export type Banner = { kind: "unreachable" | "ended" | "plugin-down" | "state"; 
 export type RenderOpts = {
   now: Date;
   paseoAgentUrl: (id: string) => string;
+  /** The paseo:// link that opens an agent in the Paseo app. Null (or no function) while the daemon's server ID is unknown: no "app ↗" link then. */
+  paseoAppUrl?: (id: string) => string | null;
   banner?: Banner;
   tickSeconds: number;
   /** How often the plugin re-renders even when nothing changed (it says so in the page text). Default 20. */
@@ -47,6 +50,8 @@ export type RenderOpts = {
   pageFile?: string;
   /** Where the page syncs its read marks (the plugin's marks endpoint, e.g. http://host:4398/<project>/state). Without it the marks live in the browser only. */
   marksUrl?: string;
+  /** The opt-in page for notifications (notify.ts). With it the page has a "Notify me" button. */
+  notifyUrl?: string;
   /** Paseo agents found by their `fm.task` label, per task id (runtime.ts). Without them a v1 task's `agentId` stands in. */
   labeled?: Record<string, LabeledAgent[]>;
   /** What agent-canvas says about those agents (canvas-port.ts). Absent = no canvas: cards and stages are the registry's and Paseo's alone. */
@@ -142,18 +147,28 @@ function pill(group: GroupKey, ast: string): [string, string] {
 // a flag that counts time ("silent 41 min") carries when it began and the browser writes the count (page-script.ts clocks)
 const flagBadges = (flags: StageFlag[]) => flags.map((f) => `<span class="fl${f.drift ? " fl-d" : ""}" title="${esc(f.key)}">${f.since ? `${esc(f.text.replace(/\s*\d+ min$/, ""))} <span class="ck" data-ago="${f.since}"></span>` : esc(f.text)}</span>`).join("");
 
+// The page runs inside Lavish's sandboxed frame: a link without a target loads where it points in place of the page. Every
+// link that leaves the page takes this (paseo:// ones too).
+const NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
+
+/** "Open in Paseo" (the web UI) and, when the app link is known, "app ↗" (the same agent in the Paseo app) kept beside it. */
+function paseoLinks(o: RenderOpts, id: string): string {
+  const web = `<a class="open" href="${esc(o.paseoAgentUrl(id))}"${NEW_TAB}>Open in Paseo</a>`;
+  const app = o.paseoAppUrl?.(id);
+  return app ? `<span class="open-pair">${web}<a class="app-open" href="${esc(app)}"${NEW_TAB} title="Open in the Paseo app">app ↗</a></span>` : web;
+}
+
 function agentBlock(t: Task, group: GroupKey, view: AgentView | undefined, o: RenderOpts, st: Stage, withCanvas = false): string {
   const aid = st.agentId;
   if (!aid) { // no agent to show: Dispatching and Lost still say where the task stands, and so does any drift flag
     if (!st.flags.length && group !== "running" && group !== "fm") return "";
     return `<div class="ag"><span class="pill p-idle"><span class="dot"></span>${esc(st.stage)}</span>${flagBadges(st.flags)}</div>`;
   }
-  const url = esc(o.paseoAgentUrl(aid));
   const crew = o.labeled?.[t.id]?.find((x) => x.id === aid);
   if (group === "done") { // frozen: the agent id may be reused later, so show none of its live state
     const [cls, label] = st.failed ? ["error", "failed"] : ["done", "done"];
     const who = t.provider ? `<span class="facts">${esc(t.provider)}</span>` : "";
-    return `<div class="ag"><span class="pill p-${cls}"><span class="dot"></span>${label}</span>${who}${flagBadges(st.flags)}<a class="open" href="${url}">Open in Paseo</a></div>`;
+    return `<div class="ag"><span class="pill p-${cls}"><span class="dot"></span>${label}</span>${who}${flagBadges(st.flags)}${paseoLinks(o, aid)}</div>`;
   }
   const a: AgentView = view ?? { status: "unknown", stepCount: 0, recent: [] };
   const away = crew?.hostOffline; // its host is offline: what the view says is only what was last seen
@@ -177,7 +192,7 @@ function agentBlock(t: Task, group: GroupKey, view: AgentView | undefined, o: Re
   // with a canvas fragment the links move below it (cvLinks) and the canvas's BLUF/steps/Now replace the recent-steps block
   const head =
     `<div class="ag"><span class="pill p-${cls}"><span class="dot"></span>${esc(label)}</span>` +
-    `${stage}${flags}<span class="facts">${facts}</span>${withCanvas ? "" : `<a class="open" href="${url}">Open in Paseo</a>`}</div>`;
+    `${stage}${flags}<span class="facts">${facts}</span>${withCanvas ? "" : paseoLinks(o, aid)}</div>`;
   if (withCanvas || !cur) return head;
   if (!a.recent.length) return head + `<div class="cur">${esc(cut(cur, 160))}</div>`;
   const lis = a.recent.map((s) => `<li>${esc(s)}</li>`).join("");
@@ -209,8 +224,8 @@ export function canvasFragment(s: FmSummary, card?: string, full = false, away =
   const compact =
     `<div class="cv-c"><div class="cv-top"><span class="cv-v cv-${away ? "mut" : verdictTone(s.verdict.label)}">${away ? "last seen: " : ""}${esc(s.verdict.label)}</span>${flags}${s.auto ? `<span class="fl" title="no canvas was written: this is the one agent-canvas drew from the agent's timeline">auto canvas</span>` : ""}</div>` +
     // a whole canvas carries its own BLUF and steps: the strip keeps only the verdict
-    `${whole ? "" : s.bluf ? `<div class="cv-bluf">${esc(full ? s.bluf : cut(s.bluf, 280))}</div>` : ""}${whole ? "" : steps}</div>`;
-  return `<div class="cv${card ? " has-full" : ""}${whole ? " cv-whole" : ""}" data-rev="${s.rev}">${compact}${card ? `<details class="cnotes cv-d" id="cvd-${esc(s.agentId)}"${whole ? " open" : ""}><summary>Full canvas</summary><div class="cv-f acv">${card}</div></details>` : ""}</div>`;
+    `${whole ? "" : s.bluf ? `<div class="cv-bluf">${linkLine(s.bluf, full ? Infinity : 280).html}</div>` : ""}${whole ? "" : steps}</div>`;
+  return `<div class="cv${card ? " has-full" : ""}${whole ? " cv-whole" : ""}" data-rev="${s.rev}">${compact}${card ? `<details class="cnotes cv-d" id="cvd-${esc(s.agentId)}"${whole ? " open" : ""}><summary>Full canvas</summary><div class="cv-f acv">${linkBluf(card)}</div></details>` : ""}</div>`;
 }
 
 /**
@@ -231,7 +246,7 @@ function rawAsks(t: Task, s: FmSummary, comments: TrailComment[], now: Date, act
     if (!SAFE_ASK.test(a.id) || a.options.length < 2) {
       // say why there are no buttons, and link the canvas itself (the card's "Open canvas" link may sit far below)
       const why = a.options.length < 2 ? `this question has ${a.options.length === 1 ? "only one option" : "no options"}` : `its id “${cut(a.id, 40)}” is not one the page can carry in a button`;
-      body = `${q}<div class="m">No buttons here: ${why}. <a href="${esc(s.url)}">Answer it on the canvas ↗</a>, or comment on this card.</div>`;
+      body = `${q}<div class="m">No buttons here: ${why}. <a href="${esc(s.url)}"${NEW_TAB}>Answer it on the canvas ↗</a>, or comment on this card.</div>`;
     } else {
       const btns = a.options.map((o, k) => {
         const on = picked !== undefined && o.value === picked;
@@ -302,7 +317,8 @@ export function recapStrip(t: Task, group: GroupKey, recap: Recap | null | undef
       consumes: last.target === `t-${t.id}` ? last.id : undefined,
     };
   }
-  return { html: `<div class="recap">${row("You asked", esc(cut(recap.asked, 200)), recap.asked)}${row(`Crew did${crewAt ? hm(crewAt) : ""}`, esc(cut(recap.did, 200)), recap.did)}</div>` };
+  const line = (k: string, v: string) => { const l = linkLine(v, 200); return row(k, l.html, l.text); };
+  return { html: `<div class="recap">${line("You asked", recap.asked)}${line(`Crew did${crewAt ? hm(crewAt) : ""}`, recap.did)}</div>` };
 }
 
 type Ctx = { bodies: Map<string, Body>; snapCss: Set<string>; byId: Map<string, Task>; unblocks: Map<string, string[]>; agents: Record<string, AgentView>; o: RenderOpts; comments: TrailComment[]; stages: Map<string, Stage>; canvas?: CanvasData };
@@ -362,7 +378,7 @@ export function snapshotParts(doc: string): { css: string; body: string } | unde
     .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "");
   // the page and wrapper rules (body, .cv-snap) belong to the standalone document, not to the card
   const scoped = css.replace(/(?<=^|\})\s*(?:body|\.cv-snap)\s*\{[^}]*\}/g, "").replace(/@import[^;]*;/gi, "").trim();
-  return { css: scoped, body };
+  return { css: scoped, body: linkBluf(body) };
 }
 
 /**
@@ -384,7 +400,7 @@ function row(t: Task, group: GroupKey, ctx: Ctx, idx = 0): string {
   const name = esc(t.title || t.intent || t.id);
   const st = ctx.stages.get(t.id)!;
   const aid = st.agentId;
-  const title = aid ? `<a href="${esc(ctx.o.paseoAgentUrl(aid))}">${name}</a>` : name;
+  const title = aid ? `<a href="${esc(ctx.o.paseoAgentUrl(aid))}"${NEW_TAB}>${name}</a>` : name;
   const failed = st.failed;
   const chip = failed ? `<span class="chip c-fail">failed</span>` : "";
   // Done cards carry their position (data-i) so the page can put a card back in order when it moves it between the
@@ -478,7 +494,7 @@ function row(t: Task, group: GroupKey, ctx: Ctx, idx = 0): string {
     if (ans || detail) out.push(`<div class="askbox answered" id="a-${esc(t.id)}-${esc(a.id)}"><div class="ask-tag">Answered</div>${ans}${detail}</div>`);
   }
   if (sum) {
-    out.push(...raw, `<div class="cv-links"><a class="cv-open" href="${esc(sum.url)}">Open canvas ↗</a><a class="open" href="${esc(ctx.o.paseoAgentUrl(sum.agentId))}">Open in Paseo</a></div>`);
+    out.push(...raw, `<div class="cv-links"><a class="cv-open" href="${esc(sum.url)}"${NEW_TAB}>Open canvas ↗</a>${paseoLinks(ctx.o, sum.agentId)}</div>`);
   } else out.push(agentBlock(t, group, aid ? ctx.agents[aid] : undefined, ctx.o, st));
   if (group === "blocked") out.push(`<div class="bo"><b>Blocked on:</b> ${esc(t.blocked_on || "an outside dependency")}</div>`);
   const body = t.card.trim() ? cardHtml(t) : esc(t.notes);
@@ -704,7 +720,7 @@ ${CSS}
 <div class="tn-sheet" id="tn-sheet" role="dialog" aria-modal="true" aria-label="Tasks by stage" data-lavish-action hidden><div class="tn-sb" id="tn-sl"></div><div class="tn-sf"><button class="tn-fx tn-fxl" type="button" aria-pressed="false">${svg(ICON.focus)}<span>Focus view</span></button><button class="tn-sx" id="tn-sx" type="button">Close</button></div></div>
 <main>
 <h1>${esc(model.title)}</h1>
-<div class="sub">Kept current by the firstmate-deck plugin · last update <b data-slot="stamp">${stamp}</b></div>
+<div class="sub">Kept current by the firstmate-deck plugin · last update <b data-slot="stamp">${stamp}</b>${opts.notifyUrl ? ` · <button type="button" id="fd-notify" data-lavish-action title="Notifications when a task needs you (set up once, in a new tab)">Notify me</button>` : ""}</div>
 <p class="chan"><b>This page is our channel.</b> Comment on any card or block, then Send; the first mate answers here.</p>
 <div class="trail-slot" data-trail-slot="page"></div>
 <div class="banner b-bad" id="fd-stale" role="status" hidden>${esc(STALE_TEXT)}</div>
@@ -720,7 +736,7 @@ ${names.map((n) => renderSection(model, n)).join("\n")}
 <script>
 ${navScript()}
 ${IDIOMORPH_SOURCE.replace(/<\/(script|body|head|html)/gi, "<\\/$1")}
-${pageScript(model.project, liveFile, opts.tickSeconds, opts.marksUrl)}
+${pageScript(model.project, liveFile, opts.tickSeconds, opts.marksUrl)}${opts.notifyUrl ? `\n${notifyPageSide(opts.notifyUrl)}` : ""}
 </script>
 </main></body></html>
 `;

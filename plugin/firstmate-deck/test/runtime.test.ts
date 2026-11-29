@@ -1089,6 +1089,14 @@ test("a task with an old local crew and two on the Mac shows the newest Mac crew
   r.deck.stop();
 });
 
+test("a Mac crew's app link opens it on the Mac, not on this daemon", async () => {
+  const r = macRig();
+  const live = await r.show();
+  assert.match(live, /paseo:\/\/h\/srv_mac\/agent\/mac-new/);
+  assert.doesNotMatch(live, /paseo:\/\/h\/srv\/agent\/mac-new/);
+  r.deck.stop();
+});
+
 test("while the Mac is offline its crew is unknown since then: never the old local one, never asked", async () => {
   const r = macRig();
   await r.show();
