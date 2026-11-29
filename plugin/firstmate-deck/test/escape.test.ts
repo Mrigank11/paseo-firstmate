@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { stateOf } from "../server/stage.ts";
 import { loadProject, type ProjectModel, type Task } from "../server/state.ts";
 import { renderProject, trailHtml } from "../server/render.ts";
+import { drawn } from "./bodies.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const NOW = new Date("2026-10-21T10:15:30Z");
@@ -54,16 +55,16 @@ function assertNoMarkup(html: string, label: string) {
 
 test("no payload becomes markup in any field, in the live block, the page or the trail", () => {
   const r = renderProject(evilModel(), agents, { ...opts, banner: { kind: "unreachable", text: EVIL } });
-  assertNoMarkup(r.live, "live");
+  assertNoMarkup(drawn(r), "live");
   assert.equal((r.page.match(/<script/g) ?? []).length, 1, "only the page's own script");
   assertNoMarkup(r.page.replace(/<script>[\s\S]*?<\/script>/, ""), "page");
   assertNoMarkup(trailHtml(evilModel().comments, "t-e-title", NOW), "trail");
   // escaped, not dropped: the text is still readable
-  assert.ok(r.live.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
-  assert.ok(r.live.includes("&lt;img src=x onerror=alert(1)&gt;"));
+  assert.ok(drawn(r).includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+  assert.ok(drawn(r).includes("&lt;img src=x onerror=alert(1)&gt;"));
   // the harmless link survives as a link, the javascript: one as plain text
-  assert.ok(r.live.includes('<a href="http://fine.test" target="_blank" rel="noopener noreferrer">ok</a>'));
-  assert.ok(r.live.includes("click"));
+  assert.ok(drawn(r).includes('<a href="http://fine.test" target="_blank" rel="noopener noreferrer">ok</a>'));
+  assert.ok(drawn(r).includes("click"));
 });
 
 test("every field carries the payload: each one is checked on its own", () => {
@@ -77,7 +78,7 @@ test("every field carries the payload: each one is checked on its own", () => {
     const m = structuredClone(base);
     cut(m);
     const r = renderProject(m, agents, opts);
-    assertNoMarkup(r.live, name + " live");
+    assertNoMarkup(drawn(r), name + " live");
     assertNoMarkup(r.page.replace(/<script>[\s\S]*?<\/script>/, ""), name + " page");
   }
 });

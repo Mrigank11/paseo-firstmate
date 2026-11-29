@@ -16,6 +16,7 @@ import { pageScript } from "../server/page-script.ts";
 import { formatMessage, newEntries } from "../server/relay.ts";
 import { summary } from "./fake-canvas.ts";
 import { El, lavishSelector, parse } from "./dom.ts";
+import { drawn } from "./bodies.ts";
 
 const TASK = "lh-ios-schemes-explainer";
 const OPTION_B = "Option B only: staging gets its own bundle id, name, icon and App Store Connect app, so both install side by side.";
@@ -50,7 +51,7 @@ function render(asks: { id: string; question: string }[] = []) {
       labeled: { [TASK]: [{ id: "ag-1", status: "running", archived: false, createdAt: "2026-10-24T11:00:00Z" }] },
       canvas: { status: "ok", css: "", summaries: { "ag-1": s }, cards: { "ag-1": CARD } } } as any);
   n++;
-  return r.live;
+  return drawn(r);
 }
 
 /** Run the page script's anchor function (the real source, in a vm) on a parsed tree. */
@@ -78,16 +79,9 @@ test("replay of c-mw3a8s80-64b25c: through Lavish's own selector it is 'page' be
   assert.match(line, /- \[t-lh-ios-schemes-explainer · "Explainer: iOS schemes, prod vs staging" · canvas ask env1: "Which change should I plan next\?"\] \(c-mw3a8s80-64b25c\) "plan this option"/);
 });
 
-test("the stamp is also what the page script applies to a payload (not only the helper)", () => {
-  const live = parse(render());
-  const liveEl: any = { ...live, children: live.children, querySelectorAll: () => [], querySelector: () => null, set innerHTML(h: string) { /* fallback path */ } };
-  const ctx = vm.createContext({
-    document: { getElementById: (i: string) => (i === "live" ? liveEl : null), addEventListener() {}, querySelectorAll: () => [], createElement: () => ({ remove() {} }), head: { appendChild() {} }, activeElement: null },
-    window: { name: "", scrollY: 0, scrollTo() {} }, location: { hash: "" }, localStorage: undefined, Date, JSON, Object, Math, Array, setInterval() {},
-  });
-  vm.runInContext(pageScript("p", "page.live.js", 1), ctx);
-  assert.match(pageScript("p", "x", 1), /own\(nx\)/, "the morph path runs the restore step (stamps included) on the incoming block before the morph");
-  assert.match(pageScript("p", "x", 1), /anchorIds\(root\)/, "the one restore step stamps whatever it is given");
+test("the page script stamps every card it draws, before placing it", () => {
+  // the browser test (flicker.test.ts) checks the stamps on a live page
+  assert.match(pageScript("p"), /function parse\(html\)\{[^\n]*anchorIds\(w\)/);
 });
 
 test("stamping the same block again changes nothing (the restore step runs after every update)", () => {

@@ -1,0 +1,165 @@
+// How the task list is drawn: pure functions from the deck's data (view.ts) and the browser's own state to HTML, plus the
+// tab's model of that data. The page inlines this source; the server evaluates the same source to draw the inside of a
+// finished card, so there is one description of a card. No DOM here, and no `${` or backtick inside the source.
+//
+// The state a draw takes (X): S = open folds and preferences, R = read marks, Q = options just picked, held = this task is
+// one of the recent six (its folds may be open), body = its inside once it arrived, focus = it is the focused task.
+import { ICON, svg } from "./icons.ts";
+import { RECENT, type Body, type Card, type DeltaMsg, type GroupList, type SnapMsg, type Globals } from "./view.ts";
+import type { UiState } from "./marks.ts";
+
+const NAV_ICONS = { you: svg(ICON.you), fm: svg(ICON.fm), running: svg(ICON.running), blocked: svg(ICON.blocked), next: svg(ICON.next), parked: svg(ICON.parked), done: svg(ICON.done) };
+
+export const CARD_JS = String.raw`
+var FD_RECENT=__RECENT__,FD_ICONS=__ICONS__,FD_MORE=__MORE__,FD_DOWN=__DOWN__;
+function fdEsc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;")}
+// the page runs inside Lavish's sandboxed frame: a link without a target loads where it points in place of the page. Every
+// link that leaves the page takes this (paseo:// ones too)
+var FD_NEW_TAB=' target="_blank" rel="noopener noreferrer"';
+// "Open in Paseo" (the web UI) and, when the app link is known, "app ↗" (the same agent in the Paseo app) kept beside it
+function fdPaseo(url,app){var web='<a class="open" href="'+fdEsc(url)+'"'+FD_NEW_TAB+'>Open in Paseo</a>';
+  return app?'<span class="open-pair">'+web+'<a class="app-open" href="'+fdEsc(app)+'"'+FD_NEW_TAB+' title="Open in the Paseo app">app ↗</a></span>':web}
+function fdAway(h){if(!h)return"";h=fdEsc(h);return '<div class="m away">'+h+' is offline: your answer is saved here. The crew can only get it once '+h+' is back.</div>'}
+function fdCut(s,n){var a=Array.from(String(s));return a.length>n?a.slice(0,n-1).join("")+"…":String(s)}
+function fdChip(c){return c==="answered"?'<span class="st st-answered">answered</span>':c==="has"?'<span class="st st-has">first mate has it</span>':'<span class="st st-send" data-late="10000">sending…</span>'}
+function fdTrail(t){if(!t)return"";return '<div class="trail"><span class="tr-who">💬 You'+t.time+'</span><span class="tr-txt">'+t.said+'</span>'+(t.count>1?'<span class="tr-n">'+t.count+' comments</span>':"")+fdChip(t.chip)+'</div>'}
+function fdRecap(r){if(!r)return"";return '<div class="recap'+(r.isNew?" rc-new":"")+'">'+r.rows.map(function(w){return '<div class="rc-row"><span class="rc-k">'+w.k+'</span><span class="rc-v" title="'+fdEsc(w.full)+'">'+w.v+(w.chip?fdChip(w.chip):"")+'</span></div>'}).join("")+'</div>'}
+function fdFlags(f){return f.map(function(x){return '<span class="fl'+(x.drift?" fl-d":"")+'" title="'+fdEsc(x.key)+'">'+(x.since?fdEsc(x.text.replace(/\s*\d+ min$/,""))+' <span class="ck" data-ago="'+x.since+'"></span>':fdEsc(x.text))+'</span>'}).join("")}
+// a fold whose content is part of the card's inside: shut and empty until the task is held, then open by choice or by default
+function fdFold(cls,id,label,slot,def,X,forced){
+  var open=X.held&&(forced||(id in X.S?!!X.S[id]:def)),inner=!X.held?"":X.body?(X.body.slots[slot]||""):'<div class="m fd-wait">Loading…</div>';
+  return '<details class="'+cls+'" id="'+fdEsc(id)+'"'+(open?" open":"")+'><summary>'+label+'</summary>'+inner+'</details>'}
+function fdAgent(a,task,X){if(!a)return"";
+  var pill='<div class="ag"><span class="pill p-'+a.pill[0]+'"><span class="dot"></span>'+fdEsc(a.pill[1])+'</span>',open=a.url?fdPaseo(a.url,a.app):"";
+  if(a.done)return pill+(a.who?'<span class="facts">'+fdEsc(a.who)+'</span>':"")+fdFlags(a.flags)+open+'</div>';
+  if(a.stage===undefined)return pill+fdFlags(a.flags)+'</div>';
+  var facts=(a.before||[]).map(fdEsc).concat(a.since?['<span class="ck" data-so="'+a.since+'"></span>']:[],(a.after||[]).map(fdEsc)).join(" · ");
+  var head=pill+(a.stage?'<span class="stg">'+fdEsc(a.stage)+'</span>':"")+fdFlags(a.flags)+'<span class="facts">'+facts+'</span>'+open+'</div>';
+  if(a.cur===undefined)return head;
+  if(!a.steps)return head+'<div class="cur">'+fdEsc(a.cur)+'</div>';
+  var id="s-"+task,isOpen=X.held&&!!X.S[id],inner=!X.held?"":X.body?(X.body.slots.steps||""):'<div class="m fd-wait">Loading…</div>';
+  return head+'<details class="stp" id="'+fdEsc(id)+'"'+(isOpen?" open":"")+'><summary class="cur">'+fdEsc(a.cur)+'</summary>'+inner+'</details>'}
+function fdCanvas(v,X){if(!v)return"";
+  var whole=v.whole&&v.hasFull&&X.held,s=v.steps,segs="";
+  if(s)for(var i=0;i<s.segs;i++)segs+='<i class="'+(i<s.on?"on":i===s.on&&s.now?"now":"")+'"></i>';
+  var steps=s?'<div class="cv-steps"><span class="cv-bar" aria-hidden="true">'+segs+'</span><span class="cv-n">'+s.done+'/'+s.total+' steps</span>'+(s.now?'<span class="cv-now"><b>Now</b> '+fdEsc(s.now)+'</span>':"")+'</div>':"";
+  var compact='<div class="cv-c"><div class="cv-top"><span class="cv-v cv-'+(v.away?"mut":v.verdict.tone)+'">'+(v.away?"last seen: ":"")+fdEsc(v.verdict.label)+'</span>'+
+    v.flags.map(function(f){return '<span class="fl" title="'+fdEsc(f.title)+'">'+fdEsc(f.text)+'</span>'}).join("")+
+    (v.auto?'<span class="fl" title="no canvas was written: this is the one agent-canvas drew from the agent\'s timeline">auto canvas</span>':"")+'</div>'+
+    (!whole&&v.bluf?'<div class="cv-bluf">'+v.bluf+'</div>':"")+(whole?"":steps)+'</div>';
+  return '<div class="cv'+(v.hasFull?" has-full":"")+(whole?" cv-whole":"")+'">'+compact+(v.hasFull?fdFold("cnotes cv-d","cvd-"+v.agentId,"Full canvas","canvas",v.whole,X,X.focus):"")+'</div>'}
+function fdButtons(opts,task,ask,name,picked){return opts.map(function(o){var on=picked!==undefined&&o.value===picked;
+  return '<button type="button" class="opt'+(on?" on":"")+'" id="'+fdEsc(o.id)+'" data-task="'+fdEsc(task)+'" data-ask="'+fdEsc(ask)+'" data-opt="'+fdEsc(o.value)+'" data-title="'+fdEsc(name)+'" aria-pressed="'+on+'"'+(picked!==undefined&&!on?" disabled":"")+'>'+fdEsc(o.label)+'</button>'}).join("")}
+// the buttons of one question; a pick this tab just made (Q) shows as sending until the deck's data says it arrived
+function fdOpts(key,opts,task,ask,name,picked,line,hint,X){
+  var q=picked===undefined&&X.Q&&X.Q[key]?X.Q[key].opt:undefined,p=q===undefined?picked:q,l=q===undefined?line:'You picked '+fdEsc(q)+' · sending…';
+  return '<div class="opts" data-key="'+fdEsc(key)+'"><div class="opt-row">'+fdButtons(opts,task,ask,name,p)+(q===undefined?hint:"")+'</div><div class="pickline" role="status"'+(l?"":" hidden")+'>'+l+'</div></div>'}
+function fdAsk(task,a,X){
+  var key="ask-"+task+"-"+a.id,asked='<div class="ask asked">'+a.text+'</div>',box="";
+  if(a.form==="choice"){
+    var line='You picked <b>'+fdEsc(a.picked)+'</b> · the first mate is applying it '+fdChip(a.chip);
+    box=asked+(a.options&&a.options.some(function(o){return o.value===a.picked})?fdOpts(key,a.options,task,a.id,a.name,a.picked,line,"",X):'<div class="ask replied picked"><div class="pickline" role="status">'+line+'</div></div>')}
+  else if(a.form==="replied")box=asked+'<div class="ask replied">You replied'+a.replyAt+': “'+fdEsc(a.replyText)+'” · the first mate is on it '+fdChip(a.chip)+'</div>';
+  else if(a.form==="followup")box=asked+'<div class="ask replied">The first mate is working on a follow-up</div>';
+  else if(a.form==="resolved")box=asked+'<div class="ask replied">Resolved on canvas · the first mate will close this</div>';
+  else{box=a.bluf?'<div class="ask"><b>'+a.text+'</b></div>':'<div class="ask"><b>Your call:</b> '+a.text+'</div>';
+    if(a.options)box+=fdOpts(key,a.options,task,a.id,a.name,undefined,"",'<span class="hint">or comment on the card</span>',X)}
+  box+=fdAway(a.away)+fdTrail(a.trail);
+  if(a.ctx)box+=fdFold("actx"+(a.ctx.note?" note":""),"x-"+task+"-"+a.id,a.ctx.note?"First mate adds":"Context","ctx:"+a.id,a.ctx.open,X);
+  return '<div class="askbox" id="a-'+fdEsc(task)+'-'+fdEsc(a.id)+'">'+box+'</div>'}
+function fdRaw(task,r,X){
+  var key="ask-"+task+"-c-"+r.id,q='<div class="ask"><b>Your call:</b> '+r.text+(r.blocking?' <span class="fl">blocking</span>':"")+'</div>',body;
+  if(r.noButtons)body=q+'<div class="m">No buttons here: '+fdEsc(r.noButtons)+'. <a href="'+fdEsc(r.url)+'"'+FD_NEW_TAB+'>Answer it on the canvas ↗</a>, or comment on this card.</div>';
+  else body=q+fdOpts(key,r.options,task,"c-"+r.id,r.name,r.picked,r.picked!==undefined?'You picked <b>'+fdEsc(fdCut(r.picked,100))+'</b> · the first mate is delivering it':"",r.picked===undefined?'<span class="hint">or comment on the card</span>':"",X);
+  return '<div class="askbox raw" id="a-'+fdEsc(task)+'-c-'+fdEsc(r.id)+'"><div class="ask-tag">'+fdEsc(r.tag)+'</div>'+body+fdAway(r.away)+fdTrail(r.trail)+'</div>'}
+function fdLinks(list){return list.map(function(l){return '<a href="#t-'+fdEsc(l.id)+'">'+fdEsc(l.title)+'</a>'}).join(", ")}
+// everything of a card below its title, strip and trail
+function fdInside(c,X){
+  var h=fdAgent(c.agent,c.id,X)+fdCanvas(c.canvas,X);
+  if(c.final)h+=fdFold("cnotes cv-d","cvf-"+c.id,fdEsc(c.final),"final",true,X,X.focus);
+  (c.asks||[]).forEach(function(a){h+=fdAsk(c.id,a,X)});
+  if(c.answered&&X.body)h+=X.body.slots.answered||"";
+  (c.raw||[]).forEach(function(r){h+=fdRaw(c.id,r,X)});
+  if(c.links)h+='<div class="cv-links"><a class="cv-open" href="'+fdEsc(c.links.canvas)+'"'+FD_NEW_TAB+'>Open canvas ↗</a>'+fdPaseo(c.links.paseo,c.links.app)+'</div>';
+  h+=fdAgent(c.endAgent,c.id,X);
+  if(c.blockedOn!==undefined)h+='<div class="bo"><b>Blocked on:</b> '+fdEsc(c.blockedOn)+'</div>';
+  if(c.text)h+='<div class="nt">'+c.text+'</div>';
+  if(c.cardFold)h+=fdFold("cnotes","cd-"+c.id,"Card","card",false,X);
+  if(c.notes)h+=fdFold("cnotes","fn-"+c.id,"Notes","notes",false,X);
+  if(c.after||c.then)h+='<div class="dp">'+[c.after?"after "+fdLinks(c.after):"",c.then?"then "+fdLinks(c.then):""].filter(Boolean).join(" · ")+'</div>';
+  return h}
+function fdCardHtml(c,X){
+  var name=fdEsc(c.title),title=c.url?'<a href="'+fdEsc(c.url)+'"'+FD_NEW_TAB+'>'+name+'</a>':name,id="t-"+c.id;
+  var head='<article class="task s-'+c.group+(c.failed?" s-failed":"")+'" id="'+fdEsc(id)+'"'+(c.read?' data-h="'+c.read+'"':"")+'><div class="tt"><span class="ttl">'+title+'</span>'+(c.host?'<span class="chip c-host">on '+fdEsc(c.host)+'</span>':"")+(c.failed?'<span class="chip c-fail">failed</span>':"")+(c.read?'<button class="mr" type="button">Mark read</button>':"")+'</div>'+fdRecap(c.recap)+fdTrail(c.trail);
+  if(!c.lite)return head+fdInside(c,X)+'</article>';
+  var z="lz-"+c.id,open=X.held&&(X.focus||!!X.S[z]),inner=!X.held?"":X.body?(X.body.slots.main||""):'<div class="m fd-wait">Loading…</div>';
+  return head+'<details class="lz" id="'+fdEsc(z)+'"'+(open?" open":"")+'><summary>Show card</summary><div class="lzb">'+inner+'</div></details></article>'}
+// ---- the list: what is in each group, with the finished cards split by what this browser has read
+function fdUnread(c,R){return !!c.read&&R["t-"+c.id]!==c.read}
+function fdGroups(M,R){var out=[];M.groups.forEach(function(g){
+  var cards=g.ids.map(function(i){return M.cards[i]}).filter(Boolean);if(!cards.length)return;
+  if(g.k==="done"&&cards.some(function(c){return c.read&&!c.failed})){
+    var u=cards.filter(function(c){return fdUnread(c,R)}),d=cards.filter(function(c){return !fdUnread(c,R)}),n=function(l){return l.filter(function(c){return !c.failed}).length};
+    out.push({id:"g-doneu",tag:"section",rows:true,hidden:!u.length,ids:u.map(function(c){return c.id}),head:'<h3>Done, unread <span class="n">(<span class="cn">'+u.length+'</span>)</span> <button class="mra" type="button">Mark all read</button></h3>',unread:n(u),read:n(d)});
+    out.push({id:"g-done",tag:"details",rows:true,hidden:!d.length,ids:d.map(function(c){return c.id}),head:'<summary><h3>Done <span class="n">(<span class="cn">'+d.length+'</span>)</span></h3></summary>'});return}
+  var h='<h3>'+fdEsc(g.label)+' <span class="n">('+cards.length+')</span></h3>',fold=g.k==="done"||g.k==="parked";
+  out.push({id:"g-"+g.k,tag:fold?"details":"section",rows:false,hidden:false,ids:cards.map(function(c){return c.id}),head:fold?"<summary>"+h+"</summary>":h})});return out}
+function fdSummary(M,R){var s="",failed=0,done=null,groups=fdGroups(M,R);
+  M.groups.forEach(function(g){if(g.k==="done")done=g;if(g.k==="done")g.ids.forEach(function(i){if(M.cards[i]&&M.cards[i].failed)failed++})});
+  M.groups.forEach(function(g){var n=g.ids.length-(g.k==="done"?failed:0);if(!n)return;
+    if(g.k==="done"&&groups.some(function(x){return x.id==="g-doneu"})){var u=groups.filter(function(x){return x.id==="g-doneu"})[0];
+      s+='<a href="#g-doneu" class="sum c-done" data-k="u"'+(u.unread?"":" hidden")+'>'+u.unread+' done, unread</a><a href="#g-done" class="sum c-done" data-k="d"'+(u.read?"":" hidden")+'>'+u.read+' done</a>';return}
+    s+='<a href="#g-'+g.k+'" class="sum c-'+g.k+'">'+n+' '+(g.k==="you"?"needs you":fdEsc(g.label.toLowerCase()))+'</a>'});
+  if(failed)s+='<a href="#g-done" class="sum c-fail">'+failed+' failed</a>';
+  var b=M.globals.busy;if(b)s+='<span class="sum c-running">'+b+' agent'+(b>1?"s":"")+' working</span>';
+  if(M.globals.canvasDown)s+=FD_DOWN;
+  return '<div class="summary">'+s+'<span class="m">live: the deck pushes each change as it happens (last change <span data-chg="time"></span>)</span></div>'}
+var FD_EMPTY='<div class="m">No tasks for this project yet.</div>';
+// the whole list as text (tests read it; the page builds the same shape element by element)
+function fdListHtml(M,ui){var g=fdGroups(M,ui.R||{});
+  return fdSummary(M,ui.R||{})+"\n"+g.map(function(x){var cards=x.ids.map(function(i){return fdCardHtml(M.cards[i],ui.card(i))}).join("\n");
+    return '<'+x.tag+' class="grp" id="'+x.id+'"'+(x.hidden?" hidden":"")+(x.tag==="details"&&ui.S&&ui.S[x.id]?" open":"")+'>'+x.head+"\n"+(x.rows?'<div class="rows">'+cards+'</div>':cards)+'</'+x.tag+'>'}).join("\n")+(g.length?"":"\n"+FD_EMPTY)}
+function fdNavHtml(M){return M.groups.filter(function(g){return g.ids.length}).map(function(g){
+  var items=g.ids.map(function(i){return M.cards[i]}).filter(Boolean),cap=items.length>7;
+  var lis=items.map(function(c){var n=fdEsc(c.title);return '<li'+(c.failed?' class="fail"':"")+'><a class="tn-a" href="#t-'+fdEsc(c.id)+'" data-t="t-'+fdEsc(c.id)+'" title="'+n+'">'+n+'</a></li>'}).join("");
+  var more=cap?'<button class="tn-more" type="button" aria-expanded="false" data-more="'+(items.length-5)+' more">'+FD_MORE+'<span>'+(items.length-5)+' more</span></button>':"";
+  return '<div class="tn-st t-'+g.k+'" data-k="'+g.k+'" data-n="'+items.length+'" data-label="'+fdEsc(g.label)+'"'+(cap?" data-cap":"")+'><button class="tn-h" type="button" aria-expanded="true">'+FD_ICONS[g.k]+'<span class="tn-l">'+fdEsc(g.label)+'</span><span class="tn-c">'+items.length+'</span>'+FD_ICONS.down+'</button><ul>'+lis+'</ul>'+more+'</div>'}).join("")}
+// ---- the tab's copy of the deck's data
+function fdModel(){return {epoch:"",seq:0,at:"",globals:null,groups:[],cards:{},css:""}}
+// Applies a snapshot or a delta. Returns what moved ({cards:[ids],gone:[ids]}), or null when the message does not start
+// where this copy is (a change was missed): the caller then asks for a snapshot.
+function fdApply(M,m){
+  if(m.t==="snap"){var gone=Object.keys(M.cards).filter(function(i){return !m.cards[i]});
+    M.epoch=m.epoch;M.seq=m.seq;M.at=m.at;M.globals=m.globals;M.groups=m.groups;M.cards=m.cards;M.css=m.css;return {cards:Object.keys(m.cards),gone:gone}}
+  if(m.epoch!==M.epoch||m.from!==M.seq)return null;
+  M.seq=m.seq;M.at=m.at;if(m.globals)M.globals=m.globals;if(m.groups)M.groups=m.groups;if(m.css!==undefined)M.css=m.css;
+  var ch=Object.keys(m.cards||{});ch.forEach(function(i){M.cards[i]=m.cards[i]});(m.gone||[]).forEach(function(i){delete M.cards[i]});
+  return {cards:ch,gone:m.gone||[]}}
+// the recent list with this task first, at most FD_RECENT long; .out are the tasks that fell off it
+function fdTouch(list,id){var next=[id].concat(list.filter(function(x){return x!==id}));return {list:next.slice(0,FD_RECENT),out:next.slice(FD_RECENT)}}
+`;
+
+const MORE = svg(ICON.more);
+const DOWN = `<span class="fl cv-down" title="agent-canvas could not be reached from the deck">canvas unavailable</span>`;
+const icons = { ...NAV_ICONS, down: svg(ICON.down) };
+const lit = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+/** The source the page inlines. */
+export const cardScript = (): string => CARD_JS
+  .replace("__RECENT__", () => String(RECENT))
+  .replace("__ICONS__", () => lit(icons))
+  .replace("__MORE__", () => lit(MORE))
+  .replace("__DOWN__", () => lit(DOWN));
+
+export type DrawState = { S: Record<string, unknown>; R?: Record<string, string>; Q?: Record<string, { opt: string }>; held: boolean; body: Body | null; focus?: boolean };
+export type Model = { epoch: string; seq: number; at: string; globals: Globals; groups: GroupList[]; cards: Record<string, Card>; css: string };
+export type Draw = {
+  fdTrail(t: unknown): string; fdRecap(r: unknown): string; fdChip(c: string): string; fdCanvas(v: unknown, x: DrawState): string; fdInside(c: Card, x: DrawState): string; fdCardHtml(c: Card, x: DrawState): string;
+  fdListHtml(m: Pick<Model, "globals" | "groups" | "cards">, ui: { S?: Record<string, unknown>; R?: UiState["r"]; card(id: string): DrawState }): string;
+  fdNavHtml(m: Pick<Model, "groups" | "cards">): string;
+  fdModel(): Model; fdApply(m: Model, msg: SnapMsg | DeltaMsg): { cards: string[]; gone: string[] } | null; fdTouch(list: string[], id: string): { list: string[]; out: string[] };
+};
+
+const NAMES = ["fdTrail", "fdRecap", "fdChip", "fdCanvas", "fdInside", "fdCardHtml", "fdListHtml", "fdNavHtml", "fdModel", "fdApply", "fdTouch"];
+/** The same functions, for the server and the tests. */
+export const draw: Draw = new Function(`${cardScript()}\nreturn {${NAMES.join(",")}}`)() as Draw;

@@ -18,13 +18,22 @@ Run `bin/page install` in the paseo-firstmate checkout: it checks Node 22.18+, `
 - A task's asks are addressed by their stable ids (`a1`, `a2`, ...) from `bin/fleet`: comment targets (`t-<task>#a2`), page element ids and option clicks all carry the id, so answering one ask never moves another. A click on an ask that is no longer open (or on an option it does not offer) is recorded as `stale`, relayed as "ignored", and never shown as a pick.
 - If `fleet.json` is empty or malformed, the page keeps the last good view, shows "Task state could not be read (fleet.json): showing the last good view", and records `loadError` in `page.json`; `bin/page status` shows it and `bin/page heal` does not reload the plugin for it. A malformed line in `fleet-archive.jsonl` is skipped with a logged count.
 
+## How the page gets its data
+
+The page file is only a frame: an empty list and the script that draws it. The deck's own web server (`readMarksPort`, default 4398) pushes the data to each open tab over a websocket, `ws://<the page's host>:<port>/<project>/feed?k=<page key>`, compressed (`server/feed-server.ts`, `server/ws.ts`). A tab first gets every task's header, then only what changed since the last number it has (`server/feed.ts`); ticking clocks and canvas revision counters are not changes. Canvases, notes and other card insides are sent only for the tasks that tab holds: the focused one, the last opened (six in all), and, in free places, tasks that need the captain; any other card loads its inside when opened. A tab that loses the socket keeps its list, says "Reconnecting to the deck…", and catches up from its number. So the page file is rewritten only when the frame itself changes, and Lavish does not reload the tab for a task change or a plugin restart.
+
+- The browser must reach the deck's port at the host it reached the page on. With the port set to 0 the page says the server is off and shows no tasks.
+- The key (`feedKey` in `page.json`, written into the page file) is what keeps other machines on the network from reading a page's data: anyone who can open the page file can.
+- After a start the deck publishes nothing until the crews' labels and canvases have arrived, for at most 15 s, so an open tab does not lose its canvases for a moment.
+- The deck removes the files the page used to poll (`<page>.live.js`, `<page>.live.v.js`, `<page>.d/`).
+
 ## Render cost
 
 A render reloads the project's model. Task files (cards, asks, crew canvas snapshots) are cached by size and modified time, so an unchanged file is not read again. Background churn (a crew agent's status, a crew canvas, a stray file event) renders a page at once after a quiet spell but at most once a second, and a steady stream of it can no longer push the render back forever; comments, inbox changes, `fleet.json`/task file changes (where an ask appears) and listener changes keep their short delay and take over a waiting throttled render.
 
 ## Limits
 
-- If the plugin process is killed outright, Paseo does not restart it. `bin/page heal` reloads it, and the first mate's heartbeat runs that. Meanwhile the page itself shows "This page stopped updating" once the data it polls has not changed for 60 s. That is measured on the browser's own clock (each render carries a growing sequence number and the plugin re-renders at least every 20 s), so a phone whose clock disagrees with the daemon's neither raises a false alarm nor hides a real stall.
+- If the plugin process is killed outright, Paseo does not restart it. `bin/page heal` reloads it, and the first mate's heartbeat runs that. Meanwhile the page says "Reconnecting to the deck", and, if a connection stays up but nothing arrives for 70 s, "This page stopped updating". That is measured on the browser's own clock (while rendering works the deck sends something at least every 20 s), so a phone whose clock disagrees with the daemon's neither raises a false alarm nor hides a real stall.
 - Paseo's phone layout cannot open plugin workspace panels. The sidebar row and its screen work on phones.
 - The chat card for page comments appears only after the plugin has seen at least one Paseo event since it started. Comment delivery does not depend on this.
 
@@ -34,13 +43,13 @@ Every project page has a task navigator, reachable from anywhere on the page. On
 
 ## Browser tab and "new" dots
 
-- The live payload carries a hidden `data-attn` block: the Needs-you count (the same number as the sidebar row), one attention key per task (`t-<id>`) and one for the page, and the keys the captain last saw. A key moves when the task's stage group, failed flag, open asks, card text or first-mate replies change; step churn, canvas progress and the refresh stamp do not move it (`server/attention.ts`).
-- The page script sets the tab through `window.lavish.setDocumentMeta({ title, icon })` when the Lavish serving the page has it (stock Lavish does not: then only the dots work). Title: `(N) * <project title>`, `(N)` = Needs you, `*` = something changed since last viewed; the favicon carries the same count and a blue dot; `\u26a0` and a grey glyph when the page has not updated for 60 s. It travels in the live update, never in `page.html`.
+- The data carries the Needs-you count (the same number as the sidebar row), one attention key per task (`t-<id>`) and one for the page, and the keys the captain last saw. A key moves when the task's stage group, failed flag, open asks, card text or first-mate replies change; step churn, canvas progress and the refresh stamp do not move it (`server/attention.ts`).
+- The page script sets the tab through `window.lavish.setDocumentMeta({ title, icon })` when the Lavish serving the page has it (stock Lavish does not: then only the dots work). Title: `(N) * <project title>`, `(N)` = Needs you, `*` = something changed since last viewed; the favicon carries the same count and a blue dot; `\u26a0` and a grey glyph when the page has not updated for 70 s. It travels with the data, never in `page.html`.
 - "Seen" is `s: { at, keys }` in `ui-state.json`, shared by every browser: a visible tab marks what it showed as seen after 3 s; the newest `at` wins. The first render of a page seeds it, so nothing is new at first. Changed cards and navigator rows get a small "new" dot until seen.
 
 ## Read marks, ordering, stop
 
-- The plugin serves a small CORS endpoint (`readMarksPort`, default 4398; `readMarksHost` is the tailnet fallback) for the page's "Done, unread" marks, stored in `state/projects/<p>/ui-state.json`. It never writes `fleet.json`.
+- The page sends its "Done, unread" marks over its data socket (the same server also has a small CORS endpoint for them; `readMarksPort`, default 4398, `readMarksHost` is the tailnet fallback). They are stored in `state/projects/<p>/ui-state.json`. It never writes `fleet.json`.
 - A task's optional `order` sorts it within its group; `provider` labels it when Paseo has no record of its agent; project.json `collapsedSections`, `sectionSubtitles` and `archiveLimit` shape long hand-written pages. `bin/page stop`/`start` pause and resume one page. See `docs/STATE.md`, "Read marks, ordering and long pages".
 
 ## The launch check

@@ -4,7 +4,7 @@ process.env.TZ = "UTC";
 process.env.FM_DECK_POLL_MODE ??= "cli";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadProject } from "../server/state.ts";
@@ -14,7 +14,7 @@ import { CliPort } from "../server/paseo-cli.ts";
 import { PortSelector } from "../server/paseo-port.ts";
 import { FakeWorld, fakePaseo } from "./fake-paseo.ts";
 import { summary } from "./fake-canvas.ts";
-import { withBodies } from "./bodies.ts";
+import { drawn, drawnView } from "./bodies.ts";
 import type { CanvasData } from "../server/canvas-port.ts";
 
 const NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
@@ -37,7 +37,7 @@ function checkout(tasks: object[]) {
 }
 const project = (tasks: object[]) => loadProject(checkout(tasks).root, "demo");
 const html = (task: object = T, canvas?: CanvasData, o: Partial<RenderOpts> = {}) =>
-  withBodies(renderProject(project([task]), { "ag-1": agent }, { ...opts, labeled, canvas, ...o }));
+  drawn(renderProject(project([task]), { "ag-1": agent }, { ...opts, labeled, canvas, ...o }));
 const canvas = (s = summary("ag-1")): CanvasData => ({ status: "ok", css: "", summaries: { "ag-1": s }, cards: {} });
 /** Every anchor that leaves the page (anything but a #fragment). */
 const leaving = (h: string) => [...h.matchAll(/<a\b[^>]*\bhref="(?!#)[^"]*"[^>]*>/g)].map((m) => m[0]);
@@ -83,9 +83,9 @@ test("no server ID known: Open in Paseo stands alone, with no app link", () => {
   }
 });
 
-/** The live payload a running deck writes, with the daemon answering `status` as given. */
+/** The list a running deck publishes to its open tabs, drawn as the page draws it, with the daemon answering `status` as given. */
 async function deckLive(status: object): Promise<string> {
-  const { root, pdir } = checkout([T]);
+  const { root } = checkout([T]);
   const exec = async (a: string[]) => {
     if (a[0] === "status") return JSON.stringify(status);
     if (a[0] === "ls") return JSON.stringify(a.includes("--label") ? [] : [{ id: "ag-1", status: "running" }]);
@@ -100,7 +100,7 @@ async function deckLive(status: object): Promise<string> {
   try {
     await deck.configure();
     await deck.render("demo");
-    return readFileSync(join(pdir, "page.live.js"), "utf8");
+    return drawnView((deck as any).views.get("demo"));
   } finally { deck.stop(); }
 }
 

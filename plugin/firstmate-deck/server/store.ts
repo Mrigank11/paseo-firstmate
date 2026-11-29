@@ -44,6 +44,8 @@ export type PageJson = {
   undelivered: number;
   /** "ok" | "active-elsewhere" | "error" | "pending": the state of the plugin's Lavish poll. `bin/page start` sets "pending" and waits for the plugin to say "ok". */
   listener?: string;
+  /** The key the page file carries, which its script shows to get the page's data from the deck's web server. */
+  feedKey?: string | null;
   /** Why the listener is not "ok" (e.g. who holds the Lavish listener). */
   listenerDetail?: string | null;
   /** The firstmateRoot the plugin is configured with (realpath'd). `bin/page` compares it with its own checkout. */

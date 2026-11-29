@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadProject } from "../server/state.ts";
 import { renderProject } from "../server/render.ts";
+import { drawn } from "./bodies.ts";
 
 const opts = { now: new Date("2026-10-21T10:15:30Z"), paseoAgentUrl: (id: string) => `http://paseo.test/agent/${id}`, tickSeconds: 1 };
 
@@ -54,7 +55,7 @@ test("each ask shows its own comment trail; the card trail holds only card-level
     entry({ id: "k3", at: "2026-10-21T10:02:00Z", target: "t-pick#a5", text: "Picked: Foo", stale: true, choice: { task: "pick", ask: "a5", option: "Foo" } }),
     entry({ id: "k4", at: "2026-10-21T10:03:00Z", target: "t-pick#a1", text: "why not MySQL?" }),
   ]);
-  const html = renderProject(m, {}, opts).live;
+  const html = drawn(renderProject(m, {}, opts));
   const card = html.slice(html.indexOf('id="t-pick"'), html.indexOf('class="askbox"'));
   assert.match(card, /2 comments/, "the card-level remark and the orphaned click, summarised by the newest");
   assert.match(card, /clicked <b>Foo<\/b>/, "a click on a gone ask stays visible on the card, marked as not applied");
@@ -69,14 +70,14 @@ test("an ask that was answered after a pick takes its trail with it, but the pic
   const m = world([ask("a3", "Fly or Render?", ["Fly", "Render"])], [
     entry({ target: "t-pick#a2", text: "Picked: Buildkite", delivered: true, answered: true, choice: { task: "pick", ask: "a2", option: "Buildkite" } }),
   ]);
-  const html = renderProject(m, {}, opts).live;
+  const html = drawn(renderProject(m, {}, opts));
   assert.match(html, /picked <b>Buildkite<\/b>/);
   assert.match(block(html, "a3"), /Your call:/);
 });
 
 test("DOM ids, option ids and data attributes carry the ask id", () => {
   const m = world([ask("a4", "Q?", ["A", "B"])], []);
-  const html = renderProject(m, {}, opts).live;
+  const html = drawn(renderProject(m, {}, opts));
   assert.match(html, /id="a-pick-a4"/);
   assert.match(html, /data-key="ask-pick-a4"/);
   assert.match(html, /<button type="button" class="opt" id="o-pick-a4-1" data-task="pick" data-ask="a4" data-opt="A"[^>]* aria-pressed="false">/);
@@ -89,7 +90,7 @@ test("failed tasks are not counted as done in the page summary", () => {
   writeFileSync(join(pdir, "project.json"), "{}");
   writeFileSync(join(root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [
     { id: "ok", intent: "ok", state: "done", project: "p" }, { id: "bad", intent: "bad", state: "failed", project: "p" }, { id: "bad2", intent: "bad2", state: "failed", project: "p" }] }));
-  const html = renderProject(loadProject(root, "p"), {}, opts).live;
+  const html = drawn(renderProject(loadProject(root, "p"), {}, opts));
   assert.match(html, /class="sum c-done">1 done</);
   assert.match(html, /class="sum c-fail">2 failed</);
 });

@@ -23,6 +23,7 @@ import { resolveConfig } from "../server/config.ts";
 import { CliPort } from "../server/paseo-cli.ts";
 import { PortSelector } from "../server/paseo-port.ts";
 import { FakeWorld, fakePaseo } from "./fake-paseo.ts";
+import { drawnView } from "./bodies.ts";
 
 /** Values made inside the stand-in browser belong to another realm: compare plain copies. */
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -110,8 +111,8 @@ async function rig(tasks: T[], o: { cfg?: Record<string, unknown>; deck?: Partia
   /** The key in the page's "Notify me" link. */
   const key = () => /_push\/#k=([0-9a-f]+)/.exec(page())![1];
   const post = (path: string, body: unknown) => fetch(`${base}/_push/${path}`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
-  /** The page's live payload: where crews' canvas questions show up. */
-  const live = () => { try { return readFileSync(join(pdir, "page.live.js"), "utf8"); } catch { return ""; } };
+  /** The list the deck publishes to open tabs, drawn as the page draws it: where crews' canvas questions show up. */
+  const live = () => { const v = (deck as any).views.get("demo"); return v ? drawnView(v) : ""; };
   return { root, pdir, pushDir, fw, base, key, page, live, post, push, clock,
     get deck() { return deck; },
     stop() { deck.stop(); },

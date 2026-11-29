@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadProject } from "../server/state.ts";
 import { renderProject } from "../server/render.ts";
+import { drawn } from "./bodies.ts";
 
 function rig(extra: (state: string) => void = () => {}) {
   const root = mkdtempSync(join(tmpdir(), "tree-page-"));
@@ -36,7 +37,7 @@ const render = (root: string) => renderProject(loadProject(root, "lh"), agents, 
 
 
 test("a group is a one-line strip: name, bar, done/total, the asks below it, zoom. No chips, no child table, no child titles", () => {
-  const live = render(rig()).live;
+  const live = drawn(render(rig()));
   assert.equal(live.split('id="t-g"').length - 1, 1);
   const card = live.slice(live.lastIndexOf("<article", live.indexOf('id="t-g"')), live.indexOf("</article>", live.indexOf('id="t-g"')));
   assert.match(card, /gcard/);
@@ -51,7 +52,7 @@ test("a group is a one-line strip: name, bar, done/total, the asks below it, zoo
 
 
 test("groups are not stage cards: Needs you is one flat list first, then the strips, then the other lanes", () => {
-  const live = render(rig()).live;
+  const live = drawn(render(rig()));
   const you = live.slice(live.indexOf('id="g-you"'), live.indexOf('id="g-groups"'));
   assert.ok(you.includes('id="t-c1"'), "the leaf's ask is in Needs you, before the groups section");
   assert.ok(!you.includes("gcard") && !you.includes('class="gh'), "Needs you is never clustered");
@@ -61,7 +62,7 @@ test("groups are not stage cards: Needs you is one flat list first, then the str
 });
 
 test("every task has exactly one card in the main view", () => {
-  const live = render(rig()).live;
+  const live = drawn(render(rig()));
   for (const id of ["c1", "c2", "c3", "solo", "old"]) assert.equal(live.split(`id="t-${id}"`).length - 1, 1, id);
 });
 
@@ -71,7 +72,7 @@ test("in the other lanes a group's tasks sit together under a slim header with t
     f.tasks.push({ id: "c4", intent: "x", title: "PR four", state: "active", since: "2026-10-21T09:00:00Z", project: "lh", shape: "ship", asks: [], parent: "g" });
     writeFileSync(join(state, "fleet.json"), JSON.stringify(f));
   });
-  const live = renderProject(loadProject(root, "lh"), { ...agents, "ag-4": { status: "running", stepCount: 1, recent: [] } } as any, { ...opts, labeled: { ...labeled, c4: [{ id: "ag-4", status: "running", archived: false, createdAt: "2026-10-21T10:00:00Z" }] } }).live;
+  const live = drawn(renderProject(loadProject(root, "lh"), { ...agents, "ag-4": { status: "running", stepCount: 1, recent: [] } } as any, { ...opts, labeled: { ...labeled, c4: [{ id: "ag-4", status: "running", archived: false, createdAt: "2026-10-21T10:00:00Z" }] } }));
   const lane = live.slice(live.indexOf('id="g-running"'), live.indexOf("</section>", live.indexOf('id="g-running"')));
   assert.ok(lane.indexOf('id="t-solo"') < lane.indexOf('class="gh"'), "ungrouped first");
   assert.match(lane, /<div class="gh" data-gh="g" data-in="g" data-quiet="0"[^>]*><button[^>]*aria-expanded="true"[^>]*>[^]*?<span class="ghn">Iter 05<\/span><\/button><span class="gn">2<\/span>/);
@@ -88,7 +89,7 @@ test("a group's strip never lists its done or parked children; in Done and Parke
     writeFileSync(join(state, "fleet.json"), JSON.stringify(f));
     writeFileSync(join(state, "fleet-archive.jsonl"), lines.join("\n") + "\n");
   });
-  const live = render(root).live; // group g now has 20 children: 14 done, 4 parked, c1 asks, c2 runs (+ c3 under sub)
+  const live = drawn(render(root)); // group g now has 20 children: 14 done, 4 parked, c1 asks, c2 runs (+ c3 under sub)
   const strip = live.slice(live.lastIndexOf("<article", live.indexOf('id="t-g"')), live.indexOf("</article>", live.indexOf('id="t-g"')));
   assert.doesNotMatch(strip, /Finished|Parked \d/, "no done or parked child on the strip");
   assert.match(strip, /class="gsc"[^>]*>14\/\d+</);
@@ -107,7 +108,7 @@ test("a group's strip never lists its done or parked children; in Done and Parke
 });
 
 test("a child card carries a breadcrumb up to its group and the path it zooms by", () => {
-  const live = render(rig()).live;
+  const live = drawn(render(rig()));
   const c3 = live.slice(live.indexOf('id="t-c3"'), live.indexOf("</article>", live.indexOf('id="t-c3"')));
   assert.match(c3, /<div class="crumb">Longitude<span class="sep"> › <\/span><a href="#t-g">Iter 05<\/a><span class="sep"> › <\/span><a href="#t-sub">Memory<\/a><\/div>/);
   assert.match(live.slice(live.indexOf('<article class="task'), live.indexOf('id="t-c3"') + 80), /data-in="g sub c3"/);
@@ -117,7 +118,7 @@ test("a child card carries a breadcrumb up to its group and the path it zooms by
 
 
 test("the navigator's Groups tree lists only groups (nested ones under their parent), never the tasks", () => {
-  const live = render(rig()).live;
+  const live = drawn(render(rig()));
   const tn = live.slice(live.indexOf("data-tn>"), live.indexOf("</div>", live.indexOf('data-k="tree"') + 2000));
   const tree = tn.slice(tn.indexOf('data-k="tree"'), tn.indexOf('</ul></div>', tn.indexOf('data-k="tree"')));
   assert.match(tree, /data-k="tree" data-n="2" data-label="Groups"/);
@@ -131,13 +132,13 @@ test("a project without groups has no tree section, crumbs or group cards", () =
   const root = rig();
   writeFileSync(join(root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [{ id: "solo", intent: "x", state: "active", project: "lh", shape: "ship", asks: [], since: "2026-10-21T09:00:00Z" }] }));
   writeFileSync(join(root, "state", "fleet-archive.jsonl"), "");
-  const live = render(root).live;
+  const live = drawn(render(root));
   assert.doesNotMatch(live, /gcard|class="crumb"|data-k="tree"|data-in=/);
 });
 
 test("a group with a second mate says so, and links its agent", () => {
   const root = rig((state) => writeFileSync(join(state, "tasks", "g", "claim.json"), JSON.stringify({ agentId: "sm-agent-1234" })));
-  const live = render(root).live;
+  const live = drawn(render(root));
   assert.match(live, /second mate · <a [^>]*href="http:\/\/paseo\.test\/agent\/sm-agent-1234"/);
 });
 
@@ -148,14 +149,14 @@ test("the group's own state is not counted as a needs-you item in the tab count"
 
 
 test("fold: every strip has a fold control keyed by its group id; the tree has none and leaves have none", () => {
-  const live = render(rig()).live;
+  const live = drawn(render(rig()));
   for (const g of ["g", "sub"]) assert.match(live, new RegExp(`class="gf" data-fold="${g}" aria-expanded="true"`));
   assert.ok(!/data-fold="c1"/.test(live), "leaves have no fold control");
   assert.ok(!/tn-fold/.test(live));
 });
 
 test("fold: an open ask under a group is counted on the group (card and tree node), nested groups included", () => {
-  const live = render(rig()).live;
+  const live = drawn(render(rig()));
   const tn = live.slice(live.indexOf("data-tn>"));
   assert.match(tn, /data-g="g">[^]*?<span class="tn-ask" title="1 open ask below">1<\/span>/);
   assert.match(live, /<span class="gask">1 needs you<\/span>/);
@@ -164,7 +165,7 @@ test("fold: an open ask under a group is counted on the group (card and tree nod
 });
 
 test("fold: the ask stays in the flat Needs you list, once, whatever is folded", () => {
-  const live = render(rig()).live;
+  const live = drawn(render(rig()));
   const you = live.slice(live.indexOf('id="g-you"'), live.indexOf("</section>", live.indexOf('id="g-you"')));
   assert.equal((you.match(/id="t-c1"/g) ?? []).length, 1);
   assert.ok(!/gcard/.test(you));
