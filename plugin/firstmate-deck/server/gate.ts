@@ -379,7 +379,6 @@ export class Gate {
     return !!last && last.verdict === verdict && last.line === line;
   }
 
-
   /**
    * The same sweep without an SDK handle, for plugin start-up (a handle only arrives with the first hook or RPC). The CLI
    * shows no labels, so it asks per task: for every task `state/fleet.json` holds as active it lists agents carrying
