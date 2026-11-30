@@ -96,7 +96,7 @@ test("deliverCanvasPick: posts the key and the pick; a refusal throws", async ()
   const { mkdtempSync, writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const { deliverCanvasPick } = await import("../server/direct-lane.ts");
-  const dir = mkdtempSync(join(process.env.TMPDIR ?? ".", "lane-"));
+  const dir = mkdtempSync(join((await import("node:os")).tmpdir(), "lane-"));
   writeFileSync(join(dir, "relay.key"), "k1\n");
   const calls: any[] = [];
   const ok = (async (url: string, init: any) => { calls.push([url, init]); return { ok: true, status: 200, text: async () => '{"ok":true}' }; }) as any;

@@ -14,7 +14,7 @@ import type { CanvasData } from "../server/canvas-port.ts";
 const NOW = new Date("2026-10-24T12:00:00Z");
 const agent = { status: "running" as const, stepCount: 3, recent: [], createdAt: "2026-10-24T11:00:00Z", updatedAt: "2026-10-24T11:59:00Z" };
 function project(tasks: object[], inbox: object[] = []) {
-  const root = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "deck-dr-"));
+  const root = mkdtempSync(join(tmpdir(), "deck-dr-"));
   const pdir = join(root, "state", "projects", "demo");
   mkdirSync(pdir, { recursive: true });
   writeFileSync(join(pdir, "project.json"), JSON.stringify({ title: "Demo", sections: [] }));

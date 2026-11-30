@@ -1,2 +1,0 @@
-notify: on
-redirect: on
