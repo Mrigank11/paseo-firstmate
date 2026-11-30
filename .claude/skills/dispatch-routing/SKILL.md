@@ -75,6 +75,12 @@ Never branch a ship worktree, or point a scout at a checkout, off a stale base:
 3. If it is dirty, do not touch it — note that in the brief instead ("base checkout was dirty, could not fast-forward; you may be behind `origin/<baseBranch>`").
 4. Record the resulting base SHA (`git -C <repo> rev-parse --short HEAD`) in the brief per `writing-briefs` ("You are on `<sha>`…").
 
+A remote host's base checkout is never touched from here (see §4b).
+
+## 4b. Host
+
+Read `## Routing` → "Host by task" in `state/decisions.md`. For a Mac task: pass `serverId` to `create_workspace` and `create_agent`; `cwd` is the project's path on that host (`paseo --host <target> project ls`); never fast-forward the remote base checkout, the crew resets its own worktree to `origin/<base>` as its first step; the brief goes in `initialPrompt` in full; copy the lane profile from the local `list_profiles` because the remote daemon has none. Teardown and permissions use `paseo --host` (docs/STATE.md, "Acting on a crew there").
+
 ## 5. Workspace choice by shape
 
 A `ship` task gets its own worktree: call `mcp__paseo__create_workspace` with required `isolation: "worktree"`, `mode: "branch-off"` plus `branchName`/`baseBranch`, then pass the returned `workspaceId` to `create_agent`.

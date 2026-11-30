@@ -23,6 +23,8 @@ Always name the task shape (`scout` vs `ship`), the target repo and paths to rea
 
 Deliverable paths must be absolute, rooted at the first mate's own checkout — never relative. A relative `state/tasks/<id>/…` path lands in whatever repo the crew member happens to be standing in. Write the full path (e.g. `/home/mrigank/projects/llm-exp/paseo-firstmate/state/tasks/<id>/brief.md`). Only a ship's code deliverable, or an input file the crew must read, needs a path; the crew's answer is never a file.
 
+A crew on another host cannot read this machine's files. Its brief carries every input inline (plan text, the relevant canvas sections), names only paths on its own host, and asks for no deliverable file here.
+
 A `scout` is investigation/research, report-only: it is READ-ONLY on project code, never edits it, and its deliverable is its canvas: the full findings, evidence, recommendation and not-verified list on the canvas itself, so the captain never opens a file. Do not ask for a `report.md`.
 
 A **planning** task is a scout in the `planning` lane: its brief says explicitly *produce a plan/design as the canvas; do not implement, do not edit code, do not spawn sub-agents.* A contributor `ship` that implements a plan cites the plan task's saved canvas source (`/…/state/tasks/<id>/canvas.final.tsx`, plain text) in its brief.
