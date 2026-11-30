@@ -21,7 +21,11 @@ function fdPaseo(url,app){var web='<a class="open" href="'+fdEsc(url)+'"'+FD_NEW
   return app?'<span class="open-pair">'+web+'<a class="app-open" href="'+fdEsc(app)+'"'+FD_NEW_TAB+' title="Open in the Paseo app">app ↗</a></span>':web}
 function fdAway(h){if(!h)return"";h=fdEsc(h);return '<div class="m away">'+h+' is offline: your answer is saved here. The crew can only get it once '+h+' is back.</div>'}
 function fdCut(s,n){var a=Array.from(String(s));return a.length>n?a.slice(0,n-1).join("")+"…":String(s)}
-function fdChip(c){return c==="answered"?'<span class="st st-answered">answered</span>':c==="has"?'<span class="st st-has">first mate has it</span>':'<span class="st st-send" data-late="10000">sending…</span>'}
+function fdChip(c){return c==="answered"?'<span class="st st-answered">answered</span>':c==="has"?'<span class="st st-has">first mate has it</span>':c==="crew"?'<span class="st st-crew">crew has it</span>':'<span class="st st-send" data-late="10000">sending…</span>'}
+// direct lane: the route tag at the end of an option row (words, not colour alone); Shift held swaps it to the other side (page CSS)
+function fdRt(rt){if(!rt)return"";var side=function(x){return x==="crew"?"→ crew":"→ first mate"};
+  return '<span class="rt rt-'+rt.to+'"'+(rt.alt?' data-alt="'+rt.alt+'"':"")+'><span class="rt-n">'+fdEsc(side(rt.to)+(rt.why?" · "+rt.why:""))+'</span>'+(rt.alt?'<span class="rt-s">'+side(rt.alt)+' · Shift</span>':"")+'</span>'}
+function fdCm(m){if(!m)return"";return '<div class="cm">Comments here → <span class="rt rt-fm"><span class="rt-n">first mate</span></span> · '+(m.why?fdEsc(m.why):'start with <b>@crew</b> to send to the crew')+'</div>'}
 function fdTrail(t){if(!t)return"";return '<div class="trail"><span class="tr-who">💬 You'+t.time+'</span><span class="tr-txt">'+t.said+'</span>'+(t.count>1?'<span class="tr-n">'+t.count+' comments</span>':"")+fdChip(t.chip)+'</div>'}
 function fdRecap(r){if(!r)return"";return '<div class="recap'+(r.isNew?" rc-new":"")+'">'+r.rows.map(function(w){return '<div class="rc-row"><span class="rc-k">'+w.k+'</span><span class="rc-v" title="'+fdEsc(w.full)+'">'+w.v+(w.chip?fdChip(w.chip):"")+'</span></div>'}).join("")+'</div>'}
 function fdFlags(f){return f.map(function(x){return '<span class="fl'+(x.drift?" fl-d":"")+'" title="'+fdEsc(x.key)+'">'+(x.since?fdEsc(x.text.replace(/\s*\d+ min$/,""))+' <span class="ck" data-ago="'+x.since+'"></span>':fdEsc(x.text))+'</span>'}).join("")}
@@ -51,9 +55,9 @@ function fdCanvas(v,X){if(!v)return"";
 function fdButtons(opts,task,ask,name,picked){return opts.map(function(o){var on=picked!==undefined&&o.value===picked;
   return '<button type="button" class="opt'+(on?" on":"")+'" id="'+fdEsc(o.id)+'" data-task="'+fdEsc(task)+'" data-ask="'+fdEsc(ask)+'" data-opt="'+fdEsc(o.value)+'" data-title="'+fdEsc(name)+'" aria-pressed="'+on+'"'+(picked!==undefined&&!on?" disabled":"")+'>'+fdEsc(o.label)+'</button>'}).join("")}
 // the buttons of one question; a pick this tab just made (Q) shows as sending until the deck's data says it arrived
-function fdOpts(key,opts,task,ask,name,picked,line,hint,X){
+function fdOpts(key,opts,task,ask,name,picked,line,hint,X,rt){
   var q=picked===undefined&&X.Q&&X.Q[key]?X.Q[key].opt:undefined,p=q===undefined?picked:q,l=q===undefined?line:'You picked '+fdEsc(q)+' · sending…';
-  return '<div class="opts" data-key="'+fdEsc(key)+'"><div class="opt-row">'+fdButtons(opts,task,ask,name,p)+(q===undefined?hint:"")+'</div><div class="pickline" role="status"'+(l?"":" hidden")+'>'+l+'</div></div>'}
+  return '<div class="opts" data-key="'+fdEsc(key)+'"'+(rt?' data-to="'+rt.to+'"'+(rt.alt?' data-alt="'+rt.alt+'"':""):"")+'><div class="opt-row">'+fdButtons(opts,task,ask,name,p)+(q===undefined?fdRt(rt)+hint:"")+'</div><div class="pickline" role="status"'+(l?"":" hidden")+'>'+l+'</div></div>'}
 function fdAsk(task,a,X){
   var key="ask-"+task+"-"+a.id,asked='<div class="ask asked">'+a.text+'</div>',box="";
   if(a.form==="choice"){
@@ -63,14 +67,14 @@ function fdAsk(task,a,X){
   else if(a.form==="followup")box=asked+'<div class="ask replied">The first mate is working on a follow-up</div>';
   else if(a.form==="resolved")box=asked+'<div class="ask replied">Resolved on canvas · the first mate will close this</div>';
   else{box=a.bluf?'<div class="ask"><b>'+a.text+'</b></div>':'<div class="ask"><b>Your call:</b> '+a.text+'</div>';
-    if(a.options)box+=fdOpts(key,a.options,task,a.id,a.name,undefined,"",'<span class="hint">or comment on the card</span>',X)}
+    if(a.options)box+=fdOpts(key,a.options,task,a.id,a.name,undefined,"",'<span class="hint">or comment on the card</span>',X,a.rt)}
   box+=fdAway(a.away)+fdTrail(a.trail);
   if(a.ctx)box+=fdFold("actx"+(a.ctx.note?" note":""),"x-"+task+"-"+a.id,a.ctx.note?"First mate adds":"Context","ctx:"+a.id,a.ctx.open,X);
   return '<div class="askbox" id="a-'+fdEsc(task)+'-'+fdEsc(a.id)+'">'+box+'</div>'}
 function fdRaw(task,r,X){
   var key="ask-"+task+"-c-"+r.id,q='<div class="ask"><b>Your call:</b> '+r.text+(r.blocking?' <span class="fl">blocking</span>':"")+'</div>',body;
   if(r.noButtons)body=q+'<div class="m">No buttons here: '+fdEsc(r.noButtons)+'. <a href="'+fdEsc(r.url)+'"'+FD_NEW_TAB+'>Answer it on the canvas ↗</a>, or comment on this card.</div>';
-  else body=q+fdOpts(key,r.options,task,"c-"+r.id,r.name,r.picked,r.picked!==undefined?'You picked <b>'+fdEsc(fdCut(r.picked,100))+'</b> · the first mate is delivering it':"",r.picked===undefined?'<span class="hint">or comment on the card</span>':"",X);
+  else body=q+fdOpts(key,r.options,task,"c-"+r.id,r.name,r.picked,r.picked!==undefined?'You picked <b>'+fdEsc(fdCut(r.picked,100))+'</b> · the first mate is delivering it':"",r.picked===undefined?'<span class="hint">or comment on the card</span>':"",X,r.rt);
   return '<div class="askbox raw" id="a-'+fdEsc(task)+'-c-'+fdEsc(r.id)+'"><div class="ask-tag">'+fdEsc(r.tag)+'</div>'+body+fdAway(r.away)+fdTrail(r.trail)+'</div>'}
 function fdLinks(list){return list.map(function(l){return '<a href="#t-'+fdEsc(l.id)+'">'+fdEsc(l.title)+'</a>'}).join(", ")}
 // everything of a card below its title, strip and trail
@@ -86,6 +90,7 @@ function fdInside(c,X){
   if(c.text)h+='<div class="nt">'+c.text+'</div>';
   if(c.cardFold)h+=fdFold("cnotes","cd-"+c.id,"Card","card",false,X);
   if(c.notes)h+=fdFold("cnotes","fn-"+c.id,"Notes","notes",false,X);
+  h+=fdCm(c.cm);
   if(c.after||c.then)h+='<div class="dp">'+[c.after?"after "+fdLinks(c.after):"",c.then?"then "+fdLinks(c.then):""].filter(Boolean).join(" · ")+'</div>';
   return h}
 function fdCardHtml(c,X){

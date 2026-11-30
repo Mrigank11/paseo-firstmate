@@ -5,7 +5,7 @@ import { cut } from "./humanize.ts";
 import type { Recap } from "./recap.ts";
 import { cardHash } from "./marks.ts";
 import { cardScript, draw } from "./card-script.ts";
-import { steadyCard, steadyFlag, type AgentLine, type AskView, type Body, type CanvasStrip, type Card, type Chip, type Flag, type Link, type Option, type ProjectView, type RawAsk, type Recap as RecapStrip, type Trail } from "./view.ts";
+import { steadyCard, steadyFlag, type AgentLine, type AskView, type Body, type CanvasStrip, type Card, type Chip, type Flag, type Link, type Option, type ProjectView, type RawAsk, type Rt, type Recap as RecapStrip, type Trail } from "./view.ts";
 import { inline, linkBluf, linkLine, markdown } from "./markdown.ts";
 import { ICON, svg } from "./icons.ts";
 import { navScript } from "./nav-script.ts";
@@ -17,6 +17,7 @@ import { activeSinceOf, applyStalled, computeStage, currentAgent, stageAgentsFor
 import { attentionOf, type Attention } from "./attention.ts";
 import { notifyPageSide } from "./notify.ts";
 import { canvasInput, clickedPick, SAFE_ASK } from "./canvas-view.ts";
+import { crewStateOf, routeFor } from "./direct.ts";
 import type { CanvasData, FmSummary } from "./canvas-port.ts";
 
 export type AgentView = {
@@ -59,6 +60,8 @@ export type RenderOpts = {
   canvas?: CanvasData;
   /** Tasks the enforcer gave up on: the first mate ignored them (enforcer.ts). Applied only while the task is still in the situation (`fp`) it was judged in. */
   stalled?: Record<string, { fp: string; why: string }>;
+  /** Direct lane on (`direct: on` in decisions.md): route tags on picks and the line under each card. */
+  direct?: boolean;
 };
 
 export type Rendered = { page: string; signature: string; attention: Attention; view: ProjectView };
@@ -206,7 +209,7 @@ export function canvasFragment(s: FmSummary, card?: string, full = false, away =
  * The crew's own canvas questions that no curated ask mirrors yet: raw, clickable at once, and still delivered through the
  * first mate (their buttons use the option-click path, target `t-<task>#c-<id>`). A pick waits as "sent to the first mate".
  */
-function rawAsks(t: Task, s: FmSummary, comments: TrailComment[], now: Date, activeSince?: string | null, away?: string): RawAsk[] {
+function rawAsks(t: Task, s: FmSummary, comments: TrailComment[], now: Date, activeSince?: string | null, away?: string, rt?: Rt): RawAsk[] {
   const out: RawAsk[] = [];
   for (const a of s.openAsks) {
     if (t.asks.some((x) => x.ref?.block === a.id)) continue; // curated: the registry ask above is the one to answer
@@ -221,7 +224,7 @@ function rawAsks(t: Task, s: FmSummary, comments: TrailComment[], now: Date, act
       id: a.id, tag: picked !== undefined ? "Sent to the first mate" : "Uncurated · from the crew", text: inline(a.question), blocking: !!a.blocking, name, url: s.url,
       ...(picked !== undefined ? { picked } : {}), ...(safe ? {} : { noButtons: why }),
       options: safe ? a.options.map((o, k) => ({ id: `o-${t.id}-c-${a.id}-${k + 1}`, value: o.value, label: o.label })) : [],
-      ...(away ? { away } : {}), ...(trail ? { trail } : {}),
+      ...(away ? { away } : {}), ...(trail ? { trail } : {}), ...(rt && safe && picked === undefined ? { rt } : {}),
     });
   }
   return out;
@@ -230,7 +233,7 @@ function rawAsks(t: Task, s: FmSummary, comments: TrailComment[], now: Date, act
 const DAY_MS = 24 * 3600 * 1000;
 
 /** Where a comment stands: sending… / first mate has it / answered (from the inbox flags). "Late" is the browser's call. */
-const chipOf = (c: { delivered: boolean; answered: boolean }): Chip => (c.answered ? "answered" : c.delivered ? "has" : "send");
+const chipOf = (c: { delivered: boolean; answered: boolean; route?: string }): Chip => (c.route === "crew" ? (c.delivered ? "crew" : "send") : c.answered ? "answered" : c.delivered ? "has" : "send");
 export function chipHtml(c: { at: string; delivered: boolean; answered: boolean }, _now: Date): string {
   return draw.fdChip(chipOf(c));
 }
@@ -269,7 +272,7 @@ export function recapStrip(t: Task, group: GroupKey, recap: Recap | null | undef
   if (newer && last) {
     const said = last.choice ? `picked ${last.choice.option}` : last.text.replace(/\s+/g, " ").trim();
     return {
-      strip: { isNew: true, rows: [row(`You asked${hm(Date.parse(last.at))}`, esc(cut(said, 200)), said, chipOf(last)), row("Crew did", `<i>Not acted on yet</i> · ${group === "done" ? "the crew had finished" : group === "fm" ? "with the first mate" : "waiting on the first mate"}`, "")] },
+      strip: { isNew: true, rows: [row(`You asked${hm(Date.parse(last.at))}`, esc(cut(said, 200)), said, chipOf(last)), row("Crew did", `<i>Not acted on yet</i> · ${group === "done" ? "the crew had finished" : last.route === "crew" ? "with the crew" : group === "fm" ? "with the first mate" : "waiting on the first mate"}`, "")] },
       consumes: last.target === `t-${t.id}` ? last.id : undefined,
     };
   }
@@ -368,7 +371,9 @@ function row(t: Task, group: GroupKey, ctx: Ctx, attn: string | undefined): { ca
   const crew = ctx.o.labeled?.[t.id]?.find((x) => x.id === aid);
   // a finished task keeps its host name, but nothing on it waits for that host
   const away = group === "done" ? undefined : crew?.hostOffline;
-  const raw = sum ? rawAsks(t, sum, ctx.comments, ctx.o.now, activeSinceOf(curAgent), away?.label) : [];
+  // direct lane: whoever asked gets the pick. A crew's canvas question goes to the crew, a first-mate ask to the first mate; Shift flips it
+  const crewNow = ctx.o.direct && !done ? crewStateOf(curAgent) : undefined;
+  const raw = sum ? rawAsks(t, sum, ctx.comments, ctx.o.now, activeSinceOf(curAgent), away?.label, crewNow && routeFor("canvas-pick", crewNow)) : [];
   const rawTargets = new Set((sum?.openAsks ?? []).filter((a) => !t.asks.some((x) => x.ref?.block === a.id)).map((a) => `t-${t.id}#c-${a.id}`));
   const recapSum = done ? undefined : sum;
   // an open card whose crew is gone (archived, no live canvas) shows the snapshot taken when the ask was made, like a done card does
@@ -395,7 +400,7 @@ function row(t: Task, group: GroupKey, ctx: Ctx, attn: string | undefined): { ca
   const asks: AskView[] = t.asks.map((a) => {
     const name = title;
     const options: Option[] | undefined = a.options?.length ? a.options.map((o, k) => ({ id: `o-${t.id}-${a.id}-${k + 1}`, value: o, label: o })) : undefined;
-    const view: AskView = { id: a.id, form: "open", text: inline(a.text), name, ...(options ? { options } : {}) };
+    const view: AskView = { id: a.id, form: "open", text: inline(a.text), name, ...(options ? { options } : {}), ...(options && crewNow ? { rt: routeFor("ask-pick", crewNow) } : {}) };
     const reply = { delivered: a.replyDelivered === true, answered: a.replyAnswered === true };
     if (a.repliedAt && a.replyChoice) Object.assign(view, { form: "choice", picked: a.replyChoice, chip: chipOf(reply) });
     else if (a.repliedAt && a.replyText !== undefined) {
@@ -442,6 +447,7 @@ function row(t: Task, group: GroupKey, ctx: Ctx, attn: string | undefined): { ca
     if (line.line) card.endAgent = line.line;
     if (line.steps) slots.steps = line.steps;
   }
+  if (ctx.o.direct && !done && curAgent) { const cs = crewStateOf(curAgent); card.cm = cs.ok ? {} : { why: cs.why }; }
   if (group === "blocked") card.blockedOn = t.blocked_on || "an outside dependency";
   const text = t.card.trim() ? cardHtml(t) : esc(t.notes);
   // a done task with a final canvas shows it expanded; the short card is the fallback when there is none, else it folds away

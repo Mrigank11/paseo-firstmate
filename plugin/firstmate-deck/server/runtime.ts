@@ -13,6 +13,8 @@ import { AgentViews } from "./agent-views.ts";
 import { coldLabelled } from "./cold-agents.ts";
 import { CliPort, type Exec } from "./paseo-cli.ts";
 import { NO_CLAIM_MESSAGE, NoFirstMateError, PortSelector, resolveFirstMate, sendToFirstMate, type CommentRowData, type FirstMate, type PortAgent, type SdkPort } from "./paseo-port.ts";
+import { directSwitchOn, crewStateOf } from "./direct.ts";
+import { deliverCanvasPick, deliverToCrew, planEntry, relayKeyFile, type LaneDeps } from "./direct-lane.ts";
 import { Relay, newEntries, parseTarget, type AskLookup, type TargetInfo } from "./relay.ts";
 import type { Known } from "./target.ts";
 import { CanvasPort, type FmSummary } from "./canvas-port.ts";
@@ -114,6 +116,8 @@ export class Deck {
   /** Projects whose remembered agent views were read back from page.json. */
   private viewsHydrated = new Set<string>();
   private relay: Relay;
+  /** The direct lane: where a new pick or comment goes (the crew or the first mate), behind `direct: on` in decisions.md. */
+  private lane: LaneDeps;
   private log: (m: string) => void;
   private watchers = new Map<string, FSWatcher>();
   /** Timeline rows posted this process lifetime that still say "awaiting reply". */
@@ -237,7 +241,19 @@ export class Deck {
     this.ports.root ??= () => this.cfg.root; // where the port remembers other hosts' crews
     // the first handle: everything on the pages was last-known until now, so ask about it all
     this.ports.onFirstHandle = () => this.scheduleAll("handle", 0);
+    this.lane = {
+      switchOn: () => !!this.cfg.root && directSwitchOn(this.cfg.root),
+      crewOf: (task) => {
+        const a = currentAgent(this.labeled.get(task) ?? []);
+        return a ? { id: a.id, state: crewStateOf(a) } : undefined;
+      },
+      send: (id, text) => this.ports.current().send(id, text),
+      deliverPick: (id, ask, value) => deliverCanvasPick(this.cfg.canvasUrl || "http://127.0.0.1:6790", relayKeyFile(), id, ask, value),
+      titleOf: (task) => { const t = this.memo?.model?.tasks.find((x) => x.id === task); return t ? plainTitle(t) : undefined; },
+    };
     this.relay = new Relay({
+      fyi: (p) => readInbox(inboxPath(this.cfg.root, p)).filter((e) => e.route === "crew" && e.delivered && !e.fyi),
+      fyiSent: (p, ids) => { const set = new Set(ids); updateInbox(inboxPath(this.cfg.root, p), (e) => { if (set.has(e.id)) e.fyi = true; }); },
       send: async (project, msg) => {
         const e = this.early.get(project);
         const early = e && Date.now() - e.at < 10_000 ? e.p : undefined;
@@ -957,7 +973,7 @@ export class Deck {
     }
     const r = renderProject(model, views, {
       now, tickSeconds: 1, refreshSeconds: Math.round((this.o.tickMs ?? TICK_MS) / 1000), paseoAgentUrl: this.agentUrl, paseoAppUrl: this.appUrl, banner,
-      feed: this.feedFor(project, pj), notifyUrl: this.notifyUrl(pj), labeled: this.labeledFor(model), canvas, stalled: this.stalled,
+      feed: this.feedFor(project, pj), notifyUrl: this.notifyUrl(pj), labeled: this.labeledFor(model), canvas, stalled: this.stalled, direct: this.lane.switchOn(),
     });
     // first render of a page that has never stored what the captain saw: seed it, so turning this on does not light every page
     // pictures are links to the deck's web server (or, with no server, the bytes inline)
@@ -1161,7 +1177,7 @@ export class Deck {
       const a = model?.tasks.find((t) => t.id === task)?.asks.find((x) => x.id === ask);
       return a && { text: a.text, options: a.options };
     };
-    const entries = newEntries(project, prompts as any, known, new Date(), lookup, join(projectDir(this.cfg.root, project), "attachments"));
+    const entries = newEntries(project, prompts as any, known, new Date(), lookup, join(projectDir(this.cfg.root, project), "attachments")).map((e) => planEntry(e, this.lane));
     // Inbox first: if anything below fails, the comments are on disk and get retried at the next start.
     const file = inboxPath(this.cfg.root, project);
     appendInbox(file, entries);
@@ -1174,7 +1190,27 @@ export class Deck {
     const early = { at: Date.now(), p: resolveFirstMate(this.ports.current(), this.cfg.firstmateLabel, this.cfg.root, (m) => this.log(m), project) };
     early.p.catch(() => {});
     this.early.set(project, early);
-    this.relay.enqueue(project, entries);
+    const crew = entries.filter((e) => e.route === "crew");
+    const fm = entries.filter((e) => e.route !== "crew");
+    if (fm.length) this.relay.enqueue(project, fm);
+    for (const e of crew) void this.toCrew(project, e);
+  }
+
+  /** One direct delivery. Anything that stops it (the crew went, the send failed) gives the entry to the first mate with the reason. */
+  private async toCrew(project: string, e: InboxEntry): Promise<void> {
+    const r = await deliverToCrew(e, this.lane);
+    const file = inboxPath(this.cfg.root, project);
+    if (r.ok) {
+      updateInbox(file, (x) => { if (x.id === e.id) { x.delivered = true; x.answered = true; } });
+      this.log(`${project}: ${e.id} went straight to the crew`);
+      this.scheduleRender(project, INSTANT_MS, "delivered");
+      return;
+    }
+    this.log(`${project}: ${e.id} could not go to the crew (${r.why}); the first mate gets it`);
+    updateInbox(file, (x) => { if (x.id === e.id) { delete x.route; x.routeNote = r.why; } });
+    const { route: _r, ...rest } = e;
+    this.relay.enqueue(project, [{ ...rest, routeNote: r.why }]);
+    this.scheduleRender(project, INSTANT_MS, "comment");
   }
 
   private undelivered(project: string): number {

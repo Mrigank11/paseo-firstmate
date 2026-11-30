@@ -16,7 +16,7 @@ export function clickedPick(task: string, askId: string, comments: readonly Trai
   let hit: TrailComment | undefined;
   const since = Date.parse(activeSince ?? "") || 0;
   for (const c of comments) {
-    if (c.target !== `t-${task}#c-${askId}` || !c.choice || c.stale) continue;
+    if (c.target !== `t-${task}#c-${askId}` || !c.choice || c.stale || c.route === "crew") continue; // a pick that went straight to the crew waits for nobody
     // ask ids repeat over a crew's life (q1 again): a click from before the agent's last activity answered an earlier ask
     if (since && Date.parse(c.at) < since) continue;
     if (!hit || c.at >= hit.at) hit = c;

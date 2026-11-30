@@ -1,0 +1,2 @@
+notify: on
+redirect: on

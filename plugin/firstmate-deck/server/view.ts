@@ -6,7 +6,9 @@ import type { GroupKey } from "./stage.ts";
 import type { UiState } from "./marks.ts";
 import type { Banner } from "./render.ts";
 
-export type Chip = "answered" | "has" | "send";
+export type Chip = "answered" | "has" | "send" | "crew";
+/** Direct lane: where a pick on this row goes by default, where Shift sends it (absent when the crew cannot take it), and why the crew is not the answer. */
+export type Rt = { to: "crew" | "fm"; alt?: "crew" | "fm"; why?: string };
 /** The captain's latest comment on a target: `said` is rich text. */
 export type Trail = { time: string; said: string; count: number; chip: Chip };
 export type RecapRow = { k: string; v: string; full: string; chip?: Chip };
@@ -29,6 +31,7 @@ export type AskView = {
   id: string; form: "choice" | "replied" | "followup" | "resolved" | "open"; text: string; bluf?: boolean; name: string;
   options?: Option[]; picked?: string; replyAt?: string; replyText?: string; chip?: Chip; trail?: Trail;
   ctx?: { note: boolean; open: boolean };
+  rt?: Rt;
   /** The name of the crew's offline host: the answer is saved, the crew gets it once the host is back. */
   away?: string;
 };
@@ -36,7 +39,7 @@ export type RawAsk = {
   id: string; tag: string; text: string; blocking: boolean; name: string; picked?: string; url: string;
   /** Why the page cannot offer buttons (absent when it can). */
   noButtons?: string;
-  options: Option[]; trail?: Trail; away?: string;
+  options: Option[]; trail?: Trail; away?: string; rt?: Rt;
 };
 export type Link = { id: string; title: string };
 
@@ -49,6 +52,8 @@ export type Card = {
   read?: string;
   recap?: Recap; trail?: Trail;
   agent?: AgentLine; canvas?: CanvasStrip; final?: string; asks?: AskView[]; raw?: RawAsk[]; links?: { canvas: string; paseo: string; app?: string };
+  /** Direct lane: the line under the card (where a comment goes); `why` is set when the crew cannot take one. */
+  cm?: { why?: string };
   endAgent?: AgentLine; blockedOn?: string; text?: string; cardFold?: boolean; notes?: boolean; answered?: boolean; after?: Link[]; then?: Link[];
 };
 /** The inside of a card: server-made HTML by slot ("ctx:<ask>", "canvas", "final", "steps", "answered", "card", "notes", or "main" for a lite card) and the styles it needs. */
