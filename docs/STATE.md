@@ -13,7 +13,7 @@ state/
   backup/               # fleet.v1.<ts>.json + fleet-archive.<ts>.jsonl, written by bin/migrate-fleet-v2 --apply
   firstmate.json        # {"agentId","claimedAt"}: the checkout-wide first mate (fallback for pages with no claim.json), written by plain bin/page claim
   # projects/<project>/claim.json  {"agentId","claimedAt"}: that page's own first mate, written by bin/page claim <project> / start
-  decisions.md          # captain prefs, routing lanes, permission + merge policy; `direct: on` (starts off) / `notify: off` / `enforcer: off` switch the plugin's wake / enforcer off
+  decisions.md          # captain prefs, routing lanes, permission + merge policy; `notify: off` / `enforcer: off` switch the plugin's wake / enforcer off
   remote-agents.json    # DERIVED: last-known crews of other Paseo hosts (see "Crews on other Paseo hosts"); never edited
   stages.json           # DERIVED, plugin-written: every live task's owner, reason, stage (what bin/fleet stage(s) print); never edited
   enforcer.json         # plugin-owned: reminder counts per item, stalled items, reminded crews; safe to delete

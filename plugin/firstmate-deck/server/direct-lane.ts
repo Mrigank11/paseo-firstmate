@@ -10,7 +10,6 @@ import { parseTarget } from "./relay.ts";
 import type { InboxEntry } from "./store.ts";
 
 export type LaneDeps = {
-  switchOn(): boolean;
   /** The task's current crew agent and whether it can take a message now; undefined when there is none. */
   crewOf(task: string): { id: string; state: CrewState } | undefined;
   /** Steer the crew agent. */
@@ -24,7 +23,7 @@ const GONE: CrewState = { ok: false, why: "crew gone" };
 
 /** The entry as it is stored: its route, the note when the crew could not have it, the prefix taken off the text. */
 export function planEntry(e: InboxEntry, d: LaneDeps): InboxEntry {
-  if (!d.switchOn() || e.stale) return e;
+  if (e.stale) return e;
   let task: string | undefined, kind: Kind, text = e.text, prefix: "crew" | "fm" | undefined;
   if (e.choice) {
     task = e.choice.task;

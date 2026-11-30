@@ -13,7 +13,7 @@ import { AgentViews } from "./agent-views.ts";
 import { coldLabelled } from "./cold-agents.ts";
 import { CliPort, type Exec } from "./paseo-cli.ts";
 import { NO_CLAIM_MESSAGE, NoFirstMateError, PortSelector, resolveFirstMate, sendToFirstMate, type CommentRowData, type FirstMate, type PortAgent, type SdkPort } from "./paseo-port.ts";
-import { directSwitchOn, crewStateOf } from "./direct.ts";
+import { crewStateOf } from "./direct.ts";
 import { deliverCanvasPick, deliverToCrew, planEntry, relayKeyFile, type LaneDeps } from "./direct-lane.ts";
 import { Relay, newEntries, parseTarget, type AskLookup, type TargetInfo } from "./relay.ts";
 import type { Known } from "./target.ts";
@@ -116,7 +116,7 @@ export class Deck {
   /** Projects whose remembered agent views were read back from page.json. */
   private viewsHydrated = new Set<string>();
   private relay: Relay;
-  /** The direct lane: where a new pick or comment goes (the crew or the first mate), behind `direct: on` in decisions.md. */
+  /** The direct lane: where a new pick or comment goes (the crew or the first mate). */
   private lane: LaneDeps;
   private log: (m: string) => void;
   private watchers = new Map<string, FSWatcher>();
@@ -242,7 +242,6 @@ export class Deck {
     // the first handle: everything on the pages was last-known until now, so ask about it all
     this.ports.onFirstHandle = () => this.scheduleAll("handle", 0);
     this.lane = {
-      switchOn: () => !!this.cfg.root && directSwitchOn(this.cfg.root),
       crewOf: (task) => {
         const a = currentAgent(this.labeled.get(task) ?? []);
         return a ? { id: a.id, state: crewStateOf(a) } : undefined;
@@ -973,7 +972,7 @@ export class Deck {
     }
     const r = renderProject(model, views, {
       now, tickSeconds: 1, refreshSeconds: Math.round((this.o.tickMs ?? TICK_MS) / 1000), paseoAgentUrl: this.agentUrl, paseoAppUrl: this.appUrl, banner,
-      feed: this.feedFor(project, pj), notifyUrl: this.notifyUrl(pj), labeled: this.labeledFor(model), canvas, stalled: this.stalled, direct: this.lane.switchOn(),
+      feed: this.feedFor(project, pj), notifyUrl: this.notifyUrl(pj), labeled: this.labeledFor(model), canvas, stalled: this.stalled,
     });
     // first render of a page that has never stored what the captain saw: seed it, so turning this on does not light every page
     // pictures are links to the deck's web server (or, with no server, the bytes inline)

@@ -60,8 +60,6 @@ export type RenderOpts = {
   canvas?: CanvasData;
   /** Tasks the enforcer gave up on: the first mate ignored them (enforcer.ts). Applied only while the task is still in the situation (`fp`) it was judged in. */
   stalled?: Record<string, { fp: string; why: string }>;
-  /** Direct lane on (`direct: on` in decisions.md): route tags on picks and the line under each card. */
-  direct?: boolean;
 };
 
 export type Rendered = { page: string; signature: string; attention: Attention; view: ProjectView };
@@ -372,7 +370,7 @@ function row(t: Task, group: GroupKey, ctx: Ctx, attn: string | undefined): { ca
   // a finished task keeps its host name, but nothing on it waits for that host
   const away = group === "done" ? undefined : crew?.hostOffline;
   // direct lane: whoever asked gets the pick. A crew's canvas question goes to the crew, a first-mate ask to the first mate; Shift flips it
-  const crewNow = ctx.o.direct && !done ? crewStateOf(curAgent) : undefined;
+  const crewNow = !done ? crewStateOf(curAgent) : undefined;
   const raw = sum ? rawAsks(t, sum, ctx.comments, ctx.o.now, activeSinceOf(curAgent), away?.label, crewNow && routeFor("canvas-pick", crewNow)) : [];
   const rawTargets = new Set((sum?.openAsks ?? []).filter((a) => !t.asks.some((x) => x.ref?.block === a.id)).map((a) => `t-${t.id}#c-${a.id}`));
   const recapSum = done ? undefined : sum;
@@ -447,7 +445,7 @@ function row(t: Task, group: GroupKey, ctx: Ctx, attn: string | undefined): { ca
     if (line.line) card.endAgent = line.line;
     if (line.steps) slots.steps = line.steps;
   }
-  if (ctx.o.direct && !done && curAgent) { const cs = crewStateOf(curAgent); card.cm = cs.ok ? {} : { why: cs.why }; }
+  if (!done && curAgent) { const cs = crewStateOf(curAgent); card.cm = cs.ok ? {} : { why: cs.why }; }
   if (group === "blocked") card.blockedOn = t.blocked_on || "an outside dependency";
   const text = t.card.trim() ? cardHtml(t) : esc(t.notes);
   // a done task with a final canvas shows it expanded; the short card is the fallback when there is none, else it folds away

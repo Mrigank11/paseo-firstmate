@@ -26,50 +26,44 @@ const T = { id: "t1", intent: "build the api", title: "Build the API", state: "a
 const live = [{ id: "ag-1", status: "running", archived: false, createdAt: "2026-10-24T11:00:00Z" }];
 const ask = { question: "Which plan?", blocking: true, options: [{ value: "A", label: "Plan A" }, { value: "B", label: "Plan B" }] };
 const canvas = (): CanvasData => ({ status: "ok", css: "", summaries: { "ag-1": summary("ag-1", { openAsks: [{ id: "q1", ...ask }] }) }, cards: {} });
-const html = (m: ReturnType<typeof project>, o: { direct?: boolean; labeled?: any; canvas?: CanvasData } = {}) => {
-  const r = renderProject(m, { "ag-1": agent }, { now: NOW, paseoAgentUrl: (id) => `http://paseo.test/agent/${id}`, tickSeconds: 20, labeled: { t1: o.labeled ?? live }, canvas: o.canvas, direct: o.direct });
+const html = (m: ReturnType<typeof project>, o: { labeled?: any; canvas?: CanvasData } = {}) => {
+  const r = renderProject(m, { "ag-1": agent }, { now: NOW, paseoAgentUrl: (id) => `http://paseo.test/agent/${id}`, tickSeconds: 20, labeled: { t1: o.labeled ?? live }, canvas: o.canvas });
   return drawn(r);
 };
 
-test("switch off: no route tags and no line under the card", () => {
-  const out = html(project([T]), { canvas: canvas() });
-  assert.doesNotMatch(out, /class="rt/);
-  assert.doesNotMatch(out, /class="cm/);
-});
-
 test("a crew's canvas question: the tag says crew, Shift says first mate", () => {
-  const out = html(project([T]), { direct: true, canvas: canvas() });
+  const out = html(project([T]), { canvas: canvas() });
   assert.match(out, /<div class="opts" data-key="[^"]*" data-to="crew" data-alt="fm">/);
   assert.match(out, /<span class="rt rt-crew"[^>]*><span class="rt-n">→ crew<\/span><span class="rt-s">→ first mate · Shift<\/span><\/span>/);
 });
 
 test("a first-mate ask: the tag says first mate, Shift says crew", () => {
   const t = { ...T, asks: [{ id: "a1", text: "Merge it?", options: ["Yes", "No"], since: "2026-10-24T10:00:00Z" }] };
-  const out = html(project([t]), { direct: true });
+  const out = html(project([t]), {});
   assert.match(out, /data-to="fm" data-alt="crew"/);
   assert.match(out, /<span class="rt-n">→ first mate<\/span><span class="rt-s">→ crew · Shift<\/span>/);
 });
 
 test("crew gone or permission pending: first mate, the reason in words, nothing to flip", () => {
-  const gone = html(project([T]), { direct: true, canvas: canvas(), labeled: [{ ...live[0], archived: true }] });
+  const gone = html(project([T]), { canvas: canvas(), labeled: [{ ...live[0], archived: true }] });
   assert.match(gone, /data-to="fm"(?! data-alt)/);
   assert.match(gone, /<span class="rt rt-fm"[^>]*><span class="rt-n">→ first mate · crew gone<\/span><\/span>/);
-  const perm = html(project([T]), { direct: true, canvas: canvas(), labeled: [{ ...live[0], pendingPermissions: 1 }] });
+  const perm = html(project([T]), { canvas: canvas(), labeled: [{ ...live[0], pendingPermissions: 1 }] });
   assert.match(perm, /→ first mate · permission pending/);
 });
 
 test("the line under the card says where a comment goes and how to flip it", () => {
-  const out = html(project([T]), { direct: true, canvas: canvas() });
+  const out = html(project([T]), { canvas: canvas() });
   assert.match(out, /<div class="cm">Comments here → <span class="rt rt-fm"><span class="rt-n">first mate<\/span><\/span> · start with <b>@crew<\/b> to send to the crew<\/div>/);
-  const gone = html(project([T]), { direct: true, canvas: canvas(), labeled: [{ ...live[0], archived: true }] });
+  const gone = html(project([T]), { canvas: canvas(), labeled: [{ ...live[0], archived: true }] });
   assert.match(gone, /<div class="cm">Comments here → .*first mate.* · crew gone<\/div>/);
 });
 
 test("the chip: crew has it for a comment that went straight to the crew", () => {
   const c = { id: "c-1", at: "2026-10-24T11:30:00Z", target: "t-t1", text: "also cover iPad", prompt: {}, delivered: true, answered: true, route: "crew" };
-  const out = html(project([T], [c]), { direct: true, canvas: canvas() });
+  const out = html(project([T], [c]), { canvas: canvas() });
   assert.match(out, /<span class="st st-crew">crew has it<\/span>/);
-  const sending = html(project([T], [{ ...c, delivered: false, answered: false }]), { direct: true, canvas: canvas() });
+  const sending = html(project([T], [{ ...c, delivered: false, answered: false }]), { canvas: canvas() });
   assert.match(sending, /st-send/);
 });
 

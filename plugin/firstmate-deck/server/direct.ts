@@ -2,24 +2,11 @@
 // Whoever asked gets the answer: a crew's canvas question goes to the crew, a first-mate (registry) ask and a plain comment go
 // to the first mate. Shift on a pick flips it; a comment starting @crew / @fm (or crew: / fm:) routes itself. A crew that cannot
 // take it (gone, permission pending, host offline) never gets it: it goes to the first mate with the reason.
-// All of it is behind `direct: on` in state/decisions.md; without that line the page and the relay behave as before.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 export type Side = "crew" | "fm";
 export type Kind = "canvas-pick" | "ask-pick" | "comment" | "page-comment";
 export type CrewState = { ok: true } | { ok: false; why: string };
 export type Route = { to: Side; alt?: Side; why?: string };
-
-/** `direct: on` (bullet, bold and backticks tolerated). Off when the file, or the line, is missing: the switch starts off. */
-export function directSwitchOn(root: string): boolean {
-  try {
-    const text = readFileSync(join(root, "state", "decisions.md"), "utf8");
-    return /^[ \t]*(?:[-*][ \t]+)?[*`_]*direct[*`_]*[ \t]*:[*`_]*[ \t]*(?:on|true|yes)[*`_]*[ \t]*$/im.test(text);
-  } catch {
-    return false;
-  }
-}
 
 /** Whether a crew agent can take a message now. `hostOffline` is set for a crew on a host that is away. */
 export function crewStateOf(a: { status: string; archived: boolean; pendingPermissions?: number; hostOffline?: unknown } | undefined): CrewState {

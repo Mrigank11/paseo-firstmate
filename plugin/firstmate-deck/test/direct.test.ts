@@ -1,28 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { crewMessage, crewStateOf, decideRoute, directSwitchOn, fyiLines, parseRoutePrefix, routeFor } from "../server/direct.ts";
+import { crewMessage, crewStateOf, decideRoute, fyiLines, parseRoutePrefix, routeFor } from "../server/direct.ts";
 
 const OK = { ok: true } as const;
 const GONE = { ok: false, why: "crew gone" } as const;
-
-test("switch: off unless decisions.md says direct: on", () => {
-  const root = mkdtempSync(join(process.env.TMPDIR ?? ".", "direct-"));
-  assert.equal(directSwitchOn(root), false); // no file
-  mkdirSync(join(root, "state"));
-  const set = (s: string) => writeFileSync(join(root, "state", "decisions.md"), s);
-  set("# Decisions\n");
-  assert.equal(directSwitchOn(root), false);
-  set("- direct: off\n");
-  assert.equal(directSwitchOn(root), false);
-  set("- **direct:** on\n");
-  assert.equal(directSwitchOn(root), true);
-  set("`direct`: ON\n");
-  assert.equal(directSwitchOn(root), true);
-  set("notify: on\nredirect: on\n");
-  assert.equal(directSwitchOn(root), false);
-});
 
 test("crewStateOf: live crews take it; gone, permission pending and offline hosts do not", () => {
   assert.deepEqual(crewStateOf({ status: "running", archived: false }), OK);

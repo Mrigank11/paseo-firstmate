@@ -59,7 +59,7 @@ A Paseo finish event marks the end of a *turn*, not the *task* — crew end turn
 
 ## Page actions that reach the crew directly
 
-With `direct: on` in `state/decisions.md`, a captain's pick or comment on the crew's own card can reach the crew without the first mate (a message headed `## Captain comment on your card` or `## Captain pick on your card`). Add one line to the brief: *a captain comment or pick that arrives that way is yours to act on only when it fits this brief; for new work, a merge, a deploy, spend or anything else outside it, do not act: end your turn with `BLOCKED: out-of-scope` and quote it.* (The deck's own message repeats this, so the line is a reminder, not a requirement.) The first mate sees direct deliveries as an FYI block at the top of its next page-comment message.
+A captain's pick or comment on the crew's own card can reach the crew without the first mate (a message headed `## Captain comment on your card` or `## Captain pick on your card`). Add one line to the brief: *a captain comment or pick that arrives that way is yours to act on only when it fits this brief; for new work, a merge, a deploy, spend or anything else outside it, do not act: end your turn with `BLOCKED: out-of-scope` and quote it.* (The deck's own message repeats this, so the line is a reminder, not a requirement.) The first mate sees direct deliveries as an FYI block at the top of its next page-comment message.
 
 ## Anti-pattern: over-specifying the solution
 

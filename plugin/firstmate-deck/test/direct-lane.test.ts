@@ -4,10 +4,9 @@ import { deliverToCrew, planEntry, type LaneDeps } from "../server/direct-lane.t
 import { newEntries, parseChoice } from "../server/relay.ts";
 import type { InboxEntry } from "../server/store.ts";
 
-function rig(o: { on?: boolean; crew?: LaneDeps["crewOf"] extends (t: string) => infer R ? R : never; failSend?: boolean } = {}) {
+function rig(o: { crew?: LaneDeps["crewOf"] extends (t: string) => infer R ? R : never; failSend?: boolean } = {}) {
   const sent: [string, string][] = [], picks: [string, string, string][] = [];
   const d: LaneDeps = {
-    switchOn: () => o.on ?? true,
     crewOf: (t) => (t === "x" ? ("crew" in o ? o.crew : { id: "ag-1", state: { ok: true } }) : undefined),
     send: async (id, text) => { if (o.failSend) throw new Error("daemon down"); sent.push([id, text]); },
     deliverPick: async (id, ask, value) => { if (o.failSend) throw new Error("canvas down"); picks.push([id, ask, value]); },
@@ -27,11 +26,6 @@ test("parseChoice and newEntries carry the Shift state of the click", () => {
   assert.equal(e.shift, true);
   assert.equal(pick("c-q1").shift, undefined);
   assert.equal(parseChoice({ prompt: `x\n\nContext data:\n${JSON.stringify({ kind: "ask-choice", task: "x", ask: "a1", option: "A", shift: true })}` } as any)?.shift, true);
-});
-
-test("switch off: nothing changes, whatever the click or the text", () => {
-  const { d } = rig({ on: false });
-  for (const e of [pick("c-q1"), pick("a1", true), comment("@crew hi")]) assert.deepEqual(planEntry(e, d), e);
 });
 
 test("canvas pick goes to the crew by default and to the first mate with Shift", () => {
