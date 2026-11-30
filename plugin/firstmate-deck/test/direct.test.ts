@@ -92,7 +92,7 @@ test("crewMessage: a comment and a pick, with the bounce line", () => {
 test("fyiLines: one line per crew delivery, with the target and what was said", () => {
   const lines = fyiLines([
     { id: "c-1", target: "t-deck-x", text: "also cover the iPad flow", route: "crew" },
-    { id: "c-2", target: "t-deck-x#c-q1", text: "Picked: A", choice: { task: "deck-x", ask: "c-q1", option: "A" }, route: "crew" },
+    { id: "c-2", target: "t-deck-x#c-q1", text: "Picked: A", choice: { ask: "c-q1", option: "A" }, route: "crew" },
   ]);
   assert.equal(lines[0], "Already delivered straight to the crew, for your information (nothing to do unless a rule was missed):");
   assert.match(lines[1], /^- \[t-deck-x\] \(c-1\) "also cover the iPad flow"$/);
