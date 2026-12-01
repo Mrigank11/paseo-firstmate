@@ -78,7 +78,7 @@ test("the page shell sits outside the live block and the nav script runs before 
   for (const id of ['id="tn"', 'id="tn-fly"', 'id="tn-sheet"', 'id="tn-bar"']) {
     assert.ok(r.page.includes(id) && r.page.indexOf(id) < live, id);
   }
-  assert.ok(r.page.indexOf("window.__tn=") < r.page.indexOf("window.__fdFeed="));
+  assert.ok(r.page.indexOf("window.__tn = ") < r.page.indexOf("window.__fdFeed = "));
 });
 
 test("the nav script bails out quietly on a page without the shell", () => {

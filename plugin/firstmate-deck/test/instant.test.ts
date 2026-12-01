@@ -102,7 +102,7 @@ test("page script: a websocket, lavish guard, queuePrompt + send", () => {
   const js = pageScript("p", { base: "http://h:4398", key: "k" });
   assert.match(js, /new WebSocket\(address\(\)\)/);
   assert.match(js, /open this page in Lavish to answer/);
-  assert.match(js, /kind:"ask-choice"/);
+  assert.match(js, /kind: "ask-choice"/);
   assert.match(js, /sendQueuedPrompts/);
   assert.doesNotThrow(() => new Function(js));
 });

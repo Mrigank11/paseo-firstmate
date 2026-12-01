@@ -61,7 +61,7 @@ test("the page script carries where to connect and the page's key, and nothing w
   assert.ok(js.includes("http://h:4398") && js.includes("abc123def"));
   assert.doesNotThrow(() => new Function(js));
   assert.ok(renderProject(loadProject(world(), "demo"), {}, { ...opts, feed }).page.includes("abc123def"));
-  assert.match(pageScript("demo"), /FEED=null/);
+  assert.match(pageScript("demo"), /"feed":null/);
   assert.match(pageScript("demo"), /switched off/);
 });
 

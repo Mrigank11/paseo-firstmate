@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { cut } from "./humanize.ts";
 import type { Recap } from "./recap.ts";
 import { cardHash } from "./marks.ts";
-import { cardScript, draw } from "./card-script.ts";
+import { draw } from "./card-script.ts";
 import {
   steadyCard,
   steadyFlag,
@@ -781,7 +781,6 @@ ${names.map((n) => renderSection(model, n)).join("\n")}
 <script>
 ${navScript()}
 ${IDIOMORPH_SOURCE.replace(/<\/(script|body|head|html)/gi, "<\\/$1")}
-${cardScript()}
 ${pageScript(model.project, opts.feed)}${opts.notifyUrl ? `\n${notifyPageSide(opts.notifyUrl)}` : ""}
 </script>
 </main></body></html>

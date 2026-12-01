@@ -1,5 +1,5 @@
 <!doctype html>
-<!--fd-sig:fa1284b5a4c64dc1a9a5ac42495770d8f7bfccc4-->
+<!--fd-sig:fccc00e3423c1e0b38d734cd3defbb443e0a725c-->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Deck demo project · status</title>
 <style>
@@ -257,168 +257,547 @@ pre{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:8
 
 </section>
 <script>
-(function(){
-  var d=document,body=d.body,$=function(i){return d.getElementById(i)};
-  var aside=$("tn"),bds=$("tn-bds"),fl=$("tn-fl"),fly=$("tn-fly"),sheet=$("tn-sheet"),sl=$("tn-sl"),back=$("tn-back"),bar=$("tn-bar"),
-    openB=$("tn-open"),closeB=$("tn-close"),sx=$("tn-sx");
-  if(!aside||!bar||!sheet)return;
-  var mq=function(q){return window.matchMedia?window.matchMedia(q).matches:false};
-  var phone=function(){return mq("(max-width:639px)")},wide=function(){return mq("(min-width:1200px)")};
-  var PK="tn-exp",pref=function(){return window.__fdPref?window.__fdPref(PK):undefined},applied=null;
-  var exp=false,tpl="",cur=null,flyKey=null,flyPin=false,hideT=null,more={},io=null,vis={},lastFocus=null;
-  function q(root,sel){return [].slice.call(root.querySelectorAll(sel))}
-  function setExp(v,save){exp=v;body.classList.toggle("tn-exp",v);openB.setAttribute("aria-expanded",v?"true":"false");closeFly(true);
-    if(save){applied=v?1:0;if(window.__fdPref)window.__fdPref(PK,applied)}}
-  // apply the stored choice on load, and again when it changes (the marks endpoint can bring it in after load); only at
-  // 1200 px and up, where the unfolded rail pushes the page instead of covering it. No choice yet: unfolded.
-  function adopt(){var p=pref();if(p===undefined)p=1;if(p!==applied){applied=p;if(wide())setExp(p===1,false)}[fl,sl].forEach(applyShut);applyFocus()}
-  // ---- focus view: only the selected task's card shows. On/off is "tn-focus"; the selection is the one "tn-sel:<card id>"
-  // set to 1 (the marks endpoint stores only 0/1 flags, so switching sets the old key to 0). Both persist like the fold.
-  // Which card shows is a style rule this script owns, never a mark on the card: a live update rewrites the cards.
-  var fbar=$("tn-fbar"),fcss=null,focusWas="";
-  function focusRule(id){if(!fcss){fcss=d.createElement("style");fcss.id="fd-focus";d.head.appendChild(fcss)}
-    var c='[id="'+id.replace(/["\\]/g,"\\$&")+'"]',css="body.tn-focus #live .task:not("+c+"),body.tn-focus #live .grp:not(:has("+c+")),body.tn-focus #live .summary{display:none}"+
-      "body.tn-focus "+c+" .cv.has-full .cv-c{display:none}";
-    if(fcss.textContent!==css)fcss.textContent=css}
-  function fp(k,v){return window.__fdPref?(arguments.length<2?window.__fdPref(k):window.__fdPref(k,v)):undefined}
-  function selected(){var ks=window.__fdPrefKeys?window.__fdPrefKeys("tn-sel:"):[];for(var i=0;i<ks.length;i++){var id=ks[i].slice(7);if($(id))return id}return null}
-  function select(id){if(!window.__fdPrefKeys)return;window.__fdPrefKeys("tn-sel:").forEach(function(k){if(k!=="tn-sel:"+id)fp(k,0)});if(fp("tn-sel:"+id)!==1)fp("tn-sel:"+id,1)}
-  function applyFocus(){var want=fp("tn-focus")===1,id=want?selected():null;
-    if(want&&!id){var a=(cur&&fl.querySelector('.tn-a[data-t="'+cur+'"]'))||fl.querySelector(".tn-a");if(a){id=a.getAttribute("data-t");select(id)}}
-    var on=want&&!!id;body.classList.toggle("tn-focus",on);
-    if(on){focusRule(id);for(var p=$(id).parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS"&&!p.open)p.open=true}
-    // the page script draws the focused task with its canvas open, and takes it into the tasks it holds
-    var now=on?id:"";if(now!==focusWas){focusWas=now;if(window.__fdFocus)window.__fdFocus()}
-    q(d,".tn-fx").forEach(function(b){b.setAttribute("aria-pressed",on?"true":"false")});
-    if(fbar){fbar.hidden=!on;if(on){var l=fl.querySelector('.tn-a[data-t="'+id+'"]'),name=l?l.textContent:id,key=fbar.getAttribute("data-id")+"|"+name;
-      if(key!==id+"|"+name){fbar.setAttribute("data-id",id);fbar.innerHTML="<svg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/></svg>"+'<span>Focus view: <b></b></span><button type="button" class="tn-fall">Show all tasks</button>';fbar.querySelector("b").textContent=name}}}}
-  function setFocus(on){fp("tn-focus",on?1:0);applyFocus();if(!sheet.hidden)closeSheet(false);if(on){var id=selected();if(id)go(id,true)}}
-  d.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".tn-fx,.tn-fall");if(b){setFocus(b.classList.contains("tn-fall")?false:fp("tn-focus")!==1);return}
-    var a=e.target.closest&&e.target.closest('#live a[href^="#t-"]');if(a&&fp("tn-focus")===1){select(a.getAttribute("href").slice(1));applyFocus()}});
-  // a stage heading in the rail or the phone list collapses its titles; the choice ("tn-c-<stage>", 1 = collapsed) is
-  // stored like the fold, so it holds across reloads and sessions. The flyout always shows its stage open.
-  function shut(k){return window.__fdPref?window.__fdPref("tn-c-"+k)===1:false}
-  function applyShut(root){q(root,".tn-st").forEach(function(s){var on=shut(s.getAttribute("data-k")),h=s.querySelector(".tn-h");
-    s.classList.toggle("shut",on);if(h)h.setAttribute("aria-expanded",on?"false":"true")})}
-  // ---- build from the template
-  function stages(){return q(fl,".tn-st")}
-  function applyMore(root){q(root,".tn-st[data-cap]").forEach(function(s){var on=!!more[s.getAttribute("data-k")],b=s.querySelector(".tn-more");
-    s.classList.toggle("all",on);if(b){b.setAttribute("aria-expanded",on?"true":"false");var t=b.querySelector("span");if(t)t.textContent=on?"Show fewer":b.getAttribute("data-more")}})}
-  function el(tag,cls,text){var e=d.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
-  function badge(s,tagName){var k=s.getAttribute("data-k"),n=s.getAttribute("data-n"),b=el(tagName,(tagName==="button"?"tn-bd":"tn-chip")+" t-"+k);
-    var ic=s.querySelector(".tn-h svg");if(ic)b.appendChild(ic.cloneNode(true));b.appendChild(el("span","tn-n",n));
-    if(tagName==="button"){b.type="button";b.setAttribute("data-k",k);b.setAttribute("aria-controls","tn-fly");b.setAttribute("aria-expanded",flyKey===k?"true":"false");
-      b.setAttribute("aria-label",s.getAttribute("data-label")+", "+n+(n==="1"?" task":" tasks"));b.title=s.getAttribute("data-label")+" ("+n+")"}
-    return b}
-  function build(html){fl.innerHTML=html;sl.innerHTML=html;applyMore(fl);applyMore(sl);applyShut(fl);applyShut(sl);
-    var ss=stages(),on=ss.length>0;aside.hidden=!on;bar.hidden=!on;body.classList.toggle("tn-on",on);
-    bds.textContent="";bar.textContent="";
-    ss.forEach(function(s){bds.appendChild(badge(s,"button"));bar.appendChild(badge(s,"span"))});
-    var you=fl.querySelector('.tn-st[data-k="you"] .tn-a'),t=el("span","tn-bt"+(you?"":" none"),you?you.textContent:"Nothing needs you");
-    bar.appendChild(t);var c=el("span","tn-caret");c.innerHTML="<svg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m6 9 6 6 6-6\"/></svg>";bar.appendChild(c);
-    bar.setAttribute("aria-label","Tasks by stage"+(you?": "+ss[0].getAttribute("data-n")+" need you":""));
-    if(flyKey){if(fl.querySelector('.tn-st[data-k="'+flyKey+'"]'))renderFly();else closeFly(true)}
-    if(!on&&!sheet.hidden)closeSheet(false)}
-  function unread(){var u=$("g-doneu"),ids={};if(u&&!u.hidden)q(u,".task[id]").forEach(function(t){ids[t.id]=1});
-    [fl,sl,fly].forEach(function(r){q(r,".tn-a").forEach(function(a){a.parentNode.classList.toggle("un",!!ids[a.getAttribute("data-t")])})})}
-  window.__tn=function(html){if(html===undefined)html=tpl;
-    if(html!==tpl){tpl=html;var y=fl.scrollTop;build(html);fl.scrollTop=y}
-    adopt();unread();observe();mark()};
-  // ---- flyout beside the spine
-  function renderFly(){var s=fl.querySelector('.tn-st[data-k="'+flyKey+'"]');if(!s)return;
-    fly.innerHTML="";var c=s.cloneNode(true);c.classList.remove("shut");var ch=c.querySelector(".tn-h");if(ch){ch.removeAttribute("aria-expanded");ch.tabIndex=-1}fly.appendChild(c);applyMore(fly);unread();mark();fly.hidden=false;
-    var b=bds.querySelector('.tn-bd[data-k="'+flyKey+'"]');
-    if(b){var r=b.getBoundingClientRect();fly.style.top=Math.max(8,Math.min(r.top,window.innerHeight-fly.offsetHeight-8))+"px"}
-    q(bds,".tn-bd").forEach(function(x){x.setAttribute("aria-expanded",x.getAttribute("data-k")===flyKey?"true":"false")})}
-  function openFly(k,pin){clearTimeout(hideT);flyKey=k;flyPin=!!pin;renderFly()}
-  function closeFly(now){clearTimeout(hideT);var f=function(){flyKey=null;flyPin=false;fly.hidden=true;
-      q(bds,".tn-bd").forEach(function(x){x.setAttribute("aria-expanded","false")})};
-    if(now)f();else if(!flyPin)hideT=setTimeout(f,250)}
-  var hover=function(){return mq("(hover:hover)")};
-  bds.addEventListener("mouseover",function(e){var b=e.target.closest&&e.target.closest(".tn-bd");if(b&&!flyPin&&hover())openFly(b.getAttribute("data-k"),false)});
-  bds.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".tn-bd");if(!b)return;var k=b.getAttribute("data-k");
-    if(flyKey===k&&flyPin)closeFly(true);else{openFly(k,true);if(e.detail===0){var a=fly.querySelector(".tn-a");if(a)a.focus()}}});
-  aside.addEventListener("mouseleave",function(){closeFly(false)});
-  fly.addEventListener("mouseenter",function(){clearTimeout(hideT)});
-  fly.addEventListener("mouseleave",function(){closeFly(false)});
-  // ---- jumping to a card
-  function go(id,keep){var t=$(id);if(!t)return;if(!keep){select(id);applyFocus()}
-    for(var p=t.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS"&&!p.open)p.open=true;
-    if(location.hash==="#"+id)t.scrollIntoView();else location.hash=id;
-    setCur(id)}
-  function onClick(e){var h=e.target.closest&&e.target.closest(".tn-h");
-    if(h){if(fly.contains(h)||!window.__fdPref)return;var k=h.closest(".tn-st").getAttribute("data-k");window.__fdPref("tn-c-"+k,shut(k)?0:1);applyShut(fl);applyShut(sl);return}
-    var m=e.target.closest&&e.target.closest(".tn-more");
-    if(m){var s=m.closest(".tn-st"),k=s&&s.getAttribute("data-k");more[k]=!more[k];[fl,sl,fly].forEach(applyMore);if(!fly.hidden)renderFly();return}
-    var a=e.target.closest&&e.target.closest(".tn-a");if(!a)return;e.preventDefault();
-    if(!sheet.hidden)closeSheet(false);closeFly(true);if(exp&&!wide())setExp(false,false);
-    go(a.getAttribute("data-t"))}
-  [fl,fly,sheet].forEach(function(r){r.addEventListener("click",onClick)});
-  openB.addEventListener("click",function(){setExp(true,true);closeB.focus()});
-  closeB.addEventListener("click",function(){setExp(false,true);openB.focus()});
-  d.addEventListener("pointerdown",function(e){var t=e.target;
-    if(flyKey&&!fly.contains(t)&&!aside.contains(t))closeFly(true);
-    if(exp&&!wide()&&!phone()&&!aside.contains(t))setExp(false,false)});
-  // ---- phone sheet
-  function openSheet(){lastFocus=d.activeElement;var r=bar.getBoundingClientRect();sheet.style.top=r.bottom+"px";sheet.style.maxHeight=Math.max(200,window.innerHeight-r.bottom-12)+"px";
-    sheet.hidden=back.hidden=false;bar.setAttribute("aria-expanded","true");body.classList.add("tn-lock");
-    var a=sheet.querySelector(".tn-a");(a||sx).focus()}
-  function closeSheet(ret){if(sheet.hidden)return;sheet.hidden=back.hidden=true;bar.setAttribute("aria-expanded","false");body.classList.remove("tn-lock");
-    if(ret!==false)bar.focus()}
-  bar.addEventListener("click",function(){if(sheet.hidden)openSheet();else closeSheet()});
-  back.addEventListener("click",function(){closeSheet()});sx.addEventListener("click",function(){closeSheet()});
-  d.addEventListener("keydown",function(e){
-    if(e.key==="Tab"&&!sheet.hidden){var f=q(sheet,"a,button").filter(function(x){return x.offsetParent!==null});if(!f.length)return;
-      var first=f[0],last=f[f.length-1];if(e.shiftKey&&d.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&d.activeElement===last){e.preventDefault();first.focus()}return}
-    if(e.key!=="Escape")return;
-    if(!sheet.hidden){e.preventDefault();closeSheet()}
-    else if(flyKey){var b=bds.querySelector('.tn-bd[data-k="'+flyKey+'"]');closeFly(true);if(b)b.focus()}
-    else if(exp&&!wide()&&!phone()){setExp(false,false);openB.focus()}});
-  // ---- the card in view: its title and its stage badge are marked
-  function stageOf(id){var a=fl.querySelector('.tn-a[data-t="'+id+'"]'),s=a&&a.closest(".tn-st");return s?s.getAttribute("data-k"):null}
-  function mark(){q(d,".tn-a[aria-current]").forEach(function(a){a.removeAttribute("aria-current")});
-    q(bds,".tn-bd[aria-current]").forEach(function(b){b.removeAttribute("aria-current")});if(!cur)return;
-    [fl,sl,fly].forEach(function(r){var a=r.querySelector('.tn-a[data-t="'+cur+'"]');if(!a)return;a.setAttribute("aria-current","true");
-      if(r===fl&&exp){var ar=a.getBoundingClientRect(),fr=fl.getBoundingClientRect();
-        if(ar.top<fr.top||ar.bottom>fr.bottom)fl.scrollTop+=ar.top-fr.top-fr.height/3}});
-    var b=bds.querySelector('.tn-bd[data-k="'+stageOf(cur)+'"]');if(b)b.setAttribute("aria-current","true")}
-  function setCur(id){if(id===cur)return;cur=id;mark()}
-  function observe(){if(!window.IntersectionObserver)return;if(io)io.disconnect();vis={};
-    io=new IntersectionObserver(function(es){es.forEach(function(e){vis[e.target.id]=e.isIntersecting});
-      var best=null,bt=1e9;Object.keys(vis).forEach(function(id){var t=vis[id]&&$(id);if(!t)return;var top=t.getBoundingClientRect().top;if(top<bt){bt=top;best=id}});
-      if(best)setCur(best)},{rootMargin:"-60px 0px -55% 0px"});
-    var live=$("live");if(live)q(live,"article.task[id]").forEach(function(t){io.observe(t)})}
-  function measure(){var n=d.querySelector("main > nav");if(n)d.documentElement.style.setProperty("--navh",n.offsetHeight+"px")}
-  window.addEventListener("resize",function(){measure();if(!phone())closeSheet(false);if(exp&&!wide())setExp(false,false);else if(!exp&&wide()&&applied!==0)setExp(true,false);if(flyKey)renderFly()});
-  measure();setExp(exp,false);
+(() => {
+  // shared/icons.ts
+  var ICON = {
+    you: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    // circle-alert
+    fm: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    // message-circle
+    running: '<circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z"/>',
+    // circle-play
+    blocked: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+    // ban
+    next: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>',
+    // circle-dashed
+    parked: '<circle cx="12" cy="12" r="10"/><path d="M10 15V9"/><path d="M14 15V9"/>',
+    // circle-pause
+    done: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    // circle-check
+    panelOpen: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+    panelClose: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    focus: '<circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>',
+    more: '<path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/>'
+    // chevrons-down
+  };
+  var svg = (paths) => `<svg class="tn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
+
+  // browser/nav.ts
+  var FOCUS_SVG = svg(ICON.focus);
+  var DOWN_SVG = svg(ICON.down);
+  (function() {
+    var d = document, body = d.body, $ = function(i) {
+      return d.getElementById(i);
+    };
+    var aside = $("tn"), bds = $("tn-bds"), fl = $("tn-fl"), fly = $("tn-fly"), sheet = $("tn-sheet"), sl = $("tn-sl"), back = $("tn-back"), bar = $("tn-bar"), openB = $("tn-open"), closeB = $("tn-close"), sx = $("tn-sx");
+    if (!aside || !bar || !sheet) return;
+    var mq = function(q2) {
+      return window.matchMedia ? window.matchMedia(q2).matches : false;
+    };
+    var phone = function() {
+      return mq("(max-width:639px)");
+    }, wide = function() {
+      return mq("(min-width:1200px)");
+    };
+    var PK = "tn-exp", pref = function() {
+      return window.__fdPref ? window.__fdPref(PK) : void 0;
+    }, applied = null;
+    var exp = false, tpl = "", cur = null, flyKey = null, flyPin = false, hideT = null, more = {}, io = null, vis = {};
+    function q(root, sel) {
+      return [].slice.call(root.querySelectorAll(sel));
+    }
+    function setExp(v, save) {
+      exp = v;
+      body.classList.toggle("tn-exp", v);
+      openB.setAttribute("aria-expanded", v ? "true" : "false");
+      closeFly(true);
+      if (save) {
+        applied = v ? 1 : 0;
+        if (window.__fdPref) window.__fdPref(PK, applied);
+      }
+    }
+    function adopt() {
+      var p = pref();
+      if (p === void 0) p = 1;
+      if (p !== applied) {
+        applied = p;
+        if (wide()) setExp(p === 1, false);
+      }
+      [fl, sl].forEach(applyShut);
+      applyFocus();
+    }
+    var fbar = $("tn-fbar"), fcss = null, focusWas = "";
+    function focusRule(id) {
+      if (!fcss) {
+        fcss = d.createElement("style");
+        fcss.id = "fd-focus";
+        d.head.appendChild(fcss);
+      }
+      var c = '[id="' + id.replace(/["\\]/g, "\\$&") + '"]', css = "body.tn-focus #live .task:not(" + c + "),body.tn-focus #live .grp:not(:has(" + c + ")),body.tn-focus #live .summary{display:none}body.tn-focus " + c + " .cv.has-full .cv-c{display:none}";
+      if (fcss.textContent !== css) fcss.textContent = css;
+    }
+    function fp(k, v) {
+      return window.__fdPref ? arguments.length < 2 ? window.__fdPref(k) : window.__fdPref(k, v) : void 0;
+    }
+    function selected() {
+      var ks = window.__fdPrefKeys ? window.__fdPrefKeys("tn-sel:") : [];
+      for (var i = 0; i < ks.length; i++) {
+        var id = ks[i].slice(7);
+        if ($(id)) return id;
+      }
+      return null;
+    }
+    function select(id) {
+      if (!window.__fdPrefKeys) return;
+      window.__fdPrefKeys("tn-sel:").forEach(function(k) {
+        if (k !== "tn-sel:" + id) fp(k, 0);
+      });
+      if (fp("tn-sel:" + id) !== 1) fp("tn-sel:" + id, 1);
+    }
+    function applyFocus() {
+      var want = fp("tn-focus") === 1, id = want ? selected() : null;
+      if (want && !id) {
+        var a = cur && fl.querySelector('.tn-a[data-t="' + cur + '"]') || fl.querySelector(".tn-a");
+        if (a) {
+          id = a.getAttribute("data-t");
+          select(id);
+        }
+      }
+      var on = want && !!id;
+      body.classList.toggle("tn-focus", on);
+      if (on) {
+        focusRule(id);
+        for (var p = $(id).parentElement; p; p = p.parentElement) if (p.tagName === "DETAILS" && !p.open) p.open = true;
+      }
+      var now = on ? id : "";
+      if (now !== focusWas) {
+        focusWas = now;
+        if (window.__fdFocus) window.__fdFocus();
+      }
+      q(d, ".tn-fx").forEach(function(b) {
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      if (fbar) {
+        fbar.hidden = !on;
+        if (on) {
+          var l = fl.querySelector('.tn-a[data-t="' + id + '"]'), name = l ? l.textContent : id, key = fbar.getAttribute("data-id") + "|" + name;
+          if (key !== id + "|" + name) {
+            fbar.setAttribute("data-id", id);
+            fbar.innerHTML = FOCUS_SVG + '<span>Focus view: <b></b></span><button type="button" class="tn-fall">Show all tasks</button>';
+            fbar.querySelector("b").textContent = name;
+          }
+        }
+      }
+    }
+    function setFocus(on) {
+      fp("tn-focus", on ? 1 : 0);
+      applyFocus();
+      if (!sheet.hidden) closeSheet(false);
+      if (on) {
+        var id = selected();
+        if (id) go(id, true);
+      }
+    }
+    d.addEventListener("click", function(e) {
+      var b = e.target.closest && e.target.closest(".tn-fx,.tn-fall");
+      if (b) {
+        setFocus(b.classList.contains("tn-fall") ? false : fp("tn-focus") !== 1);
+        return;
+      }
+      var a = e.target.closest && e.target.closest('#live a[href^="#t-"]');
+      if (a && fp("tn-focus") === 1) {
+        select(a.getAttribute("href").slice(1));
+        applyFocus();
+      }
+    });
+    function shut(k) {
+      return window.__fdPref ? window.__fdPref("tn-c-" + k) === 1 : false;
+    }
+    function applyShut(root) {
+      q(root, ".tn-st").forEach(function(s) {
+        var on = shut(s.getAttribute("data-k")), h = s.querySelector(".tn-h");
+        s.classList.toggle("shut", on);
+        if (h) h.setAttribute("aria-expanded", on ? "false" : "true");
+      });
+    }
+    function stages() {
+      return q(fl, ".tn-st");
+    }
+    function applyMore(root) {
+      q(root, ".tn-st[data-cap]").forEach(function(s) {
+        var on = !!more[s.getAttribute("data-k")], b = s.querySelector(".tn-more");
+        s.classList.toggle("all", on);
+        if (b) {
+          b.setAttribute("aria-expanded", on ? "true" : "false");
+          var t = b.querySelector("span");
+          if (t) t.textContent = on ? "Show fewer" : b.getAttribute("data-more");
+        }
+      });
+    }
+    function el(tag, cls, text) {
+      var e = d.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== void 0) e.textContent = text;
+      return e;
+    }
+    function badge(s, tagName) {
+      var k = s.getAttribute("data-k"), n = s.getAttribute("data-n"), b = el(tagName, (tagName === "button" ? "tn-bd" : "tn-chip") + " t-" + k);
+      var ic = s.querySelector(".tn-h svg");
+      if (ic) b.appendChild(ic.cloneNode(true));
+      b.appendChild(el("span", "tn-n", n));
+      if (tagName === "button") {
+        b.type = "button";
+        b.setAttribute("data-k", k);
+        b.setAttribute("aria-controls", "tn-fly");
+        b.setAttribute("aria-expanded", flyKey === k ? "true" : "false");
+        b.setAttribute("aria-label", s.getAttribute("data-label") + ", " + n + (n === "1" ? " task" : " tasks"));
+        b.title = s.getAttribute("data-label") + " (" + n + ")";
+      }
+      return b;
+    }
+    function build(html) {
+      fl.innerHTML = html;
+      sl.innerHTML = html;
+      applyMore(fl);
+      applyMore(sl);
+      applyShut(fl);
+      applyShut(sl);
+      var ss = stages(), on = ss.length > 0;
+      aside.hidden = !on;
+      bar.hidden = !on;
+      body.classList.toggle("tn-on", on);
+      bds.textContent = "";
+      bar.textContent = "";
+      ss.forEach(function(s) {
+        bds.appendChild(badge(s, "button"));
+        bar.appendChild(badge(s, "span"));
+      });
+      var you = fl.querySelector('.tn-st[data-k="you"] .tn-a'), t = el("span", "tn-bt" + (you ? "" : " none"), you ? you.textContent : "Nothing needs you");
+      bar.appendChild(t);
+      var c = el("span", "tn-caret");
+      c.innerHTML = DOWN_SVG;
+      bar.appendChild(c);
+      bar.setAttribute("aria-label", "Tasks by stage" + (you ? ": " + ss[0].getAttribute("data-n") + " need you" : ""));
+      if (flyKey) {
+        if (fl.querySelector('.tn-st[data-k="' + flyKey + '"]')) renderFly();
+        else closeFly(true);
+      }
+      if (!on && !sheet.hidden) closeSheet(false);
+    }
+    function unread() {
+      var u = $("g-doneu"), ids = {};
+      if (u && !u.hidden)
+        q(u, ".task[id]").forEach(function(t) {
+          ids[t.id] = 1;
+        });
+      [fl, sl, fly].forEach(function(r) {
+        q(r, ".tn-a").forEach(function(a) {
+          a.parentNode.classList.toggle("un", !!ids[a.getAttribute("data-t")]);
+        });
+      });
+    }
+    window.__tn = function(html) {
+      if (html === void 0) html = tpl;
+      if (html !== tpl) {
+        tpl = html;
+        var y = fl.scrollTop;
+        build(html);
+        fl.scrollTop = y;
+      }
+      adopt();
+      unread();
+      observe();
+      mark();
+    };
+    function renderFly() {
+      var s = fl.querySelector('.tn-st[data-k="' + flyKey + '"]');
+      if (!s) return;
+      fly.innerHTML = "";
+      var c = s.cloneNode(true);
+      c.classList.remove("shut");
+      var ch = c.querySelector(".tn-h");
+      if (ch) {
+        ch.removeAttribute("aria-expanded");
+        ch.tabIndex = -1;
+      }
+      fly.appendChild(c);
+      applyMore(fly);
+      unread();
+      mark();
+      fly.hidden = false;
+      var b = bds.querySelector('.tn-bd[data-k="' + flyKey + '"]');
+      if (b) {
+        var r = b.getBoundingClientRect();
+        fly.style.top = Math.max(8, Math.min(r.top, window.innerHeight - fly.offsetHeight - 8)) + "px";
+      }
+      q(bds, ".tn-bd").forEach(function(x) {
+        x.setAttribute("aria-expanded", x.getAttribute("data-k") === flyKey ? "true" : "false");
+      });
+    }
+    function openFly(k, pin) {
+      clearTimeout(hideT);
+      flyKey = k;
+      flyPin = !!pin;
+      renderFly();
+    }
+    function closeFly(now) {
+      clearTimeout(hideT);
+      var f = function() {
+        flyKey = null;
+        flyPin = false;
+        fly.hidden = true;
+        q(bds, ".tn-bd").forEach(function(x) {
+          x.setAttribute("aria-expanded", "false");
+        });
+      };
+      if (now) f();
+      else if (!flyPin) hideT = setTimeout(f, 250);
+    }
+    var hover = function() {
+      return mq("(hover:hover)");
+    };
+    bds.addEventListener("mouseover", function(e) {
+      var b = e.target.closest && e.target.closest(".tn-bd");
+      if (b && !flyPin && hover()) openFly(b.getAttribute("data-k"), false);
+    });
+    bds.addEventListener("click", function(e) {
+      var b = e.target.closest && e.target.closest(".tn-bd");
+      if (!b) return;
+      var k = b.getAttribute("data-k");
+      if (flyKey === k && flyPin) closeFly(true);
+      else {
+        openFly(k, true);
+        if (e.detail === 0) {
+          var a = fly.querySelector(".tn-a");
+          if (a) a.focus();
+        }
+      }
+    });
+    aside.addEventListener("mouseleave", function() {
+      closeFly(false);
+    });
+    fly.addEventListener("mouseenter", function() {
+      clearTimeout(hideT);
+    });
+    fly.addEventListener("mouseleave", function() {
+      closeFly(false);
+    });
+    function go(id, keep) {
+      var t = $(id);
+      if (!t) return;
+      if (!keep) {
+        select(id);
+        applyFocus();
+      }
+      for (var p = t.parentElement; p; p = p.parentElement) if (p.tagName === "DETAILS" && !p.open) p.open = true;
+      if (location.hash === "#" + id) t.scrollIntoView();
+      else location.hash = id;
+      setCur(id);
+    }
+    function onClick(e) {
+      var h = e.target.closest && e.target.closest(".tn-h");
+      if (h) {
+        if (fly.contains(h) || !window.__fdPref) return;
+        var k = h.closest(".tn-st").getAttribute("data-k");
+        window.__fdPref("tn-c-" + k, shut(k) ? 0 : 1);
+        applyShut(fl);
+        applyShut(sl);
+        return;
+      }
+      var m = e.target.closest && e.target.closest(".tn-more");
+      if (m) {
+        var s = m.closest(".tn-st"), k = s && s.getAttribute("data-k");
+        more[k] = !more[k];
+        [fl, sl, fly].forEach(applyMore);
+        if (!fly.hidden) renderFly();
+        return;
+      }
+      var a = e.target.closest && e.target.closest(".tn-a");
+      if (!a) return;
+      e.preventDefault();
+      if (!sheet.hidden) closeSheet(false);
+      closeFly(true);
+      if (exp && !wide()) setExp(false, false);
+      go(a.getAttribute("data-t"));
+    }
+    [fl, fly, sheet].forEach(function(r) {
+      r.addEventListener("click", onClick);
+    });
+    openB.addEventListener("click", function() {
+      setExp(true, true);
+      closeB.focus();
+    });
+    closeB.addEventListener("click", function() {
+      setExp(false, true);
+      openB.focus();
+    });
+    d.addEventListener("pointerdown", function(e) {
+      var t = e.target;
+      if (flyKey && !fly.contains(t) && !aside.contains(t)) closeFly(true);
+      if (exp && !wide() && !phone() && !aside.contains(t)) setExp(false, false);
+    });
+    function openSheet() {
+      var r = bar.getBoundingClientRect();
+      sheet.style.top = r.bottom + "px";
+      sheet.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
+      sheet.hidden = back.hidden = false;
+      bar.setAttribute("aria-expanded", "true");
+      body.classList.add("tn-lock");
+      var a = sheet.querySelector(".tn-a");
+      (a || sx).focus();
+    }
+    function closeSheet(ret) {
+      if (sheet.hidden) return;
+      sheet.hidden = back.hidden = true;
+      bar.setAttribute("aria-expanded", "false");
+      body.classList.remove("tn-lock");
+      if (ret !== false) bar.focus();
+    }
+    bar.addEventListener("click", function() {
+      if (sheet.hidden) openSheet();
+      else closeSheet();
+    });
+    back.addEventListener("click", function() {
+      closeSheet();
+    });
+    sx.addEventListener("click", function() {
+      closeSheet();
+    });
+    d.addEventListener("keydown", function(e) {
+      if (e.key === "Tab" && !sheet.hidden) {
+        var f = q(sheet, "a,button").filter(function(x) {
+          return x.offsetParent !== null;
+        });
+        if (!f.length) return;
+        var first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && d.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && d.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+      if (e.key !== "Escape") return;
+      if (!sheet.hidden) {
+        e.preventDefault();
+        closeSheet();
+      } else if (flyKey) {
+        var b = bds.querySelector('.tn-bd[data-k="' + flyKey + '"]');
+        closeFly(true);
+        if (b) b.focus();
+      } else if (exp && !wide() && !phone()) {
+        setExp(false, false);
+        openB.focus();
+      }
+    });
+    function stageOf(id) {
+      var a = fl.querySelector('.tn-a[data-t="' + id + '"]'), s = a && a.closest(".tn-st");
+      return s ? s.getAttribute("data-k") : null;
+    }
+    function mark() {
+      q(d, ".tn-a[aria-current]").forEach(function(a) {
+        a.removeAttribute("aria-current");
+      });
+      q(bds, ".tn-bd[aria-current]").forEach(function(b2) {
+        b2.removeAttribute("aria-current");
+      });
+      if (!cur) return;
+      [fl, sl, fly].forEach(function(r) {
+        var a = r.querySelector('.tn-a[data-t="' + cur + '"]');
+        if (!a) return;
+        a.setAttribute("aria-current", "true");
+        if (r === fl && exp) {
+          var ar = a.getBoundingClientRect(), fr = fl.getBoundingClientRect();
+          if (ar.top < fr.top || ar.bottom > fr.bottom) fl.scrollTop += ar.top - fr.top - fr.height / 3;
+        }
+      });
+      var b = bds.querySelector('.tn-bd[data-k="' + stageOf(cur) + '"]');
+      if (b) b.setAttribute("aria-current", "true");
+    }
+    function setCur(id) {
+      if (id === cur) return;
+      cur = id;
+      mark();
+    }
+    function observe() {
+      if (!window.IntersectionObserver) return;
+      if (io) io.disconnect();
+      vis = {};
+      io = new IntersectionObserver(
+        function(es) {
+          es.forEach(function(e) {
+            vis[e.target.id] = e.isIntersecting;
+          });
+          var best = null, bt = 1e9;
+          Object.keys(vis).forEach(function(id) {
+            var t = vis[id] && $(id);
+            if (!t) return;
+            var top = t.getBoundingClientRect().top;
+            if (top < bt) {
+              bt = top;
+              best = id;
+            }
+          });
+          if (best) setCur(best);
+        },
+        { rootMargin: "-60px 0px -55% 0px" }
+      );
+      var live = $("live");
+      if (live)
+        q(live, "article.task[id]").forEach(function(t) {
+          io.observe(t);
+        });
+    }
+    function measure() {
+      var n = d.querySelector("main > nav");
+      if (n) d.documentElement.style.setProperty("--navh", n.offsetHeight + "px");
+    }
+    window.addEventListener("resize", function() {
+      measure();
+      if (!phone()) closeSheet(false);
+      if (exp && !wide()) setExp(false, false);
+      else if (!exp && wide() && applied !== 0) setExp(true, false);
+      if (flyKey) renderFly();
+    });
+    measure();
+    setExp(exp, false);
+  })();
 })();
 var Idiomorph=function(){"use strict";const e=()=>{};const n={morphStyle:"outerHTML",callbacks:{beforeNodeAdded:e,afterNodeAdded:e,beforeNodeMorphed:e,afterNodeMorphed:e,beforeNodeRemoved:e,afterNodeRemoved:e,beforeAttributeUpdated:e},head:{style:"merge",shouldPreserve:e=>e.getAttribute("im-preserve")==="true",shouldReAppend:e=>e.getAttribute("im-re-append")==="true",shouldRemove:e,afterHeadMorphed:e},restoreFocus:true};function t(e,t,n={}){const o=u(e);const r=f(t);const i=d(o,r,n);return c(i,o,r,e=>{const t=a(e,()=>{if(e.morphStyle==="innerHTML"){s(e,o,r);return Array.from(o.childNodes)}else{return l(e,o,r)}});e.pantry.remove();return t})}function l(e,t,n){const o=f(t);s(e,o,n,t,t.nextSibling);return Array.from(o.childNodes)}function a(e,t){if(!e.config.restoreFocus)return t();let n=e.doc.activeElement;if(!(g.inputElement(n)||g.textAreaElement(n))){return t()}const{id:o,selectionStart:r,selectionEnd:i}=n;const l=t();if(o&&o!==e.doc.activeElement?.getAttribute("id")){n=e.target.querySelector(`[id="${CSS.escape(o)}"]`);n?.focus()}if(n&&!n.selectionEnd&&i){try{n.setSelectionRange(r,i)}catch{}}return l}const s=function(){function e(e,t,n,o=null,r=null){if(g.templateElement(t)&&g.templateElement(n)){t=t.content;n=n.content}o||=t.firstChild;for(const i of n.childNodes){if(o&&o!=r){const a=f(e,i,o,r);if(a){if(a!==o){m(e,o,a)}b(a,i,e);o=a.nextSibling;continue}}if(g.element(i)){const s=i.getAttribute("id");if(e.persistentIds.has(s)){const c=p(t,s,o,e);b(c,i,e);o=c.nextSibling;continue}}const l=u(t,i,o,e);if(l){o=l.nextSibling}}while(o&&o!=r){const d=o;o=o.nextSibling;h(e,d)}}function u(e,t,n,o){if(o.callbacks.beforeNodeAdded(t)===false)return null;if(o.idMap.has(t)){const r=o.doc.createElementNS(t.namespaceURI,t.localName);e.insertBefore(r,n);b(r,t,o);o.callbacks.afterNodeAdded(r);return r}else{const i=o.doc.importNode(t,true);e.insertBefore(i,n);o.callbacks.afterNodeAdded(i);return i}}const f=function(){function e(e,t,n,o){let r=null;let i=t.nextSibling;let l=0;let a=n;while(a&&a!=o){if(c(a,t)){if(s(e,a,t)){return a}if(r===null){if(!e.idMap.has(a)){r=a}}}if(r===null&&i&&c(a,i)){l++;i=i.nextSibling;if(l>=2){r=undefined}}if(e.activeElementAndParents.includes(a))break;a=a.nextSibling}return r||null}function s(e,t,n){let o=e.idMap.get(t);let r=e.idMap.get(n);if(!r||!o)return false;for(const i of o){if(r.has(i)){return true}}return false}function c(e,t){const n=e;const o=t;return n.nodeType===o.nodeType&&n.tagName===o.tagName&&(!n.getAttribute?.("id")||n.getAttribute?.("id")===o.getAttribute?.("id"))}return e}();function h(e,t){if(t===e.pantry)return;if(e.idMap.has(t)){a(e.pantry,t,null)}else{if(e.callbacks.beforeNodeRemoved(t)===false)return;t.parentNode?.removeChild(t);e.callbacks.afterNodeRemoved(t)}}function m(t,e,n){let o=e;while(o&&o!==n){let e=o;o=o.nextSibling;h(t,e)}return o}function p(e,t,n,o){const r=`[id="${CSS.escape(t)}"]`;const i=o.target.getAttribute?.("id")===t&&o.target||o.target.querySelector(r)||o.pantry.querySelector(r);l(i,o);a(e,i,n);return i}function l(t,n){const o=t.getAttribute("id");while(t=t.parentNode){let e=n.idMap.get(t);if(e){e.delete(o);if(!e.size){n.idMap.delete(t)}}}}function a(t,n,o){if(t.moveBefore){try{t.moveBefore(n,o)}catch(e){t.insertBefore(n,o)}}else{t.insertBefore(n,o)}}return e}();const b=function(){function e(e,t,n){if(n.ignoreActive&&e===n.doc.activeElement){return null}if(n.callbacks.beforeNodeMorphed(e,t)===false){return e}if(g.headElement(e)&&n.head.style==="none"){}else if(g.headElement(e)&&n.head.style!=="morph"){h(e,t,n)}else{o(e,t,n);if(!f(e,n)){s(n,e,t)}}n.callbacks.afterNodeMorphed(e,t);return e}function o(e,t,n){let o=t.nodeType;if(o===1){const r=e;const i=t;const l=r.attributes;const a=i.attributes;for(const s of a){if(r.getAttribute(s.name)===s.value){continue}if(u(s.name,r,"update",n)){continue}r.setAttributeNode(s.cloneNode())}for(let e=l.length-1;0<=e;e--){const c=l[e];if(!c)continue;if(!i.hasAttribute(c.name)){if(u(c.name,r,"remove",n)){continue}r.removeAttribute(c.name)}}if(!f(r,n)){d(r,i,n)}}if(o===8||o===3){if(e.nodeValue!==t.nodeValue){e.nodeValue=t.nodeValue}}}function d(n,o,r){if(g.inputElement(n)&&g.inputElement(o)&&o.type!=="file"){let e=o.value;let t=n.value;i(n,o,"checked",r);i(n,o,"disabled",r);if(!o.hasAttribute("value")){if(!u("value",n,"remove",r)){n.value="";n.removeAttribute("value")}}else if(t!==e){if(!u("value",n,"update",r)){n.setAttribute("value",e);n.value=e}}}else if(g.optionElement(n)&&g.optionElement(o)){i(n,o,"selected",r)}else if(g.textAreaElement(n)&&g.textAreaElement(o)){let e=o.value;let t=n.value;if(u("value",n,"update",r)){return}if(e!==t){n.value=e}if(n.firstChild&&n.firstChild.nodeValue!==e){n.firstChild.nodeValue=e}}}function i(e,t,n,o){const r=t[n],i=e[n];if(r!==i){const l=u(n,e,"update",o);if(!l){e[n]=t[n]}if(r){if(!l){e.setAttribute(n,"")}}else{if(!u(n,e,"remove",o)){e.removeAttribute(n)}}}}function u(e,t,n,o){if(e==="value"&&o.ignoreActiveValue&&t===o.doc.activeElement){return true}return o.callbacks.beforeAttributeUpdated(e,t,n)===false}function f(e,t){return!!t.ignoreActiveValue&&e===t.doc.activeElement&&e!==t.doc.body}return e}();function c(t,e,n,o){if(t.head.block&&t.head.style!=="none"){const r=e.querySelector("head");const i=n.querySelector("head");if(r&&i){const l=h(r,i,t);return Promise.all(l).then(()=>{const e=Object.assign(t,{head:{block:false,style:"none"}});return o(e)})}}return o(t)}function h(e,t,o){let r=[];let i=[];let l=[];let a=[];let s=new Map;for(const n of t.children){s.set(n.outerHTML,n)}for(const d of e.children){let e=s.has(d.outerHTML);let t=o.head.shouldReAppend(d);let n=o.head.shouldPreserve(d);if(e||n){if(t){i.push(d)}else{s.delete(d.outerHTML);l.push(d)}}else{if(o.head.style==="append"){if(t){i.push(d);a.push(d)}}else{if(o.head.shouldRemove(d)!==false){i.push(d)}}}}a.push(...s.values());let c=[];for(const u of a){let n=o.doc.createRange().createContextualFragment(u.outerHTML).firstChild;if(o.callbacks.beforeNodeAdded(n)!==false){if("href"in n&&n.href||"src"in n&&n.src){let t;let e=new Promise(function(e){t=e});n.addEventListener("load",function(){t()});c.push(e)}e.appendChild(n);o.callbacks.afterNodeAdded(n);r.push(n)}}for(const f of i){if(o.callbacks.beforeNodeRemoved(f)!==false){e.removeChild(f);o.callbacks.afterNodeRemoved(f)}}o.head.afterHeadMorphed(e,{added:r,kept:l,removed:i});return c}const d=function(){function e(e,t,n){const{persistentIds:o,idMap:r}=f(e,t);const i=c(n);const l=i.morphStyle||"outerHTML";if(!["innerHTML","outerHTML"].includes(l)){throw`Do not understand how to morph style ${l}`}if(l==="innerHTML"&&!e.append){throw`Cannot morph the innerHTML of a ${e.nodeName} node, as it cannot have children`}const a=i.head.style||"merge";if(!["merge","append","morph","none"].includes(a)){throw`Do not understand how to morph head style ${a}`}const s=e.ownerDocument;return{target:e,newContent:t,doc:s,config:i,morphStyle:l,ignoreActive:i.ignoreActive,ignoreActiveValue:i.ignoreActiveValue,restoreFocus:i.restoreFocus,idMap:r,persistentIds:o,pantry:d(s),activeElementAndParents:u(e,s),callbacks:i.callbacks,head:i.head}}function c(e){let t=Object.assign({},n);Object.assign(t,e);t.callbacks=Object.assign({},n.callbacks,e.callbacks);t.head=Object.assign({},n.head,e.head);return t}function d(e){const t=e.createElement("div");t.hidden=true;e.documentElement.append(t);return t}function u(e,t){let n=[];let o=t.activeElement;if(o?.tagName!=="BODY"&&e.contains(o)){while(o){n.push(o);if(o===e)break;o=o.parentElement}}return n}function a(e){let t=[];const n=e;for(const r of n.querySelectorAll?.("[id]")??[]){const i=r.getAttribute("id");if(i)t.push({elt:r,id:i})}const o=n.getAttribute?.("id");if(o)t.push({elt:e,id:o});return t}function s(n,e,o,t){for(const{elt:r,id:i}of t){if(e.has(i)){let t=r;while(t){let e=n.get(t);if(e==null){e=new Set;n.set(t,e)}e.add(i);if(t===o)break;t=t.parentElement}}}}function f(e,t){const n=a(e);const o=a(t);const r=h(n,o);let i=new Map;s(i,r,e,n);const l=t.__idiomorphRoot||t;s(i,r,l,o);return{persistentIds:r,idMap:i}}function h(e,t){let n=new Set;let o=new Map;for(const{elt:i,id:l}of e){if(o.has(l)){n.add(l)}else{o.set(l,i.tagName)}}let r=new Set;for(const{elt:i,id:l}of t){if(r.has(l)){n.add(l)}else if(o.get(l)===i.tagName){r.add(l)}}for(const l of n){r.delete(l)}if(n.size){console.warn("[Warning] duplicate ids found during morph, state loss within these elements is possible:",Array.from(n))}return r}return e}();const{normalizeElement:u,normalizeParent:f}=function(){const r=new WeakSet;function e(e){if(g.document(e)){return e.documentElement}else{return e}}function o(e){if(e==null){return document.createElement("div")}else if(typeof e==="string"){return o(l(e))}else if(r.has(e)){return e}else if(g.node(e)){if(e.parentNode){return new i(e)}else{const t=document.createElement("div");t.append(e);return t}}else{const t=document.createElement("div");for(const n of[...e]){t.append(n)}return t}}class i{constructor(e){this.originalNode=e;this.realParentNode=e.parentNode;this.previousSibling=e.previousSibling;this.nextSibling=e.nextSibling}get childNodes(){const e=[];let t=this.previousSibling?this.previousSibling.nextSibling:this.realParentNode.firstChild;while(t&&t!=this.nextSibling){e.push(t);t=t.nextSibling}return e}querySelectorAll(o){return this.childNodes.reduce((t,e)=>{if(g.element(e)){if(e.matches(o))t.push(e);const n=e.querySelectorAll(o);for(let e=0;e<n.length;e++){t.push(n[e])}}return t},[])}insertBefore(e,t){return this.realParentNode.insertBefore(e,t)}moveBefore(e,t){return this.realParentNode.moveBefore(e,t)}get __idiomorphRoot(){return this.originalNode}}function l(n){let o=new DOMParser;let e=n.replace(/<svg(\s[^>]*>|>)([\s\S]*?)<\/svg>/gim,"");if(e.match(/<\/html>/)||e.match(/<\/head>/)||e.match(/<\/body>/)){let t=o.parseFromString(n,"text/html");t.doctype?.remove();if(e.match(/<\/html>/)){r.add(t);return t}else{let e=t.firstChild;if(e){r.add(e)}return e}}else{let e=o.parseFromString("<body><template>"+n+"</template><\/body>","text/html");let t=e.body.querySelector("template").content;r.add(t);return t}}return{normalizeElement:e,normalizeParent:o}}();const g=function(){const n=e=>e instanceof Element||e?.nodeType===Node.ELEMENT_NODE;const t=(e,t)=>n(e)&&e.localName===t&&e.namespaceURI==="http://www.w3.org/1999/xhtml";return{element:n,node:e=>e instanceof Node||typeof e?.nodeType==="number",document:e=>e instanceof Document||e?.nodeType===Node.DOCUMENT_NODE,templateElement:e=>t(e,"template"),headElement:e=>t(e,"head"),inputElement:e=>t(e,"input"),optionElement:e=>t(e,"option"),textAreaElement:e=>t(e,"textarea")}}();return{morph:t,defaults:n}}();
+var FD_PAGE_CFG = {"project":"deck-demo","feed":null};
 (() => {
-  var __defProp = Object.defineProperty;
-  var __export = (target, all) => {
-    for (var name in all)
-      __defProp(target, name, { get: all[name], enumerable: true });
-  };
-
-  // shared/card.ts
-  var card_exports = {};
-  __export(card_exports, {
-    EMPTY: () => EMPTY,
-    fdApply: () => fdApply,
-    fdCanvas: () => fdCanvas,
-    fdCardHtml: () => fdCardHtml,
-    fdChip: () => fdChip,
-    fdEsc: () => fdEsc,
-    fdGroups: () => fdGroups,
-    fdInside: () => fdInside,
-    fdListHtml: () => fdListHtml,
-    fdModel: () => fdModel,
-    fdNavHtml: () => fdNavHtml,
-    fdRecap: () => fdRecap,
-    fdSummary: () => fdSummary,
-    fdTouch: () => fdTouch,
-    fdTrail: () => fdTrail
-  });
+  // shared/anchors.ts
+  var OWNER_ID = /^(?:t|s|a|x)-[A-Za-z0-9]/;
+  var STAMP_EVERY = 4;
+  function anchorIds(root) {
+    function walk(n, owner, path, d, foreign) {
+      const kids = n.children;
+      for (let i = 0; kids && i < kids.length; i++) {
+        const c = kids[i];
+        let own = owner;
+        let p = path.concat(i);
+        let dd = d + 1;
+        let fo = false;
+        if (c.tagName === "SCRIPT" || c.tagName === "STYLE") continue;
+        if (c.id && c.id.indexOf("k_") === 0) dd = 0;
+        else if (c.id) {
+          dd = 0;
+          if (OWNER_ID.test(c.id)) {
+            own = c.id;
+            p = [];
+          } else fo = true;
+        } else if (owner && (dd >= STAMP_EVERY || foreign)) {
+          c.setAttribute("id", "k_" + owner + "_" + p.join("-"));
+          dd = 0;
+        }
+        walk(c, own, p, dd, fo);
+      }
+    }
+    walk(root, null, [], 0, false);
+  }
 
   // shared/icons.ts
   var ICON = {
@@ -695,13 +1074,6 @@ var Idiomorph=function(){"use strict";const e=()=>{};const n={morphStyle:"outerH
     return '<div class="summary">' + s + '<span class="m">live: the deck pushes each change as it happens (last change <span data-chg="time"></span>)</span></div>';
   }
   var EMPTY = '<div class="m">No tasks for this project yet.</div>';
-  function fdListHtml(M, ui) {
-    const g = fdGroups(M, ui.R || {});
-    return fdSummary(M, ui.R || {}) + "\n" + g.map((x) => {
-      const cards = x.ids.map((i) => fdCardHtml(M.cards[i], ui.card(i))).join("\n");
-      return "<" + x.tag + ' class="grp" id="' + x.id + '"' + (x.hidden ? " hidden" : "") + (x.tag === "details" && ui.S && ui.S[x.id] ? " open" : "") + ">" + x.head + "\n" + (x.rows ? '<div class="rows">' + cards + "</div>" : cards) + "</" + x.tag + ">";
-    }).join("\n") + (g.length ? "" : "\n" + EMPTY);
-  }
   function fdNavHtml(M) {
     return M.groups.filter((g) => g.ids.length).map((g) => {
       const items = g.ids.map((i) => M.cards[i]).filter(Boolean);
@@ -749,260 +1121,751 @@ var Idiomorph=function(){"use strict";const e=()=>{};const n={morphStyle:"outerH
     return { list: next.slice(0, RECENT), out: next.slice(RECENT) };
   }
 
-  // browser/card-entry.ts
-  Object.assign(globalThis, { ...card_exports, FD_EMPTY: EMPTY, FD_RECENT: RECENT });
-})();
-(function(){
-  var PR="deck-demo",K="fd:"+PR+":state",P=K+"|",FEED=null,ls=null,S={};
-  try{localStorage.setItem(K+"t","1");localStorage.removeItem(K+"t");ls=localStorage}catch(e){}
-  try{var raw=(ls&&ls.getItem(K))||(window.name.indexOf(P)===0?window.name.slice(P.length):"");if(raw)S=JSON.parse(raw)||{}}catch(e){}
-  function save(){var s=JSON.stringify(S);try{if(ls)ls.setItem(K,s)}catch(e){}
-    try{if(!window.name||window.name.indexOf(P)===0)window.name=P+s}catch(e){}}
-  var R=(S._r&&typeof S._r==="object")?S._r:{};S._r=R;
-  if(!Array.isArray(S._lru))S._lru=[];
-  function anchorIds(root){
-  var OWN=/^(?:t|s|a|x)-[A-Za-z0-9]/,EVERY=4;
-  // foreign = n carries an id that is not an owner id (the deck's own cvd-<agent>, the canvas's cv-... ids): Lavish's walk
-  // would stop there and learn nothing, so each child of such an element gets a stamp of its own
-  function walk(n,owner,path,d,foreign){
-    var kids=n.children;
-    for(var i=0;kids&&i<kids.length;i++){
-      var c=kids[i],tag=c.tagName,own=owner,p=path.concat(i),dd=d+1,fo=false;
-      if(tag==="SCRIPT"||tag==="STYLE")continue;
-      // a stamp from an earlier run counts as the one this run would place there, so running twice changes nothing
-      if(c.id&&c.id.indexOf("k_")===0)dd=0;
-      else if(c.id){dd=0;if(OWN.test(c.id)){own=c.id;p=[]}else fo=true}
-      else if(owner&&(dd>=EVERY||foreign)){c.setAttribute("id","k_"+owner+"_"+p.join("-"));dd=0}
-      walk(c,own,p,dd,fo)}}
-  walk(root,null,[],0,false)}
-  var d=document;
-  function $(i){return d.getElementById(i)}
-  function live(){return $("live")}
-  function q(root,sel){return [].slice.call(root.querySelectorAll(sel))}
-  // the data, the cards on screen (their element and the text they were drawn from), the insides this tab holds
-  var M=fdModel(),els={},BODY={},CSSK={},Q={},held=[],F=null,shown=false;
-  // ---- small per-page preferences other scripts keep in this state (the task navigator's fold): saved like the rest, synced
-  window.__fdPref=function(k,v){if(arguments.length<2)return S[k];S[k]=v;save();push()};
-  window.__fdPrefKeys=function(p){return Object.keys(S).filter(function(k){return k.indexOf(p)===0&&S[k]===1})};
-  // put the stored choices on folds. On the whole document this leaves the cards alone: how a card's folds stand depends on
-  // whether the tab holds that task, which drawing it already decides (card-script.ts)
-  function restore(root){q(root,"details[id]").forEach(function(x){if(x.id in S&&!(root===d&&x.closest("#live article.task")))x.open=!!S[x.id]})}
-  // ---- the six tasks this tab holds: the last opened or focused, then those that need the captain
-  function wanted(){var l=S._lru.filter(function(i){return (!M.seq||!!M.cards[i])&&i!==F});if(F)l.unshift(F);
-    M.groups.forEach(function(g){if(g.k==="you")g.ids.forEach(function(i){if(l.indexOf(i)<0)l.push(i)})});
-    return l.slice(0,FD_RECENT)}
-  function have(){var h={};held.forEach(function(i){if(BODY[i])h[i]=BODY[i].hash});return h}
-  // brings `held` up to date; returns the tasks that came or went (their cards draw differently now)
-  function hold(){var next=wanted();if(next.join("\n")===held.join("\n"))return [];
-    var moved=next.filter(function(i){return held.indexOf(i)<0}),out=held.filter(function(i){return next.indexOf(i)<0});
-    out.forEach(function(i){delete BODY[i]});held=next;send({t:"want",want:held,have:have()});return moved.concat(out)}
-  function recent(id){S._lru=fdTouch(S._lru,id).list;save()}
-  function touch(id){recent(id);render([id])}
-  function focused(){if(S["tn-focus"]!==1)return null;var k=window.__fdPrefKeys("tn-sel:")[0],id=k?k.slice(9):null;return id&&M.cards[id]?id:null}
-  // ---- drawing
-  function look(id){var h=held.indexOf(id)>=0;return {S:S,R:R,Q:Q,held:h,body:h?BODY[id]||null:null,focus:id===F}}
-  function parse(html){var w=d.createElement("div");w.innerHTML=html;anchorIds(w);clocks(w);return w}
-  var MORPH={morphStyle:"innerHTML",restoreFocus:true,callbacks:{
-    beforeNodeMorphed:function(n,m){if(n.nodeName==="IFRAME"&&m.nodeName==="IFRAME"&&n.getAttribute("srcdoc")===m.getAttribute("srcdoc"))return false}}};
-  // make `node` look like `fresh`, touching only what differs
-  function patch(node,fresh){
-    [].slice.call(node.attributes).forEach(function(a){if(!fresh.hasAttribute(a.name))node.removeAttribute(a.name)});
-    [].slice.call(fresh.attributes).forEach(function(a){if(node.getAttribute(a.name)!==a.value)node.setAttribute(a.name,a.value)});
-    window.Idiomorph.morph(node,[].slice.call(fresh.childNodes),MORPH)}
-  function draw(id){var c=M.cards[id];if(!c){delete els[id];return}
-    var html=fdCardHtml(c,look(id)),had=els[id];
-    if(had&&had.html===html)return;
-    var w=parse(html);
-    // a finished card's inside arrives as one piece, drawn without this browser's folds: put them on it
-    if(held.indexOf(id)>=0)q(w,".lzb").forEach(function(z){restore(z);if(id===F)q(z,"details.cv-d").forEach(function(x){x.open=true})});
-    var fresh=w.firstElementChild;
-    if(!had)els[id]={node:fresh,html:html};else{patch(had.node,fresh);had.html=html;clocks(had.node)}}
-  // put `nodes` into `box` in this order, moving as little as possible; what does not belong is removed by sweep()
-  function place(box,nodes){var ref=box.firstElementChild;
-    nodes.forEach(function(n){while(ref&&nodes.indexOf(ref)<0)ref=ref.nextElementSibling;
-      if(n===ref){ref=ref.nextElementSibling;return}
-      if(box.moveBefore&&n.isConnected&&box.isConnected)box.moveBefore(n,ref);else box.insertBefore(n,ref)})}
-  function sweep(box,nodes){[].slice.call(box.children).forEach(function(n){if(nodes.indexOf(n)<0)box.removeChild(n)})}
-  var parts={};
-  // one block of the list that is not a card (the summary line, a group's heading): kept while its text is the same
-  function block(key,html){var p=parts[key];if(p&&p.html===html)return p.node;
-    var fresh=parse(html).firstElementChild;
-    if(!p||p.node.tagName!==fresh.tagName)p=parts[key]={node:fresh,html:html};else{patch(p.node,fresh);p.html=html;clocks(p.node)}
-    return p.node}
-  function list(){var el=live();if(!el||!M.seq)return;
-    var top=[block("summary",fdSummary(M,R))],todo=[];
-    fdGroups(M,R).forEach(function(g){var key="g:"+g.id,x=parts[key];
-      if(!x||x.node.tagName.toLowerCase()!==g.tag||!!x.rows!==g.rows){var n=d.createElement(g.tag);n.className="grp";n.id=g.id;x=parts[key]={node:n,rows:null,open:false};if(g.rows){x.rows=d.createElement("div");x.rows.className="rows"}}
-      var box=x.node,head=block("h:"+g.id,g.head),cards=g.ids.map(function(i){if(!els[i])draw(i);return els[i].node});
-      if(box.hidden!==g.hidden)box.hidden=g.hidden;
-      if(g.tag==="details"&&x.open!==!!S[g.id])box.open=x.open=!!S[g.id];
-      if(x.rows){todo.push([box,[head,x.rows]],[x.rows,cards])}else todo.push([box,[head].concat(cards)]);
-      top.push(box)});
-    if(top.length===1)top.push(block("empty",FD_EMPTY));
-    todo.unshift([el,top]);
-    todo.forEach(function(t){place(t[0],t[1])});todo.forEach(function(t){sweep(t[0],t[1])})}
-  // ---- what sits around the list: comment trails of the page and its sections, the session banner
-  function fill(){var g=M.globals;if(!g)return;
-    q(d,"[data-trail-slot]").forEach(function(s){var h=g.trails[s.getAttribute("data-trail-slot")]||"";if(s.__h!==h){s.__h=h;s.innerHTML=h;clocks(s)}});
-    var b=g.banner,h=b?'<div class="banner '+(b.kind==="ended"?"b-off":"b-bad")+'" role="status">'+fdEsc(b.text)+'</div>':"";
-    q(d,'[data-slot="banner"]').forEach(function(s){if(s.__h!==h){s.__h=h;s.innerHTML=h}})}
-  // the task navigator (nav-script.ts) builds from the same data and re-reads the unread marks
-  function tn(){if(window.__tn&&M.seq)try{window.__tn(fdNavHtml(M))}catch(e){}}
-  // Keyboard focus survives an update: remember the focused element's id (or its <details> id, for a summary) and put it back.
-  function fkey(){var a=d.activeElement,el=live();if(!a||!el||!el.contains||!el.contains(a))return null;
-    if(a.id)return a.id;var p=a.parentElement;return a.tagName==="SUMMARY"&&p&&p.id?"sum:"+p.id:null}
-  function refocus(k){if(!k||d.activeElement&&d.activeElement!==d.body)return;var t=null;
-    if(k.indexOf("sum:")===0){var x=$(k.slice(4));t=x&&x.querySelector("summary")}else t=$(k);
-    if(t&&t.focus)try{t.focus({preventScroll:true})}catch(e){}}
-  // the one update step: draw the cards that moved (all of them when `ids` is null), then arrange and refresh around them
-  function render(ids){if(!M.seq){hold();return}
-    var fk=fkey(),was=F;
-    F=focused();if(F&&F!==was&&S._lru[0]!==F)recent(F);
-    var todo=(ids===null?Object.keys(M.cards):ids).concat(hold());if(F!==was)todo.push(was,F);
-    todo.forEach(function(i,n){if(i&&todo.indexOf(i)===n)draw(i)});
-    list();fill();refocus(fk);tn();attn()}
-  function css(t){var st=$("fd-cv-css");if(!st){if(!t)return;st=d.createElement("style");st.id="fd-cv-css";d.head.appendChild(st)}if(st.textContent!==t)st.textContent=t}
-  function bodyCss(t){if(!t||CSSK[t])return;CSSK[t]=1;var st=d.createElement("style");st.setAttribute("data-cv-snap","");st.textContent=t;d.head.appendChild(st)}
-  // ---- read marks: a done card is read when R["t-<task>"] equals the card's hash (data-h); editing the card makes it unread again
-  d.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button.mr,button.mra");if(!b)return;
-    var cards=b.classList.contains("mr")?[b.closest(".task")]:q(d,"#g-doneu .task");
-    cards.forEach(function(t){var h=t&&t.getAttribute("data-h");if(h)R[t.id]=h});
-    save();render([]);push()});
-  // ---- folds. Only the captain's own opening and shutting is a choice (a click; Enter and Space click too): what a redraw
-  // opens or shuts is the page's default and is not stored. A click on a fold of a task not held takes the task in (its
-  // inside follows); on a held one it also counts as recent.
-  d.addEventListener("click",function(e){var s=e.target.closest&&e.target.closest("summary");
-    if(!s||e.defaultPrevented||e.target.closest("a,button"))return;
-    var x=s.parentElement,c=x&&x.closest&&x.closest("#live article.task"),id=c&&c.id.slice(2);
-    if(id&&held.indexOf(id)<0){e.preventDefault();if(x.id)S[x.id]=1;touch(id);return}
-    if(x.id){S[x.id]=x.open?0:1;save()}
-    if(id&&S._lru[0]!==id)setTimeout(function(){touch(id)},0)});
-  function reveal(id){var t=id&&$(id);if(!t)return;
-    var c=t.closest&&t.closest("#live article.task");
-    if(c){var tid=c.id.slice(2);if(c===t&&c.querySelector(":scope > details.lz"))S["lz-"+tid]=1;if(S._lru[0]!==tid||c===t)touch(tid);t=$(id)}
-    for(var p=t&&t.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS"&&!p.open){p.open=true;if(p.id)S[p.id]=1}
-    save()}
-  window.__fdOpen=function(id){reveal(id)};
-  // the navigator changed the focus view or its selection
-  window.__fdFocus=function(){render([])};
-  d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)reveal(a.getAttribute("href").slice(1))});
-  // ---- the browser tab and the "new" dots. The data carries the Needs-you count and one attention key per task; the
-  // shared marks carry the keys the captain last saw. Unseen = keys that differ from the seen ones (nothing is unseen
-  // until something has been stored). Looking at the page for 3 s while its tab is visible marks what it showed as seen,
-  // and that is shared. The tab itself is set through Lavish's window.lavish.setDocumentMeta when the Lavish serving
-  // this page has it (stock Lavish does not: then only the dots work).
-  var A=null,SEEN=null,SA="",SV=null,metaSig=null,staleNow=false;
-  function unseen(){var u=[];if(!A||!SEEN)return u;Object.keys(A.keys).forEach(function(k){if(SEEN[k]!==A.keys[k])u.push(k)});return u}
-  function dots(u){var st=$("fd-new");
-    if(!st){st=d.createElement("style");st.id="fd-new";d.head.appendChild(st)}
-    var rules=u.filter(function(k){return /^t-[\w.-]+$/.test(k)}).map(function(k){
-      return '[id="'+k+'"] .ttl::after{content:"new";margin-left:8px;padding:1px 6px;border-radius:9px;background:#2563eb;color:#fff;font:600 10px/14px system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;vertical-align:2px}'+
-        '.tn-a[data-t="'+k+'"]::after{content:"";position:absolute;right:7px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#2563eb}'}).join("");
-    if(st.textContent!==rules)st.textContent=rules}
-  function icon(n,newer){var bad=staleNow,s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="'+(bad?"#9ca3af":"#1c1b19")+'"/>'+
-      '<text x="16" y="23" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="20" fill="#fff">F</text>';
-    if(!bad&&n>0)s+='<circle cx="22" cy="22" r="10" fill="#d97706"/><text x="22" y="26.5" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="13" fill="#fff">'+(n>9?"9+":n)+'</text>';
-    if(!bad&&newer)s+='<circle cx="25" cy="7" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>';
-    return "data:image/svg+xml,"+encodeURIComponent(s+"</svg>")}
-  function meta(){if(!A)return;var u=unseen(),lv=window.lavish;if(!lv||!lv.setDocumentMeta)return;
-    var t=staleNow?"\u26a0 "+A.title:(A.n>0?"("+A.n+") ":"")+(u.length?"* ":"")+A.title,sig=t+"|"+(staleNow?"s":A.n+"/"+(u.length?1:0));
-    if(sig===metaSig)return;try{lv.setDocumentMeta({title:t,icon:icon(A.n,u.length>0)});metaSig=sig}catch(e){}}
-  function seeSoon(u){if(SV&&(!u.length||d.visibilityState!=="visible")){clearTimeout(SV);SV=null}
-    if(SV||!u.length||d.visibilityState!=="visible")return;var shown=JSON.parse(JSON.stringify(A.keys));
-    SV=setTimeout(function(){SV=null;if(d.visibilityState!=="visible")return;
-      var at=new Date().toISOString();if(at<=SA)at=new Date(Date.parse(SA)+1).toISOString();SA=at;SEEN=shown;
-      send({t:"marks",s:{at:at,keys:shown}});attn()},3000)}
-  function attn(){var g=M.globals;if(!g)return;var keys={};
-    Object.keys(M.cards).forEach(function(i){if(M.cards[i].attn)keys["t-"+i]=M.cards[i].attn});
-    if(g.attention.page)keys.page=g.attention.page;
-    A={n:g.attention.n,title:g.attention.title,keys:keys};
-    var u=unseen();dots(u);meta();seeSoon(u)}
-  d.addEventListener("visibilitychange",function(){attn();if(d.visibilityState==="visible"&&!ws)connect()});
-  // ---- direct lane: holding Shift swaps the route tags on the option rows to the other side (CSS on html.fd-shift), seen on a
-  // key press while the page has focus and on every mouse move (which carries the Shift state without focus). A click or Enter
-  // with Shift held sends the pick the other way: the click's own shiftKey goes with it, and the deck decides.
-  var shiftOn=false;
-  function shifted(on){on=!!on;if(on===shiftOn)return;shiftOn=on;d.documentElement.classList.toggle("fd-shift",on)}
-  d.addEventListener("keydown",function(e){if(e.key==="Shift")shifted(true)});
-  d.addEventListener("keyup",function(e){if(e.key==="Shift")shifted(false)});
-  d.addEventListener("mousemove",function(e){shifted(e.shiftKey)},{passive:true});
-  d.addEventListener("mouseover",function(e){shifted(e.shiftKey)},{passive:true});
-  window.addEventListener("blur",function(){shifted(false)});
-  // ---- answering a question: the pick shows as sending until the deck's data says it arrived
-  d.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button.opt");if(b)choose(b,e.shiftKey)});
-  // Enter with Shift held on a focused option flips it too (a browser does not always carry Shift on the click it makes from a key)
-  d.addEventListener("keydown",function(e){if(!e.shiftKey||e.key!=="Enter")return;
-    var b=e.target.closest&&e.target.closest("button.opt");if(!b)return;e.preventDefault();choose(b,true)});
-  function choose(b,shift){if(b.disabled||b.classList.contains("on"))return;
-    var box=b.closest(".opts"),card=b.closest("article")||b,lv=window.lavish,task=b.getAttribute("data-task"),k=box.getAttribute("data-key");
-    function say(t){var l=card.querySelector('.opts[data-key="'+k+'"] .pickline');if(l){l.hidden=false;l.textContent=t}}
-    if(!lv||!lv.queuePrompt){say("open this page in Lavish to answer");return}
-    var opt=b.getAttribute("data-opt"),title=b.getAttribute("data-title"),ask=b.getAttribute("data-ask");
-    Q[k]={opt:opt,task:task,at:Date.now()};recent(task);render([task]);card=(els[task]||{}).node||card;
-    try{lv.queuePrompt("Picked: "+opt,{tag:"choice",text:title+": "+opt,element:card,queueKey:k,data:shift?{kind:"ask-choice",task:task,ask:ask,option:opt,shift:true}:{kind:"ask-choice",task:task,ask:ask,option:opt}});
-      if(lv.sendQueuedPrompts)lv.sendQueuedPrompts()}
-    catch(err){delete Q[k];render([task]);say("could not send, comment on the card instead")}}
-  function expire(){var now=Date.now(),old=[];Object.keys(Q).forEach(function(k){if(now-Q[k].at>120000){old.push(Q[k].task);delete Q[k]}});if(old.length)render(old)}
-  // ---- clocks. The data never changes as time passes (that would send it again every minute): it carries only timestamps,
-  // and the browser writes the words. data-so = when a running agent started ("N min so far"), data-ago = since when a flag
-  // has held ("silent N min"), data-chg = the time of the last change (the "last update" stamp); data-late = how long a
-  // comment may sit as "sending" on this screen before it shows as late (this browser's clock only, never compared with the daemon's).
-  function dur(sec){var m=Math.floor(sec/60);return m<60?m+" min":m<1440?Math.floor(m/60)+" h "+(m%60<10?"0":"")+m%60+" min":Math.floor(m/1440)+" d"}
-  var CHG=0;
-  function p2(n){return n<10?"0"+n:""+n}
-  function chgText(kind){if(!CHG)return "";var t=new Date(CHG);if(kind==="time")return p2(t.getHours())+":"+p2(t.getMinutes())+":"+p2(t.getSeconds());
-    try{var o={};new Intl.DateTimeFormat("en-GB",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZoneName:"short"}).formatToParts(t).forEach(function(x){o[x.type]=x.value});
-      return o.year+"-"+o.month+"-"+o.day+" "+o.hour+":"+o.minute+" "+o.timeZoneName}catch(e){return t.toISOString()}}
-  function clocks(root){root=root||d;var now=Date.now();
-    q(root,"[data-chg]").forEach(function(e){var t=chgText(e.getAttribute("data-chg"));if(t&&e.textContent!==t)e.textContent=t});
-    q(root,"[data-so]").forEach(function(e){var t=dur(Math.max(0,(now-Number(e.getAttribute("data-so")))/1000))+" so far";if(e.textContent!==t)e.textContent=t});
-    q(root,"[data-ago]").forEach(function(e){var t=dur(Math.max(0,(now-Number(e.getAttribute("data-ago")))/1000));if(e.textContent!==t)e.textContent=t});
-    q(root,".st-send[data-late]").forEach(function(e){var o=e.__t||(e.__t=now);if(now-o>Number(e.getAttribute("data-late")))e.classList.add("st-late")})}
-  setInterval(function(){clocks();expire()},15000);
-  // ---- what the deck sends
-  function marks(ui){if(!ui)return false;var ch=false,rr=ui.r||{},oo=ui.o||{};
-    Object.keys(rr).forEach(function(k){if(R[k]!==rr[k]){R[k]=rr[k];ch=true}});
-    Object.keys(oo).forEach(function(k){if(!(k in S)){S[k]=oo[k];ch=true}});
-    if(ui.s&&ui.s.at>SA){SA=ui.s.at;SEEN=ui.s.keys||{};ch=true}
-    if(ch)save();return ch}
-  function stamp(){var c=Date.parse(M.at);if(c&&c!==CHG){CHG=c;clocks()}}
-  function take(m){heardAt=Date.now();stale();
-    if(m.t==="body"){if(held.indexOf(m.id)<0)return;BODY[m.id]=m;bodyCss(m.css);render([m.id]);return}
-    if(m.t!=="snap"&&m.t!=="delta")return;
-    var ch=fdApply(M,m);
-    if(!ch){M.epoch="";M.seq=0;hello();return}
-    var mine=marks(m.ui);stamp();css(M.css);
-    ch.gone.forEach(function(i){delete els[i];delete BODY[i]});
-    render(shown?ch.cards.concat(mine?held:[]):null);
-    if(!shown){shown=true;restore(d);reveal(location.hash.slice(1))}}
-  window.__fdFeed=take;
-  // ---- the socket
-  var ws=null,wait=null,back=0,heardAt=Date.now(),triedAt=0,ever=false,unsent=false;
-  function conn(t){var b=$("fd-conn");if(!b)return;b.hidden=!t;if(t&&b.textContent!==t)b.textContent=t}
-  function send(m){if(ws&&ws.readyState===1){try{ws.send(JSON.stringify(m));return true}catch(e){}}return false}
-  function hello(){send({t:"hello",epoch:M.epoch,seq:M.seq,want:held,have:have()})}
-  var pt=null;
-  function push(){unsent=true;clearTimeout(pt);pt=setTimeout(flushMarks,400)}
-  function flushMarks(){if(!unsent)return;var o={};Object.keys(S).forEach(function(k){if(k.charAt(0)!=="_")o[k]=S[k]});if(send({t:"marks",o:o,r:R}))unsent=false}
-  function address(){var u=new URL(FEED.base),h=/^https?:$/.test(location.protocol)&&location.hostname?location.hostname:u.hostname;
-    return "ws://"+(h.indexOf(":")>=0&&h.charAt(0)!=="["?"["+h+"]":h)+":"+u.port+"/"+PR+"/feed?k="+encodeURIComponent(FEED.key)}
-  function lost(){var s=ws;ws=null;if(s){s.onopen=s.onmessage=s.onclose=s.onerror=null;try{s.close()}catch(e){}}
-    conn(ever?"Reconnecting to the deck… what you see may be behind.":"Connecting to the deck…");
-    clearTimeout(wait);wait=setTimeout(connect,Math.min(8000,500*Math.pow(2,back++)))}
-  function connect(){clearTimeout(wait);if(ws)return;
-    if(!FEED){conn("This page gets its tasks from the deck's web server, which is switched off (read-marks port).");return}
-    if(!window.WebSocket)return;
-    triedAt=Date.now();
-    try{ws=new WebSocket(address())}catch(e){ws=null;lost();return}
-    ws.onopen=function(){ever=true;back=0;triedAt=Date.now();conn("");hello();flushMarks()};
-    ws.onmessage=function(e){try{take(JSON.parse(e.data))}catch(err){if(window.console)console.error(err)}};
-    ws.onclose=ws.onerror=function(){lost()}}
-  // Staleness is measured on THIS browser's clock only: how long ago anything arrived (the deck beats at least every
-  // 20 s while its rendering runs, changed or not), so a skewed phone clock cannot raise a false alarm or hide a stall.
-  function stale(){var b=$("fd-stale"),was=staleNow;staleNow=(Date.now()-heardAt)>70000;if(b)b.hidden=!staleNow;if(was!==staleNow)meta()}
-  // a socket that has gone silent (or never finished opening) is dead: start another
-  setInterval(function(){stale();if(ws&&Date.now()-Math.max(heardAt,triedAt)>45000)lost()},5000);
-  held=wanted();restore(d);connect();
+  // browser/page.ts
+  (function() {
+    var PR = FD_PAGE_CFG.project, K = "fd:" + PR + ":state", P = K + "|", FEED = FD_PAGE_CFG.feed, ls = null, S = {};
+    try {
+      localStorage.setItem(K + "t", "1");
+      localStorage.removeItem(K + "t");
+      ls = localStorage;
+    } catch {
+    }
+    try {
+      var raw = ls && ls.getItem(K) || (window.name.indexOf(P) === 0 ? window.name.slice(P.length) : "");
+      if (raw) S = JSON.parse(raw) || {};
+    } catch {
+    }
+    function save() {
+      var s = JSON.stringify(S);
+      try {
+        if (ls) ls.setItem(K, s);
+      } catch {
+      }
+      try {
+        if (!window.name || window.name.indexOf(P) === 0) window.name = P + s;
+      } catch {
+      }
+    }
+    var R = S._r && typeof S._r === "object" ? S._r : {};
+    S._r = R;
+    if (!Array.isArray(S._lru)) S._lru = [];
+    var d = document;
+    function $(i) {
+      return d.getElementById(i);
+    }
+    function live() {
+      return $("live");
+    }
+    function q(root, sel) {
+      return [].slice.call(root.querySelectorAll(sel));
+    }
+    var M = fdModel(), els = {}, BODY = {}, CSSK = {}, Q = {}, held = [], F = null, shown = false;
+    window.__fdPref = function(k, v) {
+      if (arguments.length < 2) return S[k];
+      S[k] = v;
+      save();
+      push();
+    };
+    window.__fdPrefKeys = function(p) {
+      return Object.keys(S).filter(function(k) {
+        return k.indexOf(p) === 0 && S[k] === 1;
+      });
+    };
+    function restore(root) {
+      q(root, "details[id]").forEach(function(x) {
+        if (x.id in S && !(root === d && x.closest("#live article.task"))) x.open = !!S[x.id];
+      });
+    }
+    function wanted() {
+      var l = S._lru.filter(function(i) {
+        return (!M.seq || !!M.cards[i]) && i !== F;
+      });
+      if (F) l.unshift(F);
+      M.groups.forEach(function(g) {
+        if (g.k === "you")
+          g.ids.forEach(function(i) {
+            if (l.indexOf(i) < 0) l.push(i);
+          });
+      });
+      return l.slice(0, RECENT);
+    }
+    function have() {
+      var h = {};
+      held.forEach(function(i) {
+        if (BODY[i]) h[i] = BODY[i].hash;
+      });
+      return h;
+    }
+    function hold() {
+      var next = wanted();
+      if (next.join("\n") === held.join("\n")) return [];
+      var moved = next.filter(function(i) {
+        return held.indexOf(i) < 0;
+      }), out = held.filter(function(i) {
+        return next.indexOf(i) < 0;
+      });
+      out.forEach(function(i) {
+        delete BODY[i];
+      });
+      held = next;
+      send({ t: "want", want: held, have: have() });
+      return moved.concat(out);
+    }
+    function recent(id) {
+      S._lru = fdTouch(S._lru, id).list;
+      save();
+    }
+    function touch(id) {
+      recent(id);
+      render([id]);
+    }
+    function focused() {
+      if (S["tn-focus"] !== 1) return null;
+      var k = window.__fdPrefKeys("tn-sel:")[0], id = k ? k.slice(9) : null;
+      return id && M.cards[id] ? id : null;
+    }
+    function look(id) {
+      var h = held.indexOf(id) >= 0;
+      return { S, R, Q, held: h, body: h ? BODY[id] || null : null, focus: id === F };
+    }
+    function parse(html) {
+      var w = d.createElement("div");
+      w.innerHTML = html;
+      anchorIds(w);
+      clocks(w);
+      return w;
+    }
+    var MORPH = {
+      morphStyle: "innerHTML",
+      restoreFocus: true,
+      callbacks: {
+        beforeNodeMorphed: function(n, m) {
+          if (n.nodeName === "IFRAME" && m.nodeName === "IFRAME" && n.getAttribute("srcdoc") === m.getAttribute("srcdoc")) return false;
+        }
+      }
+    };
+    function patch(node, fresh) {
+      [].slice.call(node.attributes).forEach(function(a) {
+        if (!fresh.hasAttribute(a.name)) node.removeAttribute(a.name);
+      });
+      [].slice.call(fresh.attributes).forEach(function(a) {
+        if (node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value);
+      });
+      window.Idiomorph.morph(node, [].slice.call(fresh.childNodes), MORPH);
+    }
+    function draw(id) {
+      var c = M.cards[id];
+      if (!c) {
+        delete els[id];
+        return;
+      }
+      var html = fdCardHtml(c, look(id)), had = els[id];
+      if (had && had.html === html) return;
+      var w = parse(html);
+      if (held.indexOf(id) >= 0)
+        q(w, ".lzb").forEach(function(z) {
+          restore(z);
+          if (id === F)
+            q(z, "details.cv-d").forEach(function(x) {
+              x.open = true;
+            });
+        });
+      var fresh = w.firstElementChild;
+      if (!had) els[id] = { node: fresh, html };
+      else {
+        patch(had.node, fresh);
+        had.html = html;
+        clocks(had.node);
+      }
+    }
+    function place(box, nodes) {
+      var ref = box.firstElementChild;
+      nodes.forEach(function(n) {
+        while (ref && nodes.indexOf(ref) < 0) ref = ref.nextElementSibling;
+        if (n === ref) {
+          ref = ref.nextElementSibling;
+          return;
+        }
+        if (box.moveBefore && n.isConnected && box.isConnected) box.moveBefore(n, ref);
+        else box.insertBefore(n, ref);
+      });
+    }
+    function sweep(box, nodes) {
+      [].slice.call(box.children).forEach(function(n) {
+        if (nodes.indexOf(n) < 0) box.removeChild(n);
+      });
+    }
+    var parts = {};
+    function block(key, html) {
+      var p = parts[key];
+      if (p && p.html === html) return p.node;
+      var fresh = parse(html).firstElementChild;
+      if (!p || p.node.tagName !== fresh.tagName) p = parts[key] = { node: fresh, html };
+      else {
+        patch(p.node, fresh);
+        p.html = html;
+        clocks(p.node);
+      }
+      return p.node;
+    }
+    function list() {
+      var el = live();
+      if (!el || !M.seq) return;
+      var top = [block("summary", fdSummary(M, R))], todo = [];
+      fdGroups(M, R).forEach(function(g) {
+        var key = "g:" + g.id, x = parts[key];
+        if (!x || x.node.tagName.toLowerCase() !== g.tag || !!x.rows !== g.rows) {
+          var n = d.createElement(g.tag);
+          n.className = "grp";
+          n.id = g.id;
+          x = parts[key] = { node: n, rows: null, open: false };
+          if (g.rows) {
+            x.rows = d.createElement("div");
+            x.rows.className = "rows";
+          }
+        }
+        var box = x.node, head = block("h:" + g.id, g.head), cards = g.ids.map(function(i) {
+          if (!els[i]) draw(i);
+          return els[i].node;
+        });
+        if (box.hidden !== g.hidden) box.hidden = g.hidden;
+        if (g.tag === "details" && x.open !== !!S[g.id]) box.open = x.open = !!S[g.id];
+        if (x.rows) {
+          todo.push([box, [head, x.rows]], [x.rows, cards]);
+        } else todo.push([box, [head].concat(cards)]);
+        top.push(box);
+      });
+      if (top.length === 1) top.push(block("empty", EMPTY));
+      todo.unshift([el, top]);
+      todo.forEach(function(t) {
+        place(t[0], t[1]);
+      });
+      todo.forEach(function(t) {
+        sweep(t[0], t[1]);
+      });
+    }
+    function fill() {
+      var g = M.globals;
+      if (!g) return;
+      q(d, "[data-trail-slot]").forEach(function(s) {
+        var h2 = g.trails[s.getAttribute("data-trail-slot")] || "";
+        if (s.__h !== h2) {
+          s.__h = h2;
+          s.innerHTML = h2;
+          clocks(s);
+        }
+      });
+      var b = g.banner, h = b ? '<div class="banner ' + (b.kind === "ended" ? "b-off" : "b-bad") + '" role="status">' + fdEsc(b.text) + "</div>" : "";
+      q(d, '[data-slot="banner"]').forEach(function(s) {
+        if (s.__h !== h) {
+          s.__h = h;
+          s.innerHTML = h;
+        }
+      });
+    }
+    function tn() {
+      if (window.__tn && M.seq)
+        try {
+          window.__tn(fdNavHtml(M));
+        } catch {
+        }
+    }
+    function fkey() {
+      var a = d.activeElement, el = live();
+      if (!a || !el || !el.contains || !el.contains(a)) return null;
+      if (a.id) return a.id;
+      var p = a.parentElement;
+      return a.tagName === "SUMMARY" && p && p.id ? "sum:" + p.id : null;
+    }
+    function refocus(k) {
+      if (!k || d.activeElement && d.activeElement !== d.body) return;
+      var t = null;
+      if (k.indexOf("sum:") === 0) {
+        var x = $(k.slice(4));
+        t = x && x.querySelector("summary");
+      } else t = $(k);
+      if (t && t.focus)
+        try {
+          t.focus({ preventScroll: true });
+        } catch {
+        }
+    }
+    function render(ids) {
+      if (!M.seq) {
+        hold();
+        return;
+      }
+      var fk = fkey(), was = F;
+      F = focused();
+      if (F && F !== was && S._lru[0] !== F) recent(F);
+      var todo = (ids === null ? Object.keys(M.cards) : ids).concat(hold());
+      if (F !== was) todo.push(was, F);
+      todo.forEach(function(i, n) {
+        if (i && todo.indexOf(i) === n) draw(i);
+      });
+      list();
+      fill();
+      refocus(fk);
+      tn();
+      attn();
+    }
+    function css(t) {
+      var st = $("fd-cv-css");
+      if (!st) {
+        if (!t) return;
+        st = d.createElement("style");
+        st.id = "fd-cv-css";
+        d.head.appendChild(st);
+      }
+      if (st.textContent !== t) st.textContent = t;
+    }
+    function bodyCss(t) {
+      if (!t || CSSK[t]) return;
+      CSSK[t] = 1;
+      var st = d.createElement("style");
+      st.setAttribute("data-cv-snap", "");
+      st.textContent = t;
+      d.head.appendChild(st);
+    }
+    d.addEventListener("click", function(e) {
+      var b = e.target.closest && e.target.closest("button.mr,button.mra");
+      if (!b) return;
+      var cards = b.classList.contains("mr") ? [b.closest(".task")] : q(d, "#g-doneu .task");
+      cards.forEach(function(t) {
+        var h = t && t.getAttribute("data-h");
+        if (h) R[t.id] = h;
+      });
+      save();
+      render([]);
+      push();
+    });
+    d.addEventListener("click", function(e) {
+      var s = e.target.closest && e.target.closest("summary");
+      if (!s || e.defaultPrevented || e.target.closest("a,button")) return;
+      var x = s.parentElement, c = x && x.closest && x.closest("#live article.task"), id = c && c.id.slice(2);
+      if (id && held.indexOf(id) < 0) {
+        e.preventDefault();
+        if (x.id) S[x.id] = 1;
+        touch(id);
+        return;
+      }
+      if (x.id) {
+        S[x.id] = x.open ? 0 : 1;
+        save();
+      }
+      if (id && S._lru[0] !== id)
+        setTimeout(function() {
+          touch(id);
+        }, 0);
+    });
+    function reveal(id) {
+      var t = id && $(id);
+      if (!t) return;
+      var c = t.closest && t.closest("#live article.task");
+      if (c) {
+        var tid = c.id.slice(2);
+        if (c === t && c.querySelector(":scope > details.lz")) S["lz-" + tid] = 1;
+        if (S._lru[0] !== tid || c === t) touch(tid);
+        t = $(id);
+      }
+      for (var p = t && t.parentElement; p; p = p.parentElement)
+        if (p.tagName === "DETAILS" && !p.open) {
+          p.open = true;
+          if (p.id) S[p.id] = 1;
+        }
+      save();
+    }
+    window.__fdOpen = function(id) {
+      reveal(id);
+    };
+    window.__fdFocus = function() {
+      render([]);
+    };
+    d.addEventListener("click", function(e) {
+      var a = e.target.closest && e.target.closest('a[href^="#"]');
+      if (a) reveal(a.getAttribute("href").slice(1));
+    });
+    var A = null, SEEN = null, SA = "", SV = null, metaSig = null, staleNow = false;
+    function unseen() {
+      var u = [];
+      if (!A || !SEEN) return u;
+      Object.keys(A.keys).forEach(function(k) {
+        if (SEEN[k] !== A.keys[k]) u.push(k);
+      });
+      return u;
+    }
+    function dots(u) {
+      var st = $("fd-new");
+      if (!st) {
+        st = d.createElement("style");
+        st.id = "fd-new";
+        d.head.appendChild(st);
+      }
+      var rules = u.filter(function(k) {
+        return /^t-[\w.-]+$/.test(k);
+      }).map(function(k) {
+        return '[id="' + k + '"] .ttl::after{content:"new";margin-left:8px;padding:1px 6px;border-radius:9px;background:#2563eb;color:#fff;font:600 10px/14px system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;vertical-align:2px}.tn-a[data-t="' + k + '"]::after{content:"";position:absolute;right:7px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#2563eb}';
+      }).join("");
+      if (st.textContent !== rules) st.textContent = rules;
+    }
+    function icon(n, newer) {
+      var bad = staleNow, s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="' + (bad ? "#9ca3af" : "#1c1b19") + '"/><text x="16" y="23" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="20" fill="#fff">F</text>';
+      if (!bad && n > 0)
+        s += '<circle cx="22" cy="22" r="10" fill="#d97706"/><text x="22" y="26.5" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="13" fill="#fff">' + (n > 9 ? "9+" : n) + "</text>";
+      if (!bad && newer) s += '<circle cx="25" cy="7" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>';
+      return "data:image/svg+xml," + encodeURIComponent(s + "</svg>");
+    }
+    function meta() {
+      if (!A) return;
+      var u = unseen(), lv = window.lavish;
+      if (!lv || !lv.setDocumentMeta) return;
+      var t = staleNow ? "\u26A0 " + A.title : (A.n > 0 ? "(" + A.n + ") " : "") + (u.length ? "* " : "") + A.title, sig = t + "|" + (staleNow ? "s" : A.n + "/" + (u.length ? 1 : 0));
+      if (sig === metaSig) return;
+      try {
+        lv.setDocumentMeta({ title: t, icon: icon(A.n, u.length > 0) });
+        metaSig = sig;
+      } catch {
+      }
+    }
+    function seeSoon(u) {
+      if (SV && (!u.length || d.visibilityState !== "visible")) {
+        clearTimeout(SV);
+        SV = null;
+      }
+      if (SV || !u.length || d.visibilityState !== "visible") return;
+      var shown2 = JSON.parse(JSON.stringify(A.keys));
+      SV = setTimeout(function() {
+        SV = null;
+        if (d.visibilityState !== "visible") return;
+        var at = (/* @__PURE__ */ new Date()).toISOString();
+        if (at <= SA) at = new Date(Date.parse(SA) + 1).toISOString();
+        SA = at;
+        SEEN = shown2;
+        send({ t: "marks", s: { at, keys: shown2 } });
+        attn();
+      }, 3e3);
+    }
+    function attn() {
+      var g = M.globals;
+      if (!g) return;
+      var keys = {};
+      Object.keys(M.cards).forEach(function(i) {
+        if (M.cards[i].attn) keys["t-" + i] = M.cards[i].attn;
+      });
+      if (g.attention.page) keys.page = g.attention.page;
+      A = { n: g.attention.n, title: g.attention.title, keys };
+      var u = unseen();
+      dots(u);
+      meta();
+      seeSoon(u);
+    }
+    d.addEventListener("visibilitychange", function() {
+      attn();
+      if (d.visibilityState === "visible" && !ws) connect();
+    });
+    var shiftOn = false;
+    function shifted(on) {
+      on = !!on;
+      if (on === shiftOn) return;
+      shiftOn = on;
+      d.documentElement.classList.toggle("fd-shift", on);
+    }
+    d.addEventListener("keydown", function(e) {
+      if (e.key === "Shift") shifted(true);
+    });
+    d.addEventListener("keyup", function(e) {
+      if (e.key === "Shift") shifted(false);
+    });
+    d.addEventListener(
+      "mousemove",
+      function(e) {
+        shifted(e.shiftKey);
+      },
+      { passive: true }
+    );
+    d.addEventListener(
+      "mouseover",
+      function(e) {
+        shifted(e.shiftKey);
+      },
+      { passive: true }
+    );
+    window.addEventListener("blur", function() {
+      shifted(false);
+    });
+    d.addEventListener("click", function(e) {
+      var b = e.target.closest && e.target.closest("button.opt");
+      if (b) choose(b, e.shiftKey);
+    });
+    d.addEventListener("keydown", function(e) {
+      if (!e.shiftKey || e.key !== "Enter") return;
+      var b = e.target.closest && e.target.closest("button.opt");
+      if (!b) return;
+      e.preventDefault();
+      choose(b, true);
+    });
+    function choose(b, shift) {
+      if (b.disabled || b.classList.contains("on")) return;
+      var box = b.closest(".opts"), card = b.closest("article") || b, lv = window.lavish, task = b.getAttribute("data-task"), k = box.getAttribute("data-key");
+      function say(t) {
+        var l = card.querySelector('.opts[data-key="' + k + '"] .pickline');
+        if (l) {
+          l.hidden = false;
+          l.textContent = t;
+        }
+      }
+      if (!lv || !lv.queuePrompt) {
+        say("open this page in Lavish to answer");
+        return;
+      }
+      var opt = b.getAttribute("data-opt"), title = b.getAttribute("data-title"), ask = b.getAttribute("data-ask");
+      Q[k] = { opt, task, at: Date.now() };
+      recent(task);
+      render([task]);
+      card = (els[task] || {}).node || card;
+      try {
+        lv.queuePrompt("Picked: " + opt, {
+          tag: "choice",
+          text: title + ": " + opt,
+          element: card,
+          queueKey: k,
+          data: shift ? { kind: "ask-choice", task, ask, option: opt, shift: true } : { kind: "ask-choice", task, ask, option: opt }
+        });
+        if (lv.sendQueuedPrompts) lv.sendQueuedPrompts();
+      } catch {
+        delete Q[k];
+        render([task]);
+        say("could not send, comment on the card instead");
+      }
+    }
+    function expire() {
+      var now = Date.now(), old = [];
+      Object.keys(Q).forEach(function(k) {
+        if (now - Q[k].at > 12e4) {
+          old.push(Q[k].task);
+          delete Q[k];
+        }
+      });
+      if (old.length) render(old);
+    }
+    function dur(sec) {
+      var m = Math.floor(sec / 60);
+      return m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60 < 10 ? "0" : "") + m % 60 + " min" : Math.floor(m / 1440) + " d";
+    }
+    var CHG = 0;
+    function p2(n) {
+      return n < 10 ? "0" + n : "" + n;
+    }
+    function chgText(kind) {
+      if (!CHG) return "";
+      var t = new Date(CHG);
+      if (kind === "time") return p2(t.getHours()) + ":" + p2(t.getMinutes()) + ":" + p2(t.getSeconds());
+      try {
+        var o = {};
+        new Intl.DateTimeFormat("en-GB", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+          timeZoneName: "short"
+        }).formatToParts(t).forEach(function(x) {
+          o[x.type] = x.value;
+        });
+        return o.year + "-" + o.month + "-" + o.day + " " + o.hour + ":" + o.minute + " " + o.timeZoneName;
+      } catch {
+        return t.toISOString();
+      }
+    }
+    function clocks(root) {
+      root = root || d;
+      var now = Date.now();
+      q(root, "[data-chg]").forEach(function(e) {
+        var t = chgText(e.getAttribute("data-chg"));
+        if (t && e.textContent !== t) e.textContent = t;
+      });
+      q(root, "[data-so]").forEach(function(e) {
+        var t = dur(Math.max(0, (now - Number(e.getAttribute("data-so"))) / 1e3)) + " so far";
+        if (e.textContent !== t) e.textContent = t;
+      });
+      q(root, "[data-ago]").forEach(function(e) {
+        var t = dur(Math.max(0, (now - Number(e.getAttribute("data-ago"))) / 1e3));
+        if (e.textContent !== t) e.textContent = t;
+      });
+      q(root, ".st-send[data-late]").forEach(function(e) {
+        var o = e.__t || (e.__t = now);
+        if (now - o > Number(e.getAttribute("data-late"))) e.classList.add("st-late");
+      });
+    }
+    setInterval(function() {
+      clocks();
+      expire();
+    }, 15e3);
+    function marks(ui) {
+      if (!ui) return false;
+      var ch = false, rr = ui.r || {}, oo = ui.o || {};
+      Object.keys(rr).forEach(function(k) {
+        if (R[k] !== rr[k]) {
+          R[k] = rr[k];
+          ch = true;
+        }
+      });
+      Object.keys(oo).forEach(function(k) {
+        if (!(k in S)) {
+          S[k] = oo[k];
+          ch = true;
+        }
+      });
+      if (ui.s && ui.s.at > SA) {
+        SA = ui.s.at;
+        SEEN = ui.s.keys || {};
+        ch = true;
+      }
+      if (ch) save();
+      return ch;
+    }
+    function stamp() {
+      var c = Date.parse(M.at);
+      if (c && c !== CHG) {
+        CHG = c;
+        clocks();
+      }
+    }
+    function take(m) {
+      heardAt = Date.now();
+      stale();
+      if (m.t === "body") {
+        if (held.indexOf(m.id) < 0) return;
+        BODY[m.id] = m;
+        bodyCss(m.css);
+        render([m.id]);
+        return;
+      }
+      if (m.t !== "snap" && m.t !== "delta") return;
+      var ch = fdApply(M, m);
+      if (!ch) {
+        M.epoch = "";
+        M.seq = 0;
+        hello();
+        return;
+      }
+      var mine = marks(m.ui);
+      stamp();
+      css(M.css);
+      ch.gone.forEach(function(i) {
+        delete els[i];
+        delete BODY[i];
+      });
+      render(shown ? ch.cards.concat(mine ? held : []) : null);
+      if (!shown) {
+        shown = true;
+        restore(d);
+        reveal(location.hash.slice(1));
+      }
+    }
+    window.__fdFeed = take;
+    var ws = null, wait = null, back = 0, heardAt = Date.now(), triedAt = 0, ever = false, unsent = false;
+    function conn(t) {
+      var b = $("fd-conn");
+      if (!b) return;
+      b.hidden = !t;
+      if (t && b.textContent !== t) b.textContent = t;
+    }
+    function send(m) {
+      if (ws && ws.readyState === 1) {
+        try {
+          ws.send(JSON.stringify(m));
+          return true;
+        } catch {
+        }
+      }
+      return false;
+    }
+    function hello() {
+      send({ t: "hello", epoch: M.epoch, seq: M.seq, want: held, have: have() });
+    }
+    var pt = null;
+    function push() {
+      unsent = true;
+      clearTimeout(pt);
+      pt = setTimeout(flushMarks, 400);
+    }
+    function flushMarks() {
+      if (!unsent) return;
+      var o = {};
+      Object.keys(S).forEach(function(k) {
+        if (k.charAt(0) !== "_") o[k] = S[k];
+      });
+      if (send({ t: "marks", o, r: R })) unsent = false;
+    }
+    function address() {
+      var u = new URL(FEED.base), h = /^https?:$/.test(location.protocol) && location.hostname ? location.hostname : u.hostname;
+      return "ws://" + (h.indexOf(":") >= 0 && h.charAt(0) !== "[" ? "[" + h + "]" : h) + ":" + u.port + "/" + PR + "/feed?k=" + encodeURIComponent(FEED.key);
+    }
+    function lost() {
+      var s = ws;
+      ws = null;
+      if (s) {
+        s.onopen = s.onmessage = s.onclose = s.onerror = null;
+        try {
+          s.close();
+        } catch {
+        }
+      }
+      conn(ever ? "Reconnecting to the deck\u2026 what you see may be behind." : "Connecting to the deck\u2026");
+      clearTimeout(wait);
+      wait = setTimeout(connect, Math.min(8e3, 500 * Math.pow(2, back++)));
+    }
+    function connect() {
+      clearTimeout(wait);
+      if (ws) return;
+      if (!FEED) {
+        conn("This page gets its tasks from the deck's web server, which is switched off (read-marks port).");
+        return;
+      }
+      if (!window.WebSocket) return;
+      triedAt = Date.now();
+      try {
+        ws = new WebSocket(address());
+      } catch {
+        ws = null;
+        lost();
+        return;
+      }
+      ws.onopen = function() {
+        ever = true;
+        back = 0;
+        triedAt = Date.now();
+        conn("");
+        hello();
+        flushMarks();
+      };
+      ws.onmessage = function(e) {
+        try {
+          take(JSON.parse(e.data));
+        } catch (err) {
+          if (window.console) console.error(err);
+        }
+      };
+      ws.onclose = ws.onerror = function() {
+        lost();
+      };
+    }
+    function stale() {
+      var b = $("fd-stale"), was = staleNow;
+      staleNow = Date.now() - heardAt > 7e4;
+      if (b) b.hidden = !staleNow;
+      if (was !== staleNow) meta();
+    }
+    setInterval(function() {
+      stale();
+      if (ws && Date.now() - Math.max(heardAt, triedAt) > 45e3) lost();
+    }, 5e3);
+    held = wanted();
+    restore(d);
+    connect();
+  })();
 })();
 </script>
 </main></body></html>

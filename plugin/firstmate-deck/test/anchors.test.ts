@@ -4,14 +4,14 @@ process.env.TZ = "UTC";
 // c-mw3a8s80-64b25c on longitudehealth: "plan this option" on a bullet in the lh-ios-schemes-explainer canvas.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import vm from "node:vm";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadProject } from "../server/state.ts";
 import { renderProject } from "../server/render.ts";
 import { extractTarget } from "../server/target.ts";
-import { ANCHOR_JS, STAMP_ID } from "../server/anchors.ts";
+import { STAMP_ID } from "../server/anchors.ts";
+import { anchorIds } from "../shared/anchors.ts";
 import { pageScript } from "../server/page-script.ts";
 import { formatMessage, newEntries } from "../server/relay.ts";
 import { summary } from "./fake-canvas.ts";
@@ -77,8 +77,8 @@ function render(asks: { id: string; question: string }[] = []) {
   return drawn(r);
 }
 
-/** Run the page script's anchor function (the real source, in a vm) on a parsed tree. */
-const anchor = (root: El) => vm.runInNewContext(`${ANCHOR_JS};anchorIds(root)`, { root });
+/** Run the page script's anchor function (the same module the page bundles) on a parsed tree. */
+const anchor = (root: El) => anchorIds(root as any);
 const known = { tasks: [TASK], agents: { "ag-1": TASK } };
 const findP = (root: El, text: string) => root.all().find((e) => e.tagName === "P" && e.innerText.startsWith(text))!;
 
@@ -109,7 +109,7 @@ test("replay of c-mw3a8s80-64b25c: through Lavish's own selector it is 'page' be
 
 test("the page script stamps every card it draws, before placing it", () => {
   // the browser test (flicker.test.ts) checks the stamps on a live page
-  assert.match(pageScript("p"), /function parse\(html\)\{[^\n]*anchorIds\(w\)/);
+  assert.match(pageScript("p"), /function parse\(html\) \{[^}]*anchorIds\(w\)/);
 });
 
 test("stamping the same block again changes nothing (the restore step runs after every update)", () => {
