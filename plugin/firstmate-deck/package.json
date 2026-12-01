@@ -15,7 +15,8 @@
   ],
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "build:assets": "node scripts/build-assets.mjs",
+    "typecheck": "tsc --noEmit -p browser && tsc --noEmit",
     "lint": "oxlint .",
     "format": "oxfmt",
     "format:check": "oxfmt --check",

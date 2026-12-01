@@ -13,5 +13,6 @@
     "allowSyntheticDefaultImports": true,
     "allowImportingTsExtensions": true
   },
+  "exclude": ["browser", "node_modules"],
   "include": ["**/*.ts", "**/*.tsx"]
 }
