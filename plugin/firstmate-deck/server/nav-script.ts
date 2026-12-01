@@ -9,7 +9,7 @@
 // window.__fdFocus() when the focus view or its selection changes. The fold choice ("tn-exp", 1 or 0) is
 // kept in the page script's state (window.__fdPref), which survives a page reload inside Lavish's sandboxed iframe
 // (localStorage is blocked there) and syncs through the marks endpoint like the open/closed sections.
-import { ICON, svg } from "./icons.ts";
+import { ICON, svg } from "../shared/icons.ts";
 
 export function navScript(): string {
   return `(function(){

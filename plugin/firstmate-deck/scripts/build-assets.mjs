@@ -14,6 +14,7 @@ export const OUT = join(root, "server", "generated", "assets.ts");
 /** name of the exported string, its source in browser/, and how it is made */
 const ASSETS = [
   { name: "PAGE_CSS", file: "style.css", kind: "css" },
+  { name: "CARD_JS", file: "card-entry.ts", kind: "js" },
   { name: "NOTIFY_TAB_JS", file: "notify-tab.ts", kind: "js" },
   { name: "NOTIFY_SW_JS", file: "notify-sw.ts", kind: "js" },
   { name: "NOTIFY_SIDE_JS", file: "notify-side.ts", kind: "js" },

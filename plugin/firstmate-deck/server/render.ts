@@ -24,7 +24,7 @@ import {
   type Trail,
 } from "./view.ts";
 import { inline, linkBluf, linkLine, markdown } from "./markdown.ts";
-import { ICON, svg } from "./icons.ts";
+import { ICON, svg } from "../shared/icons.ts";
 import { navScript } from "./nav-script.ts";
 import { pageScript } from "./page-script.ts";
 import { IDIOMORPH_SOURCE } from "./morph-source.ts";
@@ -56,7 +56,8 @@ export type AgentView = {
 
 export const STALE_PILL = "status unknown (reconnecting)";
 
-export type Banner = { kind: "unreachable" | "ended" | "plugin-down" | "state"; text: string };
+import type { Banner } from "../shared/card-types.ts";
+export type { Banner };
 
 export type RenderOpts = {
   now: Date;

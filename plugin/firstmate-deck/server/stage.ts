@@ -3,7 +3,8 @@
 // disagree. The registry (fleet.json) only holds the first mate's intent (`state`); everything about what the crew is
 // doing comes from Paseo (agents found by their `fm.task` label), never from a copied status.
 
-export type GroupKey = "you" | "fm" | "running" | "blocked" | "next" | "parked" | "done";
+import type { GroupKey } from "../shared/card-types.ts";
+export type { GroupKey };
 export type TaskState = "queued" | "active" | "parked" | "blocked" | "done" | "failed";
 
 /** One Paseo agent as the stage engine sees it. */
