@@ -72,3 +72,9 @@ test("a pick that went straight to the crew is not a pick waiting for the first 
   assert.equal(clickedPick("t1", "q1", [base]), "A");
   assert.equal(clickedPick("t1", "q1", [{ ...base, route: "crew" }]), undefined);
 });
+
+test("a card says whether its crew can take a comment, for the pop-up's switch", () => {
+  assert.match(html(project([T]), { canvas: canvas() }), /<article class="task[^"]*" id="t-t1" data-crew="ok">/);
+  assert.match(html(project([T]), { canvas: canvas(), labeled: [{ ...live[0], archived: true }] }), /id="t-t1" data-crew-off="crew gone">/);
+  assert.match(html(project([T]), { canvas: canvas(), labeled: [{ ...live[0], pendingPermissions: 1 }] }), /data-crew-off="permission pending"/);
+});

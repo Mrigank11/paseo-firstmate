@@ -9,6 +9,7 @@
 // A lost socket says "Reconnecting" over the list as it stands and comes back with the number of the last change it has,
 // so it is sent only what it missed.
 import { ANCHOR_JS } from "./anchors.ts";
+import { ROUTE_JS } from "./route-switch.ts";
 
 export type FeedAt = { base: string; key: string };
 
@@ -23,7 +24,10 @@ export function pageScript(project: string, feed?: FeedAt): string {
   var R=(S._r&&typeof S._r==="object")?S._r:{};S._r=R;
   if(!Array.isArray(S._lru))S._lru=[];
   ${ANCHOR_JS}
+  ${ROUTE_JS}
   var d=document;
+  // the To: First mate | Crew switch in Lavish's comment pop-up (route-switch.ts); without that pop-up nothing changes
+  try{fdRouteSwitch(document)}catch(e){}
   function $(i){return d.getElementById(i)}
   function live(){return $("live")}
   function q(root,sel){return [].slice.call(root.querySelectorAll(sel))}

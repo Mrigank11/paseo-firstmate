@@ -95,7 +95,7 @@ function fdInside(c,X){
   return h}
 function fdCardHtml(c,X){
   var name=fdEsc(c.title),title=c.url?'<a href="'+fdEsc(c.url)+'"'+FD_NEW_TAB+'>'+name+'</a>':name,id="t-"+c.id;
-  var head='<article class="task s-'+c.group+(c.failed?" s-failed":"")+'" id="'+fdEsc(id)+'"'+(c.read?' data-h="'+c.read+'"':"")+'><div class="tt"><span class="ttl">'+title+'</span>'+(c.host?'<span class="chip c-host">on '+fdEsc(c.host)+'</span>':"")+(c.failed?'<span class="chip c-fail">failed</span>':"")+(c.read?'<button class="mr" type="button">Mark read</button>':"")+'</div>'+fdRecap(c.recap)+fdTrail(c.trail);
+  var head='<article class="task s-'+c.group+(c.failed?" s-failed":"")+'" id="'+fdEsc(id)+'"'+(c.read?' data-h="'+c.read+'"':"")+(c.cm?(c.cm.why?' data-crew-off="'+fdEsc(c.cm.why)+'"':' data-crew="ok"'):' data-crew-off="no crew"')+'><div class="tt"><span class="ttl">'+title+'</span>'+(c.host?'<span class="chip c-host">on '+fdEsc(c.host)+'</span>':"")+(c.failed?'<span class="chip c-fail">failed</span>':"")+(c.read?'<button class="mr" type="button">Mark read</button>':"")+'</div>'+fdRecap(c.recap)+fdTrail(c.trail);
   if(!c.lite)return head+fdInside(c,X)+'</article>';
   var z="lz-"+c.id,open=X.held&&(X.focus||!!X.S[z]),inner=!X.held?"":X.body?(X.body.slots.main||""):'<div class="m fd-wait">Loading…</div>';
   return head+'<details class="lz" id="'+fdEsc(z)+'"'+(open?" open":"")+'><summary>Show card</summary><div class="lzb">'+inner+'</div></details></article>'}

@@ -51,6 +51,11 @@ test("parseRoutePrefix: @crew / @fm, or crew: / fm: if Lavish strips the @", () 
   assert.deepEqual(parseRoutePrefix("crew: use the staging db"), { to: "crew", text: "use the staging db" });
   assert.deepEqual(parseRoutePrefix("fm: plan a cleanup"), { to: "fm", text: "plan a cleanup" });
   assert.deepEqual(parseRoutePrefix("@crew"), { to: "crew", text: "" });
+  // the pop-up's stamp ("→ crew:" / "→ first mate:") is taken the same way, and wins over a typed @ after it
+  assert.deepEqual(parseRoutePrefix("→ crew: rerun the e2e"), { to: "crew", text: "rerun the e2e" });
+  assert.deepEqual(parseRoutePrefix("→ first mate: merge it"), { to: "fm", text: "merge it" });
+  assert.deepEqual(parseRoutePrefix("→ first mate: @crew hi"), { to: "fm", text: "@crew hi" });
+  assert.deepEqual(parseRoutePrefix("→ crew:"), { to: "crew", text: "" });
   // not a prefix
   assert.equal(parseRoutePrefix("the crew should stop").to, undefined);
   assert.equal(parseRoutePrefix("@crewmate hi").to, undefined);
