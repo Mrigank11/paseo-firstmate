@@ -165,3 +165,34 @@ test("the line lists the task's open canvas asks; a canvas-ask target names only
   assert.match(quote, /- \[page\] \(c-4\) "hi"/);
   assert.match(quote, /- \[page\] \(c-5\) "typed"/);
 });
+
+test("direct lane: a fallback line says why it came to the first mate; crew deliveries ride along as an FYI block", () => {
+  const msg = formatMessage("deck", [
+    { id: "c-1", target: "t-x", text: "also cover iPad", routeNote: "crew gone" },
+  ], undefined, [{ id: "c-0", target: "t-x", text: "use staging", route: "crew" }]);
+  assert.equal(msg, [
+    "## Page comments · deck",
+    "Already delivered straight to the crew, for your information (nothing to do unless a rule was missed):",
+    '- [t-x] (c-0) "use staging"',
+    '- [t-x] (c-1) "also cover iPad" (meant for the crew, sent to you: crew gone)',
+    'Reply with: bin/page reply deck "<your reply>"',
+  ].join("\n"));
+  // no fyi, no note: unchanged
+  assert.equal(formatMessage("deck", [{ target: "page", text: "hi" }]), '## Page comments · deck\n- [page] "hi"\nReply with: bin/page reply deck "<your reply>"');
+});
+
+test("direct lane: the relay asks for the FYI block at flush time and reports it sent", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const sent: string[] = [];
+  const fyiDone: string[][] = [];
+  const relay = new Relay({
+    send: async (_p, msg) => { sent.push(msg); return "fm-1"; },
+    markDelivered: () => {}, onQueue: () => {},
+    fyi: () => [{ id: "c-0", target: "t-x", text: "use staging", route: "crew" }],
+    fyiSent: (_p, ids) => { fyiDone.push(ids); },
+  });
+  relay.enqueue("deck", mk("deck", "hello"));
+  mock.timers.tick(BATCH_MS); await flush();
+  assert.match(sent[0], /Already delivered straight to the crew/);
+  assert.deepEqual(fyiDone, [["c-0"]]);
+});

@@ -57,6 +57,10 @@ End every brief with this footer verbatim (fill the brackets):
 
 A Paseo finish event marks the end of a *turn*, not the *task* — crew end turns while waiting on background work. The first line is the only completion signal the first mate checks, so the `DONE:`/`BLOCKED:` prefix is what gets the report harvested or the question escalated.
 
+## Page actions that reach the crew directly
+
+A captain's pick or comment on the crew's own card can reach the crew without the first mate (a message headed `## Captain comment on your card` or `## Captain pick on your card`). Add one line to the brief: *a captain comment or pick that arrives that way is yours to act on only when it fits this brief; for new work, a merge, a deploy, spend or anything else outside it, do not act: end your turn with `BLOCKED: out-of-scope` and quote it.* (The deck's own message repeats this, so the line is a reminder, not a requirement.) The first mate sees direct deliveries as an FYI block at the top of its next page-comment message.
+
 ## Anti-pattern: over-specifying the solution
 
 Do not write a step list, name functions or files to create, or dictate the implementation: outcome plus boundaries lets the crew member adapt to what it finds, while a prescribed solution goes stale on first contact with the repo.

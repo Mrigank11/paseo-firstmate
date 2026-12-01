@@ -166,16 +166,30 @@ export function pageScript(project: string, feed?: FeedAt): string {
     A={n:g.attention.n,title:g.attention.title,keys:keys};
     var u=unseen();dots(u);meta();seeSoon(u)}
   d.addEventListener("visibilitychange",function(){attn();if(d.visibilityState==="visible"&&!ws)connect()});
+  // ---- direct lane: holding Shift swaps the route tags on the option rows to the other side (CSS on html.fd-shift), seen on a
+  // key press while the page has focus and on every mouse move (which carries the Shift state without focus). A click or Enter
+  // with Shift held sends the pick the other way: the click's own shiftKey goes with it, and the deck decides.
+  var shiftOn=false;
+  function shifted(on){on=!!on;if(on===shiftOn)return;shiftOn=on;d.documentElement.classList.toggle("fd-shift",on)}
+  d.addEventListener("keydown",function(e){if(e.key==="Shift")shifted(true)});
+  d.addEventListener("keyup",function(e){if(e.key==="Shift")shifted(false)});
+  d.addEventListener("mousemove",function(e){shifted(e.shiftKey)},{passive:true});
+  d.addEventListener("mouseover",function(e){shifted(e.shiftKey)},{passive:true});
+  window.addEventListener("blur",function(){shifted(false)});
   // ---- answering a question: the pick shows as sending until the deck's data says it arrived
-  d.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button.opt");if(!b||b.disabled||b.classList.contains("on"))return;
+  d.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button.opt");if(b)choose(b,e.shiftKey)});
+  // Enter with Shift held on a focused option flips it too (a browser does not always carry Shift on the click it makes from a key)
+  d.addEventListener("keydown",function(e){if(!e.shiftKey||e.key!=="Enter")return;
+    var b=e.target.closest&&e.target.closest("button.opt");if(!b)return;e.preventDefault();choose(b,true)});
+  function choose(b,shift){if(b.disabled||b.classList.contains("on"))return;
     var box=b.closest(".opts"),card=b.closest("article")||b,lv=window.lavish,task=b.getAttribute("data-task"),k=box.getAttribute("data-key");
     function say(t){var l=card.querySelector('.opts[data-key="'+k+'"] .pickline');if(l){l.hidden=false;l.textContent=t}}
     if(!lv||!lv.queuePrompt){say("open this page in Lavish to answer");return}
     var opt=b.getAttribute("data-opt"),title=b.getAttribute("data-title"),ask=b.getAttribute("data-ask");
     Q[k]={opt:opt,task:task,at:Date.now()};recent(task);render([task]);card=(els[task]||{}).node||card;
-    try{lv.queuePrompt("Picked: "+opt,{tag:"choice",text:title+": "+opt,element:card,queueKey:k,data:{kind:"ask-choice",task:task,ask:ask,option:opt}});
+    try{lv.queuePrompt("Picked: "+opt,{tag:"choice",text:title+": "+opt,element:card,queueKey:k,data:shift?{kind:"ask-choice",task:task,ask:ask,option:opt,shift:true}:{kind:"ask-choice",task:task,ask:ask,option:opt}});
       if(lv.sendQueuedPrompts)lv.sendQueuedPrompts()}
-    catch(err){delete Q[k];render([task]);say("could not send, comment on the card instead")}});
+    catch(err){delete Q[k];render([task]);say("could not send, comment on the card instead")}}
   function expire(){var now=Date.now(),old=[];Object.keys(Q).forEach(function(k){if(now-Q[k].at>120000){old.push(Q[k].task);delete Q[k]}});if(old.length)render(old)}
   // ---- clocks. The data never changes as time passes (that would send it again every minute): it carries only timestamps,
   // and the browser writes the words. data-so = when a running agent started ("N min so far"), data-ago = since when a flag

@@ -100,6 +100,8 @@ export type TrailComment = {
   choice?: { ask: string; option: string };
   /** A choice click on an ask that was no longer open (or an option it does not offer): shown, never applied. */
   stale?: boolean;
+  /** Went straight to the crew (the direct lane); absent for the first mate. */
+  route?: "crew";
 };
 
 export type ProjectModel = {
@@ -181,7 +183,7 @@ function readInbox(path: string): Comment[] {
         const ch = c.choice;
         const askId = ch ? askIdOf(ch.ask) ?? canvasAskIdOf(ch.ask) : null;
         const choice = ch && typeof ch.option === "string" && askId ? { ask: askId, option: ch.option } : undefined;
-        out.push({ id: String(c.id ?? ""), at: c.at, atMs, target: c.target, text: c.text, delivered: c.delivered === true, answered: c.answered === true, ...(choice ? { choice } : {}), ...(c.stale === true ? { stale: true } : {}) });
+        out.push({ id: String(c.id ?? ""), at: c.at, atMs, target: c.target, text: c.text, delivered: c.delivered === true, answered: c.answered === true, ...(choice ? { choice } : {}), ...(c.stale === true ? { stale: true } : {}), ...(c.route === "crew" ? { route: "crew" as const } : {}) });
       }
     } catch { /* bad line */ }
   }

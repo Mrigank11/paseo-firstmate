@@ -19,6 +19,14 @@ export type InboxEntry = {
   choice?: Choice;
   /** A choice click that arrived for an ask that is no longer open, or for an option it does not offer. Recorded, never applied. */
   stale?: boolean;
+  /** The click was made with Shift held (it flips the route in the direct lane). */
+  shift?: boolean;
+  /** Direct lane: "crew" = went straight to the crew (delivered, not for the first mate to apply); absent = the first mate, as before. */
+  route?: "crew";
+  /** Direct lane: why a comment or pick that wanted the crew went to the first mate ("crew gone", "permission pending", ...). */
+  routeNote?: string;
+  /** The crew got it, and the first mate's next message has told it so. */
+  fyi?: boolean;
 };
 
 /** A click on an ask option: which task and ask (its stable id, "a2"), which option, and the ask text for the message. */

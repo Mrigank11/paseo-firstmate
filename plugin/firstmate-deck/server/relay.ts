@@ -7,6 +7,7 @@ import { CANVAS_ASK_BODY } from "./ask-id.ts";
 import { askIdOf, canvasAskIdOf, type Choice, type InboxEntry } from "./store.ts";
 import type { Prompt } from "./toon.ts";
 import { extractTarget, type Known } from "./target.ts";
+import { fyiLines } from "./direct.ts";
 
 export const BATCH_MS = 300;
 export const RETRY_MS = [2000, 10_000, 30_000];
@@ -19,7 +20,7 @@ const CONTEXT_MARK = "\n\nContext data:\n";
  * "<text>\n\nContext data:\n<pretty JSON>", so the data is read from there (or from a `data` field, if a future
  * Lavish passes it separately). Returns the choice and the prompt text without the data suffix.
  */
-export function parseChoice(p: Prompt): { choice: Choice; text: string } | null {
+export function parseChoice(p: Prompt): { choice: Choice; text: string; shift?: true } | null {
   let data: any = (p as any).data;
   let text = p.prompt;
   const at = text.indexOf(CONTEXT_MARK);
@@ -32,7 +33,7 @@ export function parseChoice(p: Prompt): { choice: Choice; text: string } | null 
   const ask = askIdOf(data.ask) ?? canvasAskIdOf(data.ask); // the ask's stable id; a bare number comes from a page loaded before ids existed
   if (typeof task !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(task)) return null;
   if (!ask || typeof option !== "string" || !option.trim()) return null;
-  return { choice: { task, ask, option }, text };
+  return { choice: { task, ask, option }, text, ...(data.shift === true ? { shift: true as const } : {}) };
 }
 
 /** What the plugin knows about an ask when a click arrives: its text and options, or undefined when it is not open. */
@@ -91,6 +92,7 @@ export function newEntries(project: string, prompts: Prompt[], known: Known, now
       return {
         ...base, target: `t-${choice.task}#${choice.ask}`, text: picked.text,
         choice: a ? { ...choice, askText: a.text } : choice,
+        ...(picked.shift ? { shift: true } : {}),
         ...(stale ? { stale: true } : {}),
       };
     }
@@ -120,7 +122,9 @@ export const CANVAS_PICK_LINE = "A canvas ask is a question on the crew's own ca
  *   - [t-pick-db · "Choose the database" · ask a1: "Postgres or SQLite?"] (c-abc123) "<text>"
  * The bracket names the target, the task title and the open ask text(s); the parenthesis is the inbox comment id.
  */
-type Line = Pick<InboxEntry, "target" | "text" | "choice" | "stale"> & { id?: string; prompt?: unknown };
+type Line = Pick<InboxEntry, "target" | "text" | "choice" | "stale"> & { id?: string; prompt?: unknown; routeNote?: string };
+/** What went straight to the crew since the first mate was last told. */
+export type FyiLine = Pick<InboxEntry, "target" | "text" | "choice"> & { id?: string; route?: string };
 
 /** `[image: <path> (WxH)]` per attachment, so the first mate can open the file. */
 const attachmentTags = (e: Line) =>
@@ -133,7 +137,7 @@ const clickedText = (e: Line): string => {
   return p && typeof p.selector === "string" && !/^(body|html)$/.test(p.selector) && p.selector && typeof p.text === "string" ? p.text : "";
 };
 
-export function formatMessage(project: string, entries: Line[], describe?: Describe): string {
+export function formatMessage(project: string, entries: Line[], describe?: Describe, fyi: readonly FyiLine[] = []): string {
   const onCanvas = (e: Line) => !!e.choice && e.choice.ask.startsWith("c-");
   const live = entries.some((e) => e.choice && !e.stale && !onCanvas(e));
   const canvasPick = entries.some((e) => onCanvas(e) && !e.stale);
@@ -154,19 +158,21 @@ export function formatMessage(project: string, entries: Line[], describe?: Descr
       if (on) parts.push(`on "${brief(on, 80)}"`);
     }
     const id = e.id ? ` (${e.id})` : "";
+    const why = e.routeNote ? ` (meant for the crew, sent to you: ${e.routeNote})` : "";
     if (!e.choice) {
       const tags = attachmentTags(e);
       const text = oneLine(e.text);
-      return `- [${parts.join(" · ")}]${id} ${text || tags.length ? [text ? `"${text}"` : "(image only)", ...tags].join(" ") : '""'}`;
+      return `- [${parts.join(" · ")}]${id} ${text || tags.length ? [text ? `"${text}"` : "(image only)", ...tags].join(" ") : '""'}${why}`;
     }
     // a question the crew put on its canvas (not a registry ask): named by its canvas id so it can be delivered without curating first
     const what = `option "${oneLine(e.choice.option)}" for ${onCanvas(e) ? `canvas ask ${e.choice.ask.slice(2)}` : `ask ${e.choice.ask}`}${e.choice.askText ? ` ("${oneLine(e.choice.askText)}")` : ""}`;
     return e.stale
       ? `- [${parts.join(" · ")}]${id} option click on an ask that is no longer open, ignored: ${what}`
-      : `- [${parts.join(" · ")}]${id} picked ${what}`;
+      : `- [${parts.join(" · ")}]${id} picked ${what}${why}`;
   };
   return [
     `## Page comments · ${project}`,
+    ...fyiLines(fyi),
     ...entries.map(line),
     `Reply with: bin/page reply ${project} "<your reply>"`,
     ...(live ? [CHOICES_APPLIED_LINE] : []),
@@ -183,6 +189,10 @@ export type RelayDeps = {
   onQueue: (project: string, queued: number, failing: boolean) => void;
   /** After a successful send: best-effort timeline row. Errors are swallowed. */
   afterSend?: (project: string, entries: InboxEntry[], agentId: string) => Promise<void> | void;
+  /** Direct lane: what went straight to the crew and the first mate has not been told yet (read when a message is built). */
+  fyi?: (project: string) => FyiLine[];
+  /** Direct lane: that FYI went out in a message that was sent. */
+  fyiSent?: (project: string, ids: string[]) => void;
   /** Target -> task title and open ask texts, for self-contained comment lines. */
   describe?: (project: string, target: string) => TargetInfo | undefined;
   now?: () => Date;
@@ -227,8 +237,9 @@ export class Relay {
     const batch = q.pending.splice(0);
     const log = this.d.log ?? (() => {});
     let agentId: string;
+    const fyi = this.d.fyi?.(project) ?? [];
     try {
-      agentId = await this.d.send(project, formatMessage(project, batch, this.d.describe && ((t) => this.d.describe!(project, t))));
+      agentId = await this.d.send(project, formatMessage(project, batch, this.d.describe && ((t) => this.d.describe!(project, t)), fyi));
     } catch (e) {
       q.pending.unshift(...batch);
       q.failures++;
@@ -241,6 +252,7 @@ export class Relay {
     }
     q.failures = 0;
     q.sending = false;
+    if (fyi.length) { try { this.d.fyiSent?.(project, fyi.map((f) => f.id!).filter(Boolean)); } catch (e) { log(`could not mark the FYI sent: ${e}`); } }
     const at = (this.d.now?.() ?? new Date()).toISOString();
     try {
       this.d.markDelivered(project, batch.map((e) => e.id), at);
