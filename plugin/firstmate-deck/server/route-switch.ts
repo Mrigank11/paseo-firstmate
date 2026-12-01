@@ -4,7 +4,7 @@
 // page's own frame, in an open shadow root (`.lavish-annotation-root` > `.lavish-annotation-card`), so this script can add a
 // switch to it: no Lavish change. The switch follows a typed leading @crew / @fm, greys Crew (with the reason) when the card's
 // crew cannot take a message (the card says so in data-crew / data-crew-off), and on Queue puts "→ crew:" or "→ first mate:" in
-// front of the text so Lavish's chat bubble shows the target; the deck server strips it (parseRoutePrefix) and keeps the final
+// front of the text (replacing a typed @crew / @fm) so Lavish's chat bubble shows the target; the deck server strips it (parseRoutePrefix) and keeps the final
 // say. It relies on Lavish internals: if the pop-up is not shaped as expected it does nothing and comments work as before.
 // Source of `fdRouteSwitch(doc)` inlined in the page script; `doc` is the page's document.
 
@@ -56,7 +56,7 @@ export const ROUTE_JS = `function fdRouteSwitch(doc){
     var p0=prefix(ta.value);if(p0.stamp){ta.value=p0.text;seen=p0.to;if(!(p0.to==="crew"&&off))mode=p0.to}else follow();
     paint();
     // on Queue (click or Enter) the text gets its stamp before Lavish reads it; if Lavish keeps the pop-up open, it is put back
-    function stamp(){if(!here)return;var raw=ta.value,p=prefix(raw),body=p.stamp?p.text:raw,att=card.querySelector("[data-attachments]"),has=att&&!att.hidden;
+    function stamp(){if(!here)return;var raw=ta.value,p=prefix(raw),body=p.to?p.text:raw,att=card.querySelector("[data-attachments]"),has=att&&!att.hidden;
       if(!body.trim()&&!has)return;
       ta.value=(mode==="crew"?"→ crew:":"→ first mate:")+(body?" "+body:"");
       setTimeout(function(){if(card.isConnected&&ta.value!==body){ta.value=body}},0)}

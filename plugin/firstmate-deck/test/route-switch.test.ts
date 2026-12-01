@@ -73,15 +73,15 @@ test("a card with a live crew: default first mate, the switch flips the words ar
   await page.close();
 });
 
-test("typing @crew flips the switch live; Enter queues it as crew; the switch can then go back without touching the words", async () => {
+test("typing @crew flips the switch live; the switch can go back without touching the words; the stamp replaces the typed @", async () => {
   const page = await open();
   await annotate(page, "live-p");
   await pop(page).pressSequentially("@crew ping");
   assert.equal(await pop(page, '.fd-to button[aria-pressed="true"]').textContent(), "Crew");
   await pop(page, '.fd-to button[data-to="fm"]').click();
-  assert.equal(await pop(page).inputValue(), "@crew ping");
+  assert.equal(await pop(page).inputValue(), "@crew ping");  // the box keeps the words until Queue
   await pop(page).press("Enter");
-  assert.deepEqual(await queued(page), ["→ first mate: @crew ping"]);
+  assert.deepEqual(await queued(page), ["→ first mate: ping"]);
   await page.close();
 });
 
@@ -95,7 +95,7 @@ test("a crew that cannot take it: Crew greyed with the reason, a typed @crew doe
   await pop(page).pressSequentially("@crew hello");
   assert.equal(await pop(page, '.fd-to button[aria-pressed="true"]').textContent(), "First mate");
   await pop(page).press("Enter");
-  assert.deepEqual(await queued(page), ["→ first mate: @crew hello"]);
+  assert.deepEqual(await queued(page), ["→ first mate: hello"]);
   await page.close();
 });
 
