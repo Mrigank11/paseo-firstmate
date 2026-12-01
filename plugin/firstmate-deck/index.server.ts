@@ -107,6 +107,7 @@ export default function contribute(server: PluginServerContext) {
 
   return async () => {
     log("cleanup");
+    // oxlint-disable-next-line typescript/no-floating-promises -- the SDK's unsubscribe is fire-and-forget
     unsub();
     remote.stop();
     ports.sdkPort()?.hosts?.stop();

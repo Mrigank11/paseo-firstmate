@@ -10,6 +10,7 @@
 // so it is sent only what it missed.
 // Bundled by scripts/build-assets.mjs into generated/assets.ts PAGE_JS; the project and the feed address arrive in FD_PAGE_CFG
 // (browser/globals.d.ts), written ahead of it by server/page-script.ts.
+import { Idiomorph } from "idiomorph";
 import { anchorIds } from "../shared/anchors.ts";
 import { fdApply, fdCardHtml, fdEsc, fdGroups, fdModel, fdNavHtml, fdSummary, fdTouch, EMPTY as FD_EMPTY } from "../shared/card.ts";
 import { RECENT as FD_RECENT } from "../shared/card-types.ts";
@@ -145,11 +146,12 @@ import { RECENT as FD_RECENT } from "../shared/card-types.ts";
     return w;
   }
   var MORPH = {
-    morphStyle: "innerHTML",
+    morphStyle: "innerHTML" as const,
     restoreFocus: true,
     callbacks: {
       beforeNodeMorphed: function (n, m) {
         if (n.nodeName === "IFRAME" && m.nodeName === "IFRAME" && n.getAttribute("srcdoc") === m.getAttribute("srcdoc")) return false;
+        return true; // idiomorph only cancels on `false`
       },
     },
   };
@@ -161,7 +163,8 @@ import { RECENT as FD_RECENT } from "../shared/card-types.ts";
     [].slice.call(fresh.attributes).forEach(function (a) {
       if (node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value);
     });
-    window.Idiomorph.morph(node, [].slice.call(fresh.childNodes), MORPH);
+    // oxlint-disable-next-line typescript/no-floating-promises -- without the async option the morph runs synchronously
+    Idiomorph.morph(node, [].slice.call(fresh.childNodes), MORPH);
   }
   function draw(id) {
     var c = M.cards[id];

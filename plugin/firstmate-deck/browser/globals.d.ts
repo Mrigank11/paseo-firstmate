@@ -19,6 +19,4 @@ interface Window {
   __tn?: (html?: string) => void;
   /** Lavish's own object in the page's frame */
   lavish?: any;
-  /** the vendored idiomorph, defined by the script ahead of the page script */
-  Idiomorph: { morph(from: any, to: any, opts?: any): any };
 }

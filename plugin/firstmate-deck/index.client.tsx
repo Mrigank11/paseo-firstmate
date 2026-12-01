@@ -13,6 +13,7 @@ export default function contribute(client: PluginClientContext) {
     client.addTimelineRenderer({ kind: COMMENT_ROW_KIND, version: COMMENT_ROW_VERSION, schema: commentRowSchema, Component: CommentRowCard }),
   ];
   return () => {
+    // oxlint-disable-next-line typescript/no-floating-promises -- the SDK's cleanups are fire-and-forget
     for (const c of cleanups) c();
   };
 }

@@ -27,7 +27,6 @@ import { inline, linkBluf, linkLine, markdown } from "./markdown.ts";
 import { ICON, svg } from "../shared/icons.ts";
 import { navScript } from "./nav-script.ts";
 import { pageScript } from "./page-script.ts";
-import { IDIOMORPH_SOURCE } from "./morph-source.ts";
 import { CSS, scaleText } from "./style.ts";
 import type { ProjectModel, Task, TrailComment } from "./state.ts";
 import { activeSinceOf, applyStalled, computeStage, currentAgent, stageAgentsFor, type GroupKey, type LabeledAgent, type Stage } from "./stage.ts";
@@ -780,7 +779,6 @@ ${CSS}
 ${names.map((n) => renderSection(model, n)).join("\n")}
 <script>
 ${navScript()}
-${IDIOMORPH_SOURCE.replace(/<\/(script|body|head|html)/gi, "<\\/$1")}
 ${pageScript(model.project, opts.feed)}${opts.notifyUrl ? `\n${notifyPageSide(opts.notifyUrl)}` : ""}
 </script>
 </main></body></html>

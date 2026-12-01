@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const OUT = join(root, "server", "generated", "assets.ts");
@@ -21,11 +21,31 @@ const ASSETS = [
   { name: "NOTIFY_SIDE_JS", file: "notify-side.ts", kind: "js" },
 ];
 
+// Third-party code is shipped minified (the page carries it inline, and nobody reads it there); our own stays readable.
+const minifyDeps = {
+  name: "minify-deps",
+  setup(b) {
+    b.onLoad({ filter: /node_modules\/.*\.js$/ }, async (args) => ({
+      contents: (await transform(readFileSync(args.path, "utf8"), { minify: true, loader: "js" })).code,
+      loader: "js",
+    }));
+  },
+};
+
 async function compile({ file, kind }) {
   const path = join(root, "browser", file);
   // a stylesheet is shipped as written (the page applies its text-size rewrite itself); a script is bundled to one IIFE
   if (kind === "css") return readFileSync(path, "utf8").replace(/\n$/, "");
-  const res = await build({ entryPoints: [path], bundle: true, write: false, format: "iife", target: "es2020", legalComments: "none", logLevel: "silent" });
+  const res = await build({
+    entryPoints: [path],
+    bundle: true,
+    write: false,
+    format: "iife",
+    target: "es2020",
+    legalComments: "none",
+    logLevel: "silent",
+    plugins: [minifyDeps],
+  });
   // the script sits inside an inline <script> (or one that opens in a page): a literal "</script" must not end it
   return res.outputFiles[0].text.replace(/\n$/, "").replace(/<\/(script|body|head|html)/gi, "<\\/$1");
 }
