@@ -1,5 +1,5 @@
 <!doctype html>
-<!--fd-sig:2d2c57791d7bbeae28a5e924a470564b3b0749b5-->
+<!--fd-sig:a924cba29d6b32454c4d65d8663ee8cada5a0438-->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Deck demo project · status</title>
 <style>
@@ -549,28 +549,41 @@ function fdTouch(list,id){var next=[id].concat(list.filter(function(x){return x!
       else if(owner&&(dd>=EVERY||foreign)){c.setAttribute("id","k_"+owner+"_"+p.join("-"));dd=0}
       walk(c,own,p,dd,fo)}}
   walk(root,null,[],0,false)}
-  function fdRouteSwitch(doc){
+  function defaultSide(where       , crew           , shift          )                                         {
+  if (!crew.ok) return { to: "fm", why: crew.why };
+  const def       = where === "canvas-question" ? "crew" : "fm";
+  const other       = def === "crew" ? "fm" : "crew";
+  return shift ? { to: other, alt: def } : { to: def, alt: other };
+}
+function fdRouteSwitch(doc){
   var CSS=".fd-to{display:flex;align-items:center;gap:6px;margin:6px 0 8px;font:12px system-ui,sans-serif;color:#aeb6c6}"+
     ".fd-to button{font:600 12px system-ui,sans-serif;padding:4px 10px;border-radius:7px;border:1px solid #303745;background:#2a2f3a;color:#f7f3ea;cursor:pointer}"+
     ".fd-to button[aria-pressed=true]{background:#f4c95d;border-color:#f4c95d;color:#17130a}"+
     ".fd-to button:disabled{color:#8b93a5;cursor:not-allowed;opacity:.75}"+
     ".fd-to-note{font:11px system-ui,sans-serif;color:#aeb6c6;margin:-2px 0 6px}.fd-to-note.fd-off{color:#ff9d7a}";
   var SIDE={crew:"crew",fm:"first mate"},last=null;
-  doc.addEventListener("click",function(e){last=e.target},true);
-  function cardOf(){
+  var shiftAt=null;
+  // which click opened the pop-up, and whether Shift was down on it (read once in setup; Lavish may open on press, release or click)
+  ["mousedown","mouseup","click"].forEach(function(n){doc.addEventListener(n,function(e){
+    if(e.target&&e.target.classList&&e.target.classList.contains("lavish-annotation-root"))return;
+    last=e.target;shiftAt={s:!!e.shiftKey,t:Date.now()}},true)});
+  function elOf(){
     var el=null;try{el=doc.querySelector('[style*="--lavish-annotate-outline"]')}catch(e){}
     if(!el){try{var s=doc.getSelection&&doc.getSelection();if(s&&s.rangeCount&&!s.isCollapsed)el=s.anchorNode}catch(e){}}
     if(!el)el=last;
     if(el&&el.nodeType===3)el=el.parentElement;
-    return el&&el.closest?el.closest("article.task"):null}
+    return el&&el.closest?el:null}
+  function cardOf(el){return el?el.closest("article.task"):null}
+  function whereOf(el){var b=el&&el.closest?el.closest(".askbox"):null;return b?(b.classList.contains("raw")?"canvas-question":"registry-ask"):"card"}
   function prefix(v){var m=/^\s*(?:(?:→|->)\s*(crew|first mate):(?=\s|$)|@(crew|fm)(?=[\s,:;.-]|$)|(crew|fm):(?=\s|$))[\s,:;.-]*/i.exec(v);
     if(!m)return{text:v};return{to:((m[1]||m[2]||m[3]).toLowerCase()==="crew")?"crew":"fm",text:v.slice(m[0].length),stamp:/^\s*(?:→|->)/.test(m[0])}}
   function setup(card){
     if(card.__fdTo)return;card.__fdTo=1;
     var ta=card.querySelector("textarea"),head=card.querySelector(".lavish-heading"),send=card.querySelector(".lavish-send");
     if(!ta||!head||!send||!head.parentNode)return;
-    var art=cardOf(),off=art?art.getAttribute("data-crew-off"):null,here=!!art;
-    var mode="fm",seen=null,orig=ta.placeholder,sendWas=send.textContent,hint=card.querySelector(".lavish-hint");
+    var el=elOf(),art=cardOf(el),off=art?art.getAttribute("data-crew-off"):null,here=!!art;
+    var shift=!!(shiftAt&&shiftAt.s&&Date.now()-shiftAt.t<2000);shiftAt=null;
+    var mode=here?defaultSide(whereOf(el),off?{ok:false,why:off}:{ok:true},shift).to:"fm",seen=null,orig=ta.placeholder,sendWas=send.textContent,hint=card.querySelector(".lavish-hint");
     var row=doc.createElement("div"),note=doc.createElement("div"),st=doc.createElement("style");
     st.textContent=CSS;card.appendChild(st);
     row.className="fd-to";note.className="fd-to-note";
@@ -597,7 +610,7 @@ function fdTouch(list,id){var next=[id].concat(list.filter(function(x){return x!
     var p0=prefix(ta.value);if(p0.stamp){ta.value=p0.text;seen=p0.to;if(!(p0.to==="crew"&&off))mode=p0.to}else follow();
     paint();
     // on Queue (click or Enter) the text gets its stamp before Lavish reads it; if Lavish keeps the pop-up open, it is put back
-    function stamp(){if(!here)return;var raw=ta.value,p=prefix(raw),body=p.stamp?p.text:raw,att=card.querySelector("[data-attachments]"),has=att&&!att.hidden;
+    function stamp(){if(!here)return;var raw=ta.value,p=prefix(raw),body=p.to?p.text:raw,att=card.querySelector("[data-attachments]"),has=att&&!att.hidden;
       if(!body.trim()&&!has)return;
       ta.value=(mode==="crew"?"→ crew:":"→ first mate:")+(body?" "+body:"");
       setTimeout(function(){if(card.isConnected&&ta.value!==body){ta.value=body}},0)}
