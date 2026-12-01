@@ -40,6 +40,7 @@ async function compile({ file, kind }) {
     entryPoints: [path],
     bundle: true,
     write: false,
+    absWorkingDir: root,
     format: "iife",
     target: "es2020",
     legalComments: "none",
