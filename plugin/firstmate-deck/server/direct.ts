@@ -33,11 +33,15 @@ export function decideRoute(i: { kind: Kind; crew: CrewState; shift?: boolean; p
   return { to: i.shift ? r.alt! : r.to };
 }
 
-/** A leading @crew / @fm, or crew: / fm: (Lavish may keep the @ or not: both work), and the text after it. */
+/** The stamp the comment pop-up puts on a sent comment, so Lavish's chat shows the target: `→ crew:` / `→ first mate:`. */
+export const stampFor = (to: Side): string => (to === "crew" ? "→ crew:" : "→ first mate:");
+
+/** A leading stamp, @crew / @fm, or crew: / fm: (Lavish may keep the @ or not: both work), and the text after it. */
 export function parseRoutePrefix(text: string): { to?: Side; text: string } {
-  const m = /^\s*(?:@(crew|fm)(?=[\s,:;.-]|$)|(crew|fm):(?=\s|$))[\s,:;.-]*/i.exec(text);
+  const m = /^\s*(?:(?:→|->)\s*(crew|first mate):(?=\s|$)|@(crew|fm)(?=[\s,:;.-]|$)|(crew|fm):(?=\s|$))[\s,:;.-]*/i.exec(text);
   if (!m) return { text };
-  return { to: (m[1] ?? m[2]).toLowerCase() as Side, text: text.slice(m[0].length) };
+  const w = (m[1] ?? m[2] ?? m[3]).toLowerCase();
+  return { to: w === "crew" ? "crew" : "fm", text: text.slice(m[0].length) };
 }
 
 type Said = { text: string; choice?: { task: string; ask: string; option: string; askText?: string } };
