@@ -64,19 +64,23 @@ export class AgentViews {
 
   /** Refresh through the SDK those of `ids` that need it. */
   async refresh(ids: string[], sdk: SdkPort): Promise<void> {
-    await Promise.all(ids.filter((id) => this.needs(id)).map(async (id) => {
-      const e = this.entries.get(id);
-      if (e) e.dirty = false; // an event during the fetch sets it again
-      try {
-        const view = await sdk.agentView(id, e?.view);
-        const cur = this.entries.get(id);
-        if (cur) Object.assign(cur, { view, live: true, failed: false });
-        else this.entries.set(id, { view, live: true, dirty: false, failed: false });
-      } catch (err) {
-        this.log(`agent ${id}: ${(err as Error).message}`);
-        const cur = this.entries.get(id);
-        if (cur) cur.failed = true;
-      }
-    }));
+    await Promise.all(
+      ids
+        .filter((id) => this.needs(id))
+        .map(async (id) => {
+          const e = this.entries.get(id);
+          if (e) e.dirty = false; // an event during the fetch sets it again
+          try {
+            const view = await sdk.agentView(id, e?.view);
+            const cur = this.entries.get(id);
+            if (cur) Object.assign(cur, { view, live: true, failed: false });
+            else this.entries.set(id, { view, live: true, dirty: false, failed: false });
+          } catch (err) {
+            this.log(`agent ${id}: ${(err as Error).message}`);
+            const cur = this.entries.get(id);
+            if (cur) cur.failed = true;
+          }
+        }),
+    );
   }
 }

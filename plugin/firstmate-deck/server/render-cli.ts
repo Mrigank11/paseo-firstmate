@@ -11,7 +11,10 @@ const flag = (name: string): string | undefined => {
   const i = args.indexOf(name);
   if (i < 0) return undefined;
   const v = args[i + 1];
-  if (!v) { console.error(`${name} needs a value`); process.exit(2); }
+  if (!v) {
+    console.error(`${name} needs a value`);
+    process.exit(2);
+  }
   args.splice(i, 2);
   return v;
 };

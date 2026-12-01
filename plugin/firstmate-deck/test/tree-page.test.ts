@@ -16,25 +16,46 @@ function rig(extra: (state: string) => void = () => {}) {
   mkdirSync(join(state, "projects", "lh"), { recursive: true });
   mkdirSync(join(state, "tasks", "g"), { recursive: true });
   writeFileSync(join(state, "projects", "lh", "project.json"), JSON.stringify({ title: "Longitude" }));
-  const t = (id: string, x: object = {}) => ({ id, intent: `do ${id}`, title: id.toUpperCase(), state: "active", since: "2026-10-21T09:00:00Z", project: "lh", shape: "ship", asks: [], ...x });
-  writeFileSync(join(state, "fleet.json"), JSON.stringify({ version: 2, tasks: [
-    t("g", { kind: "group", shape: "scout", title: "Iter 05" }),
-    t("c1", { parent: "g", title: "PR one", asks: [{ id: "a1", text: "Pick a layout", since: "2026-10-21T09:30:00Z", options: ["A", "B"] }] }),
-    t("c2", { parent: "g", title: "PR two" }),
-    t("sub", { kind: "group", shape: "scout", parent: "g", title: "Memory" }),
-    t("c3", { parent: "sub", title: "Design" }),
-    t("solo", { title: "Loose task" }),
-  ] }));
-  writeFileSync(join(state, "fleet-archive.jsonl"), JSON.stringify({ id: "old", parent: "g", title: "Old PR", state: "done", outcome: "done", project: "lh", since: "2026-10-20T09:00:00Z" }) + "\n");
+  const t = (id: string, x: object = {}) => ({
+    id,
+    intent: `do ${id}`,
+    title: id.toUpperCase(),
+    state: "active",
+    since: "2026-10-21T09:00:00Z",
+    project: "lh",
+    shape: "ship",
+    asks: [],
+    ...x,
+  });
+  writeFileSync(
+    join(state, "fleet.json"),
+    JSON.stringify({
+      version: 2,
+      tasks: [
+        t("g", { kind: "group", shape: "scout", title: "Iter 05" }),
+        t("c1", { parent: "g", title: "PR one", asks: [{ id: "a1", text: "Pick a layout", since: "2026-10-21T09:30:00Z", options: ["A", "B"] }] }),
+        t("c2", { parent: "g", title: "PR two" }),
+        t("sub", { kind: "group", shape: "scout", parent: "g", title: "Memory" }),
+        t("c3", { parent: "sub", title: "Design" }),
+        t("solo", { title: "Loose task" }),
+      ],
+    }),
+  );
+  writeFileSync(
+    join(state, "fleet-archive.jsonl"),
+    JSON.stringify({ id: "old", parent: "g", title: "Old PR", state: "done", outcome: "done", project: "lh", since: "2026-10-20T09:00:00Z" }) + "\n",
+  );
   writeFileSync(join(state, "tasks", "g", "card.md"), "Group card text: **BLUF** shipping PR one first.\n");
   extra(state);
   return root;
 }
-const labeled = { c2: [{ id: "ag-2", status: "running", archived: false, createdAt: "2026-10-21T10:00:00Z" }], solo: [{ id: "ag-s", status: "running", archived: false, createdAt: "2026-10-21T10:00:00Z" }] };
+const labeled = {
+  c2: [{ id: "ag-2", status: "running", archived: false, createdAt: "2026-10-21T10:00:00Z" }],
+  solo: [{ id: "ag-s", status: "running", archived: false, createdAt: "2026-10-21T10:00:00Z" }],
+};
 const agents = { "ag-2": { status: "running", stepCount: 1, recent: [] }, "ag-s": { status: "running", stepCount: 1, recent: [] } } as any;
 const opts = { now: new Date("2026-10-21T10:15:30Z"), paseoAgentUrl: (id: string) => `http://paseo.test/agent/${id}`, tickSeconds: 20, labeled };
 const render = (root: string) => renderProject(loadProject(root, "lh"), agents, opts);
-
 
 test("a group is a one-line strip: name, bar, done/total, the asks below it, zoom. No chips, no child table, no child titles", () => {
   const live = drawn(render(rig()));
@@ -45,11 +66,14 @@ test("a group is a one-line strip: name, bar, done/total, the asks below it, zoo
   assert.match(card, /class="gsc"[^>]*>1\/4</);
   assert.match(card, /<span class="gask">1 needs you<\/span>/);
   assert.match(card, /class="gz"[^>]*data-g="g"/);
-  assert.doesNotMatch(card.slice(0, card.indexOf("<details")), /gchip|gchips|<table|PR one|PR two|Old PR|Design/, "no chips, no table, no child titles on the strip");
+  assert.doesNotMatch(
+    card.slice(0, card.indexOf("<details")),
+    /gchip|gchips|<table|PR one|PR two|Old PR|Design/,
+    "no chips, no table, no child titles on the strip",
+  );
   assert.doesNotMatch(card, /<table|gchip/);
   assert.match(card, /<details class="cnotes gnote"[^>]*><summary>Notes<\/summary>[^]*Group card text:/, "the group's own text stays one click away");
 });
-
 
 test("groups are not stage cards: Needs you is one flat list first, then the strips, then the other lanes", () => {
   const live = drawn(render(rig()));
@@ -69,13 +93,31 @@ test("every task has exactly one card in the main view", () => {
 test("in the other lanes a group's tasks sit together under a slim header with their count; ungrouped come first", () => {
   const root = rig((state) => {
     const f = JSON.parse(readFileSync(join(state, "fleet.json"), "utf8"));
-    f.tasks.push({ id: "c4", intent: "x", title: "PR four", state: "active", since: "2026-10-21T09:00:00Z", project: "lh", shape: "ship", asks: [], parent: "g" });
+    f.tasks.push({
+      id: "c4",
+      intent: "x",
+      title: "PR four",
+      state: "active",
+      since: "2026-10-21T09:00:00Z",
+      project: "lh",
+      shape: "ship",
+      asks: [],
+      parent: "g",
+    });
     writeFileSync(join(state, "fleet.json"), JSON.stringify(f));
   });
-  const live = drawn(renderProject(loadProject(root, "lh"), { ...agents, "ag-4": { status: "running", stepCount: 1, recent: [] } } as any, { ...opts, labeled: { ...labeled, c4: [{ id: "ag-4", status: "running", archived: false, createdAt: "2026-10-21T10:00:00Z" }] } }));
+  const live = drawn(
+    renderProject(loadProject(root, "lh"), { ...agents, "ag-4": { status: "running", stepCount: 1, recent: [] } } as any, {
+      ...opts,
+      labeled: { ...labeled, c4: [{ id: "ag-4", status: "running", archived: false, createdAt: "2026-10-21T10:00:00Z" }] },
+    }),
+  );
   const lane = live.slice(live.indexOf('id="g-running"'), live.indexOf("</section>", live.indexOf('id="g-running"')));
   assert.ok(lane.indexOf('id="t-solo"') < lane.indexOf('class="gh"'), "ungrouped first");
-  assert.match(lane, /<div class="gh" data-gh="g" data-in="g" data-quiet="0"[^>]*><button[^>]*aria-expanded="true"[^>]*>[^]*?<span class="ghn">Iter 05<\/span><\/button><span class="gn">2<\/span>/);
+  assert.match(
+    lane,
+    /<div class="gh" data-gh="g" data-in="g" data-quiet="0"[^>]*><button[^>]*aria-expanded="true"[^>]*>[^]*?<span class="ghn">Iter 05<\/span><\/button><span class="gn">2<\/span>/,
+  );
   assert.equal(lane.split('class="gh"').length - 1, 1, "one header for the run");
   assert.ok(lane.indexOf('class="gh"') < lane.indexOf('id="t-c2"') && lane.indexOf('id="t-c2"') < lane.indexOf('id="t-c4"'));
 });
@@ -84,8 +126,22 @@ test("a group's strip never lists its done or parked children; in Done and Parke
   const root = rig((state) => {
     const f = JSON.parse(readFileSync(join(state, "fleet.json"), "utf8"));
     const lines: string[] = [];
-    for (let i = 1; i <= 14; i++) lines.push(JSON.stringify({ id: `d${i}`, parent: "g", title: `Finished ${i}`, state: "done", outcome: "done", project: "lh", since: "2026-10-20T09:00:00Z" }));
-    for (let i = 1; i <= 4; i++) f.tasks.push({ id: `p${i}`, intent: "x", title: `Parked ${i}`, state: "parked", since: "2026-10-21T09:00:00Z", project: "lh", shape: "ship", asks: [], parent: "g" });
+    for (let i = 1; i <= 14; i++)
+      lines.push(
+        JSON.stringify({ id: `d${i}`, parent: "g", title: `Finished ${i}`, state: "done", outcome: "done", project: "lh", since: "2026-10-20T09:00:00Z" }),
+      );
+    for (let i = 1; i <= 4; i++)
+      f.tasks.push({
+        id: `p${i}`,
+        intent: "x",
+        title: `Parked ${i}`,
+        state: "parked",
+        since: "2026-10-21T09:00:00Z",
+        project: "lh",
+        shape: "ship",
+        asks: [],
+        parent: "g",
+      });
     writeFileSync(join(state, "fleet.json"), JSON.stringify(f));
     writeFileSync(join(state, "fleet-archive.jsonl"), lines.join("\n") + "\n");
   });
@@ -110,17 +166,19 @@ test("a group's strip never lists its done or parked children; in Done and Parke
 test("a child card carries a breadcrumb up to its group and the path it zooms by", () => {
   const live = drawn(render(rig()));
   const c3 = live.slice(live.indexOf('id="t-c3"'), live.indexOf("</article>", live.indexOf('id="t-c3"')));
-  assert.match(c3, /<div class="crumb">Longitude<span class="sep"> › <\/span><a href="#t-g">Iter 05<\/a><span class="sep"> › <\/span><a href="#t-sub">Memory<\/a><\/div>/);
+  assert.match(
+    c3,
+    /<div class="crumb">Longitude<span class="sep"> › <\/span><a href="#t-g">Iter 05<\/a><span class="sep"> › <\/span><a href="#t-sub">Memory<\/a><\/div>/,
+  );
   assert.match(live.slice(live.indexOf('<article class="task'), live.indexOf('id="t-c3"') + 80), /data-in="g sub c3"/);
   const solo = live.slice(live.indexOf('id="t-solo"'), live.indexOf("</article>", live.indexOf('id="t-solo"')));
   assert.doesNotMatch(solo, /crumb|data-in/, "a top-level task is unchanged");
 });
 
-
 test("the navigator's Groups tree lists only groups (nested ones under their parent), never the tasks", () => {
   const live = drawn(render(rig()));
   const tn = live.slice(live.indexOf("data-tn>"), live.indexOf("</div>", live.indexOf('data-k="tree"') + 2000));
-  const tree = tn.slice(tn.indexOf('data-k="tree"'), tn.indexOf('</ul></div>', tn.indexOf('data-k="tree"')));
+  const tree = tn.slice(tn.indexOf('data-k="tree"'), tn.indexOf("</ul></div>", tn.indexOf('data-k="tree"')));
   assert.match(tree, /data-k="tree" data-n="2" data-label="Groups"/);
   assert.match(tree, /data-t="t-g"[^>]*>Iter 05/);
   assert.match(tree, /<ul>[^]*data-t="t-sub"/);
@@ -130,7 +188,13 @@ test("the navigator's Groups tree lists only groups (nested ones under their par
 
 test("a project without groups has no tree section, crumbs or group cards", () => {
   const root = rig();
-  writeFileSync(join(root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [{ id: "solo", intent: "x", state: "active", project: "lh", shape: "ship", asks: [], since: "2026-10-21T09:00:00Z" }] }));
+  writeFileSync(
+    join(root, "state", "fleet.json"),
+    JSON.stringify({
+      version: 2,
+      tasks: [{ id: "solo", intent: "x", state: "active", project: "lh", shape: "ship", asks: [], since: "2026-10-21T09:00:00Z" }],
+    }),
+  );
   writeFileSync(join(root, "state", "fleet-archive.jsonl"), "");
   const live = drawn(render(root));
   assert.doesNotMatch(live, /gcard|class="crumb"|data-k="tree"|data-in=/);
@@ -146,7 +210,6 @@ test("the group's own state is not counted as a needs-you item in the tab count"
   const r = render(rig());
   assert.equal(r.attention.needsYou, 1);
 });
-
 
 test("fold: every strip has a fold control keyed by its group id; the tree has none and leaves have none", () => {
   const live = drawn(render(rig()));
@@ -178,7 +241,6 @@ test("fold: the nav script keeps the fold in a pref and re-applies it after ever
   assert.match(js, /build\(html\)[^]*applyFold\(\)/);
   assert.match(js, /adopt\(\);applyFold\(\);unread/);
 });
-
 
 test("fold: a fold hides tasks only outside Needs you, so an ask is never hidden; cluster headers are toggles kept in prefs", async () => {
   const { navScript } = await import("../server/nav-script.ts");

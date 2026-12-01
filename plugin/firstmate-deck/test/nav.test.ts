@@ -20,10 +20,20 @@ const tpl = drawn(r).slice(drawn(r).indexOf("<div hidden data-tn>"));
 const stages = [...tpl.matchAll(/<div class="tn-st t-(\w+)" data-k="\1" data-n="(\d+)" data-label="([^"]+)"/g)].map((m) => [m[1], +m[2], m[3]]);
 
 test("the template lists every non-empty stage in page order, with its count and label", () => {
-  assert.deepEqual(stages.map((s) => s[0]), ["you", "fm", "running", "blocked", "next", "parked", "done"]);
+  assert.deepEqual(
+    stages.map((s) => s[0]),
+    ["you", "fm", "running", "blocked", "next", "parked", "done"],
+  );
   const groups = [...drawn(r).matchAll(/class="grp" id="g-(\w+)"/g)].map((m) => m[1]).filter((k) => k !== "doneu");
-  assert.deepEqual(stages.map((s) => s[0]), groups, "same stages, same order as the card groups");
-  assert.deepEqual(stages.find((s) => s[0] === "blocked"), ["blocked", 1, "Blocked"]);
+  assert.deepEqual(
+    stages.map((s) => s[0]),
+    groups,
+    "same stages, same order as the card groups",
+  );
+  assert.deepEqual(
+    stages.find((s) => s[0] === "blocked"),
+    ["blocked", 1, "Blocked"],
+  );
 });
 
 test("each task appears in the navigator once, linking to its own card", () => {
@@ -31,7 +41,10 @@ test("each task appears in the navigator once, linking to its own card", () => {
   const cards = [...drawn(r).matchAll(/<article [^>]*class="task[^"]*" id="(t-[^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual([...links].sort(), [...cards].sort());
   assert.equal(new Set(links).size, links.length);
-  assert.equal(stages.reduce((n, s) => n + (s[1] as number), 0), links.length);
+  assert.equal(
+    stages.reduce((n, s) => n + (s[1] as number), 0),
+    links.length,
+  );
 });
 
 test("titles are escaped in the text and the title attribute", () => {
@@ -81,7 +94,9 @@ test("the navigator stays clickable in Lavish's annotate mode: every part of it 
 });
 
 test("every stage heading carries its own drawn icon, and the fold buttons are labelled icons, not text", () => {
-  const heads = [...tpl.matchAll(/<button class="tn-h" type="button" aria-expanded="true">(<svg class="tn-ic"[^>]*>.*?<\/svg>)<span class="tn-l">/g)].map((m) => m[1]);
+  const heads = [...tpl.matchAll(/<button class="tn-h" type="button" aria-expanded="true">(<svg class="tn-ic"[^>]*>.*?<\/svg>)<span class="tn-l">/g)].map(
+    (m) => m[1],
+  );
   assert.equal(heads.length, stages.length);
   assert.equal(new Set(heads).size, heads.length, "no two stages share an icon");
   assert.match(r.page, /id="tn-open"[^>]*aria-label="Show task titles"[^>]*><svg class="tn-ic"/);

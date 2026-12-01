@@ -93,17 +93,7 @@ export function openPage(url: string, nav?: { navigation?: Navigation; workspace
   openExternalUrl(url).catch(() => {});
 }
 
-export function Button({
-  label,
-  onPress,
-  theme,
-  disabled,
-}: {
-  label: string;
-  onPress: () => void;
-  theme: PluginHostProps["theme"];
-  disabled?: boolean;
-}) {
+export function Button({ label, onPress, theme, disabled }: { label: string; onPress: () => void; theme: PluginHostProps["theme"]; disabled?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -118,9 +108,7 @@ export function Button({
         backgroundColor: disabled ? theme.colors.surface2 : theme.colors.accent,
       }}
     >
-      <Text style={{ color: disabled ? theme.colors.foregroundMuted : theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>
-        {label}
-      </Text>
+      <Text style={{ color: disabled ? theme.colors.foregroundMuted : theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>{label}</Text>
     </Pressable>
   );
 }

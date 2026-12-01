@@ -14,7 +14,10 @@ test("feedback batch (real lavish-axi 0.1.90 output) decodes to prompts", async 
   assert.equal(o.prompts.length, 2);
   assert.deepEqual(
     o.prompts.map((p) => [p.prompt, p.selector, p.tag, p.text]),
-    [["Is this right?", "#t-ab-gap > span", "span", "gap"], ["Add detail", "section#endpoints > p", "p", "hi"]],
+    [
+      ["Is this right?", "#t-ab-gap > span", "span", "gap"],
+      ["Add detail", "section#endpoints > p", "p", "hi"],
+    ],
   );
 });
 
@@ -35,7 +38,10 @@ test("ended with a final prompt: prompts kept, ended true", async () => {
   assert.equal(o.kind, "ended");
   assert.equal(o.ended, true);
   assert.equal(o.endedBy, "user");
-  assert.deepEqual(o.prompts.map((p) => p.prompt), ["final words"]);
+  assert.deepEqual(
+    o.prompts.map((p) => p.prompt),
+    ["final words"],
+  );
 });
 
 test("ended without prompts", async () => {

@@ -14,9 +14,19 @@ for (const f of ["fleet.json", "fleet-archive.jsonl", "tasks", "assets", "projec
   const src = join(from, "state", f);
   if (existsSync(src)) cpSync(src, join(data, "state", f), { recursive: true, filter: (s) => !s.endsWith(".tmp") && !s.endsWith(".lock") });
 }
-const edit = (file: string, change: (j: any) => void) => { const p = join(data, "state/projects/longitudehealth", file); const j = JSON.parse(readFileSync(p, "utf8")); change(j); writeFileSync(p, JSON.stringify(j, null, 2) + "\n"); };
-edit("project.json", (j) => { j.repo = ""; });
-edit("page.json", (j) => { for (const k of ["lavishUrl", "lavishPort", "lavishStateDir", "pluginRoot", "canvasUrl", "canvasDir", "openRows"]) delete j[k]; j.session = "open"; });
+const edit = (file: string, change: (j: any) => void) => {
+  const p = join(data, "state/projects/longitudehealth", file);
+  const j = JSON.parse(readFileSync(p, "utf8"));
+  change(j);
+  writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
+};
+edit("project.json", (j) => {
+  j.repo = "";
+});
+edit("page.json", (j) => {
+  for (const k of ["lavishUrl", "lavishPort", "lavishStateDir", "pluginRoot", "canvasUrl", "canvasDir", "openRows"]) delete j[k];
+  j.session = "open";
+});
 const css = await fetch("http://127.0.0.1:6790/api/fm/css?theme=light").then((r) => r.text());
 writeFileSync(join(DIR, "canvas.css"), css);
 console.log("copied", from, "->", data);

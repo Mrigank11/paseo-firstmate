@@ -12,7 +12,8 @@ const view = (titles: Record<string, string>, body: Record<string, string> = {},
   groups: [{ k: "running", label: "Running", ids: Object.keys(titles) }],
   cards: Object.fromEntries(Object.entries(titles).map(([id, t]) => [id, card(id, t)])),
   bodies: Object.fromEntries(Object.keys(titles).map((id) => [id, { slots: { canvas: body[id] ?? "x" }, css: "" }])),
-  css: ".c{}", ...over,
+  css: ".c{}",
+  ...over,
 });
 const ui = (o: Record<string, number> = {}, r: Record<string, string> = {}): UiState => ({ o, r });
 const NOW = new Date("2026-11-27T10:00:00Z");
@@ -64,7 +65,9 @@ test("a task that left is in gone; one that came back is a card again; moved gro
 test("a body that changed moves its hash but no card; one that did not keeps its hash", () => {
   const f = new Feed();
   f.update(view({ a: "A", b: "B" }, { a: "1", b: "1" }), ui(), NOW);
-  const from = f.seq, a = f.body("a")!.hash, b = f.body("b")!.hash;
+  const from = f.seq,
+    a = f.body("a")!.hash,
+    b = f.body("b")!.hash;
   assert.equal(f.update(view({ a: "A", b: "B" }, { a: "2", b: "1" }), ui(), NOW), true);
   assert.notEqual(f.body("a")!.hash, a);
   assert.equal(f.body("b")!.hash, b);

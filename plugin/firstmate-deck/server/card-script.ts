@@ -8,7 +8,15 @@ import { ICON, svg } from "./icons.ts";
 import { RECENT, type Body, type Card, type DeltaMsg, type GroupList, type SnapMsg, type Globals } from "./view.ts";
 import type { UiState } from "./marks.ts";
 
-const NAV_ICONS = { you: svg(ICON.you), fm: svg(ICON.fm), running: svg(ICON.running), blocked: svg(ICON.blocked), next: svg(ICON.next), parked: svg(ICON.parked), done: svg(ICON.done) };
+const NAV_ICONS = {
+  you: svg(ICON.you),
+  fm: svg(ICON.fm),
+  running: svg(ICON.running),
+  blocked: svg(ICON.blocked),
+  next: svg(ICON.next),
+  parked: svg(ICON.parked),
+  done: svg(ICON.done),
+};
 
 export const CARD_JS = String.raw`
 var FD_RECENT=__RECENT__,FD_ICONS=__ICONS__,FD_MORE=__MORE__,FD_DOWN=__DOWN__;
@@ -150,19 +158,33 @@ const icons = { ...NAV_ICONS, down: svg(ICON.down) };
 const lit = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /** The source the page inlines. */
-export const cardScript = (): string => CARD_JS
-  .replace("__RECENT__", () => String(RECENT))
-  .replace("__ICONS__", () => lit(icons))
-  .replace("__MORE__", () => lit(MORE))
-  .replace("__DOWN__", () => lit(DOWN));
+export const cardScript = (): string =>
+  CARD_JS.replace("__RECENT__", () => String(RECENT))
+    .replace("__ICONS__", () => lit(icons))
+    .replace("__MORE__", () => lit(MORE))
+    .replace("__DOWN__", () => lit(DOWN));
 
-export type DrawState = { S: Record<string, unknown>; R?: Record<string, string>; Q?: Record<string, { opt: string }>; held: boolean; body: Body | null; focus?: boolean };
+export type DrawState = {
+  S: Record<string, unknown>;
+  R?: Record<string, string>;
+  Q?: Record<string, { opt: string }>;
+  held: boolean;
+  body: Body | null;
+  focus?: boolean;
+};
 export type Model = { epoch: string; seq: number; at: string; globals: Globals; groups: GroupList[]; cards: Record<string, Card>; css: string };
 export type Draw = {
-  fdTrail(t: unknown): string; fdRecap(r: unknown): string; fdChip(c: string): string; fdCanvas(v: unknown, x: DrawState): string; fdInside(c: Card, x: DrawState): string; fdCardHtml(c: Card, x: DrawState): string;
+  fdTrail(t: unknown): string;
+  fdRecap(r: unknown): string;
+  fdChip(c: string): string;
+  fdCanvas(v: unknown, x: DrawState): string;
+  fdInside(c: Card, x: DrawState): string;
+  fdCardHtml(c: Card, x: DrawState): string;
   fdListHtml(m: Pick<Model, "globals" | "groups" | "cards">, ui: { S?: Record<string, unknown>; R?: UiState["r"]; card(id: string): DrawState }): string;
   fdNavHtml(m: Pick<Model, "groups" | "cards">): string;
-  fdModel(): Model; fdApply(m: Model, msg: SnapMsg | DeltaMsg): { cards: string[]; gone: string[] } | null; fdTouch(list: string[], id: string): { list: string[]; out: string[] };
+  fdModel(): Model;
+  fdApply(m: Model, msg: SnapMsg | DeltaMsg): { cards: string[]; gone: string[] } | null;
+  fdTouch(list: string[], id: string): { list: string[]; out: string[] };
 };
 
 const NAMES = ["fdTrail", "fdRecap", "fdChip", "fdCanvas", "fdInside", "fdCardHtml", "fdListHtml", "fdNavHtml", "fdModel", "fdApply", "fdTouch"];

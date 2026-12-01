@@ -1,0 +1,4 @@
+{
+  "printWidth": 160,
+  "ignorePatterns": ["**/*.md", "server/generated/**", "test/fixtures/**", "package-lock.json", "node_modules/**"]
+}

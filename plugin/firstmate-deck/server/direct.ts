@@ -46,7 +46,8 @@ const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 /** What the crew is told. The last line is the way back: a comment outside its brief goes to the first mate through the finish gate. */
 export function crewMessage(task: string, e: Said, title?: string): string {
   const head = (what: string) => `## Captain ${what} on your card · ${task}${title ? ` · "${oneLine(title).slice(0, 80)}"` : ""}`;
-  const back = "If this is outside your brief (new work, a merge, a deploy, spend), do not act on it: end your turn with `BLOCKED: out-of-scope` and quote it, and the first mate takes it from there.";
+  const back =
+    "If this is outside your brief (new work, a merge, a deploy, spend), do not act on it: end your turn with `BLOCKED: out-of-scope` and quote it, and the first mate takes it from there.";
   if (e.choice) {
     const q = e.choice.askText ? ` for "${oneLine(e.choice.askText).slice(0, 200)}"` : "";
     return [head("pick"), `The captain picked "${oneLine(e.choice.option)}"${q} on the page.`, back].join("\n");

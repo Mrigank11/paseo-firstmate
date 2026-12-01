@@ -9,13 +9,28 @@ export class El {
   text = "";
   tagName: string;
   attrs: Record<string, string>;
-  constructor(tagName: string, attrs: Record<string, string> = {}) { this.tagName = tagName; this.attrs = attrs; }
-  get id(): string { return this.attrs.id ?? ""; }
-  setAttribute(k: string, v: string): void { this.attrs[k] = v; }
-  getAttribute(k: string): string | null { return k in this.attrs ? this.attrs[k] : null; }
-  get innerText(): string { return (this.text + this.children.map((c) => c.innerText).join(" ")).replace(/\s+/g, " ").trim(); }
-  get textContent(): string { return this.innerText; }
-  all(): El[] { return this.children.flatMap((c) => [c, ...c.all()]); }
+  constructor(tagName: string, attrs: Record<string, string> = {}) {
+    this.tagName = tagName;
+    this.attrs = attrs;
+  }
+  get id(): string {
+    return this.attrs.id ?? "";
+  }
+  setAttribute(k: string, v: string): void {
+    this.attrs[k] = v;
+  }
+  getAttribute(k: string): string | null {
+    return k in this.attrs ? this.attrs[k] : null;
+  }
+  get innerText(): string {
+    return (this.text + this.children.map((c) => c.innerText).join(" ")).replace(/\s+/g, " ").trim();
+  }
+  get textContent(): string {
+    return this.innerText;
+  }
+  all(): El[] {
+    return this.children.flatMap((c) => [c, ...c.all()]);
+  }
 }
 
 export function parse(html: string): El {
@@ -24,11 +39,18 @@ export function parse(html: string): El {
   const re = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html))) {
-    if (m[5] !== undefined) { stack[stack.length - 1].text += m[5]; continue; }
+    if (m[5] !== undefined) {
+      stack[stack.length - 1].text += m[5];
+      continue;
+    }
     if (!m[2]) continue;
     const name = m[2].toLowerCase();
     if (m[1]) {
-      for (let i = stack.length - 1; i > 0; i--) if (stack[i].tagName.toLowerCase() === name) { stack.length = i; break; }
+      for (let i = stack.length - 1; i > 0; i--)
+        if (stack[i].tagName.toLowerCase() === name) {
+          stack.length = i;
+          break;
+        }
       continue;
     }
     const attrs: Record<string, string> = {};

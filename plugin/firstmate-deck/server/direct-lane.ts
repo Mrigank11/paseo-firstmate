@@ -24,7 +24,10 @@ const GONE: CrewState = { ok: false, why: "crew gone" };
 /** The entry as it is stored: its route, the note when the crew could not have it, the prefix taken off the text. */
 export function planEntry(e: InboxEntry, d: LaneDeps): InboxEntry {
   if (e.stale) return e;
-  let task: string | undefined, kind: Kind, text = e.text, prefix: "crew" | "fm" | undefined;
+  let task: string | undefined,
+    kind: Kind,
+    text = e.text,
+    prefix: "crew" | "fm" | undefined;
   if (e.choice) {
     task = e.choice.task;
     kind = e.choice.ask.startsWith("c-") ? "canvas-pick" : "ask-pick";
@@ -66,15 +69,31 @@ export const relayKeyFile = (env: NodeJS.ProcessEnv = process.env): string =>
   env.AGENT_CANVAS_KEY_FILE || join(env.PASEO_HOME || join(homedir(), ".paseo"), "agent-canvas", "relay.key");
 
 /** Answer a canvas question the way `bin/page canvas-answer` does: agent-canvas /api/fm/deliver, with the relay key. Throws on any refusal. */
-export async function deliverCanvasPick(base: string, keyFile: string, agentId: string, askId: string, value: string, fetchFn: typeof fetch = fetch): Promise<void> {
+export async function deliverCanvasPick(
+  base: string,
+  keyFile: string,
+  agentId: string,
+  askId: string,
+  value: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<void> {
   const key = readFileSync(keyFile, "utf8").trim();
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 10_000);
   try {
-    const r = await fetchFn(`${base.replace(/\/+$/, "")}/api/fm/deliver`, { method: "POST", headers: { "content-type": "application/json", "x-canvas-key": key }, body: JSON.stringify({ agentId, askId, value }), signal: ac.signal });
+    const r = await fetchFn(`${base.replace(/\/+$/, "")}/api/fm/deliver`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-canvas-key": key },
+      body: JSON.stringify({ agentId, askId, value }),
+      signal: ac.signal,
+    });
     const text = await r.text();
     let body: any = {};
-    try { body = JSON.parse(text); } catch {}
+    try {
+      body = JSON.parse(text);
+    } catch {}
     if (!r.ok || body?.ok === false) throw new Error(`agent-canvas refused (${r.status}): ${body?.error ?? text.slice(0, 120)}`);
-  } finally { clearTimeout(t); }
+  } finally {
+    clearTimeout(t);
+  }
 }

@@ -210,7 +210,6 @@ pre{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:8
 .askbox.raw{border-left:3px solid #f3d5bc;padding-left:10px;margin-top:8px}.cv-down{background:#fef3c7;color:#92400e}
 @media (max-width:560px){.open,.open-pair{margin-left:0}main{padding:18px 14px 60px}nav{margin:12px -14px 0;padding:8px 14px}h1{font-size:20px}.tt{flex-direction:column;gap:4px}.s-you{padding:12px}.tw table{min-width:480px}}`;
 
-
 export const CSS = scaleText(BASE);
 
 /**

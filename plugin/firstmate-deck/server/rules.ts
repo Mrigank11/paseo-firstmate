@@ -123,7 +123,9 @@ export function realPathLoose(p: string): string {
     cur = up;
   }
   let base = cur;
-  try { base = realpathSync(cur); } catch {}
+  try {
+    base = realpathSync(cur);
+  } catch {}
   return join(base, ...parts);
 }
 
@@ -148,12 +150,14 @@ const SAFE_TASK = /^[A-Za-z0-9][\w.-]*$/;
 function expand(t: string, ctx: RuleContext, worktree: string | null): string | null {
   if (t.includes("$WORKTREE") && !worktree) return null;
   if (t.includes("$TASK") && !SAFE_TASK.test(ctx.task)) return null;
-  return t.replaceAll("$WORKTREE", worktree ?? "").replaceAll("$ROOT", ctx.root).replaceAll("$TASK", ctx.task);
+  return t
+    .replaceAll("$WORKTREE", worktree ?? "")
+    .replaceAll("$ROOT", ctx.root)
+    .replaceAll("$TASK", ctx.task);
 }
 
 // Flags that make an otherwise read-only allowlisted command write or run something.
 const DANGEROUS_FLAG = /(^|\s)--(output|exec|ext-diff|open-files-in-pager|pre|pre-glob)(=|\s|$)/;
-
 
 // ---------- shell commands ----------
 
@@ -222,8 +226,11 @@ export function splitShell(cmd: string): { segments: Segment[] } | { error: stri
     } else if (c === "#" && cur === null) {
       return { error: "comment" };
     } else if (c === "&") {
-      if (cmd[i + 1] === "&") { const e = endSegment(); if (e) return { error: e }; i += 2; }
-      else if (cmd[i + 1] === ">") return { error: "&> redirection" };
+      if (cmd[i + 1] === "&") {
+        const e = endSegment();
+        if (e) return { error: e };
+        i += 2;
+      } else if (cmd[i + 1] === ">") return { error: "&> redirection" };
       else return { error: "background job" };
     } else if (c === "|") {
       const e = endSegment();
@@ -286,8 +293,12 @@ export function normalizeSegment(words: readonly string[], sh: Rules["shell"]): 
       const m = re.exec(joined);
       if (!m || m.index !== 0 || !m[0].length) continue;
       // the match must end on a word boundary: count whole words consumed
-      let used = 0, len = 0;
-      while (used < w.length && len < m[0].length) { len += quoteWord(w[used]).length + 1; used++; }
+      let used = 0,
+        len = 0;
+      while (used < w.length && len < m[0].length) {
+        len += quoteWord(w[used]).length + 1;
+        used++;
+      }
       if (len !== m[0].length) continue;
       w = w.slice(used);
       moved = true;
@@ -321,7 +332,8 @@ function classifyShell(rules: Rules, cmd: string, ctx: RuleContext): Classificat
   const hits: string[] = [];
   for (const seg of parsed.segments) {
     for (const r of seg.redirects) {
-      if (/[*?[\]{}]/.test(r.target) || r.target.startsWith("~") || r.target === "") return esc(`redirect target ${JSON.stringify(r.target)} is not a plain path`);
+      if (/[*?[\]{}]/.test(r.target) || r.target.startsWith("~") || r.target === "")
+        return esc(`redirect target ${JSON.stringify(r.target)} is not a plain path`);
       if (r.target === "/dev/null") continue;
       const w = writeAllowed(rules, ctx, r.target);
       if (!w.ok) return esc(ctx.remote ? `redirect to ${w.target} on another host cannot be checked` : `redirect to ${w.target} outside writeWithin`);
@@ -362,9 +374,13 @@ export function classify(rules: Rules, req: PermissionRequestLike, ctx: RuleCont
       return classifyShell(rules, typeof d.command === "string" ? d.command : "", ctx);
     case "fetch": {
       let host = "";
-      try { host = new URL(String(d.url)).hostname; } catch {}
+      try {
+        host = new URL(String(d.url)).hostname;
+      } catch {}
       if (ctx.remote && LOOPBACK.test(host)) return { decision: "escalate", rule: `fetch: ${host} is the other host's own machine` };
-      return host && rules.fetchHosts.includes(host) ? { decision: "allow", rule: `fetch:${host}` } : { decision: "escalate", rule: `fetch: host ${host || "?"} not in fetchHosts` };
+      return host && rules.fetchHosts.includes(host)
+        ? { decision: "allow", rule: `fetch:${host}` }
+        : { decision: "escalate", rule: `fetch: host ${host || "?"} not in fetchHosts` };
     }
     default:
       return { decision: "escalate", rule: `detail:${d.type} has no rule` };
@@ -374,7 +390,19 @@ export function classify(rules: Rules, req: PermissionRequestLike, ctx: RuleCont
 /** A one-line description of a request, for the log and the wake message. */
 export function summarize(req: PermissionRequestLike): string {
   const d = req.detail as Record<string, unknown> | undefined;
-  const pick = d ? (typeof d.command === "string" ? d.command : typeof d.filePath === "string" ? d.filePath : typeof d.url === "string" ? d.url : typeof d.query === "string" ? d.query : "") : "";
+  const pick = d
+    ? typeof d.command === "string"
+      ? d.command
+      : typeof d.filePath === "string"
+        ? d.filePath
+        : typeof d.url === "string"
+          ? d.url
+          : typeof d.query === "string"
+            ? d.query
+            : ""
+    : "";
   const text = pick || req.title || req.name;
-  return redact(`${d?.type ?? req.kind}: ${text}`).replace(/\s+/g, " ").slice(0, 240);
+  return redact(`${d?.type ?? req.kind}: ${text}`)
+    .replace(/\s+/g, " ")
+    .slice(0, 240);
 }

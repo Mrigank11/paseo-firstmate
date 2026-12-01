@@ -94,14 +94,28 @@ export class CliPort implements PaseoPort {
     const args = o.label && o.label.includes("=") ? ["ls", "-g", "--background", "--label", o.label, "--json"] : ["ls", "-g", "--background", "--json"];
     const rows: any[] = JSON.parse((await this.exec(args)) || "[]");
     const others = o.local ? [] : await this.otherHosts(o, new Set(rows.map((a) => String(a.id))));
-    const mine = await Promise.all(rows.map(async (a): Promise<PortAgent> => {
-      let createdAt: string | null = null;
-      // only a choice between several labelled agents needs the age, so only then pay for `inspect`
-      if (o.label && rows.length + others.length > 1) {
-        try { createdAt = JSON.parse(await this.exec(["inspect", a.id, "--json"])).CreatedAt || null; } catch {}
-      }
-      return { id: String(a.id), status: String(a.status), labels: a.labels ?? {}, createdAt, updatedAt: null, model: null, thinking: null, title: a.name ?? null, archived: false };
-    }));
+    const mine = await Promise.all(
+      rows.map(async (a): Promise<PortAgent> => {
+        let createdAt: string | null = null;
+        // only a choice between several labelled agents needs the age, so only then pay for `inspect`
+        if (o.label && rows.length + others.length > 1) {
+          try {
+            createdAt = JSON.parse(await this.exec(["inspect", a.id, "--json"])).CreatedAt || null;
+          } catch {}
+        }
+        return {
+          id: String(a.id),
+          status: String(a.status),
+          labels: a.labels ?? {},
+          createdAt,
+          updatedAt: null,
+          model: null,
+          thinking: null,
+          title: a.name ?? null,
+          archived: false,
+        };
+      }),
+    );
     return [...mine, ...others];
   }
 
@@ -110,8 +124,9 @@ export class CliPort implements PaseoPort {
     const read = await this.remote();
     const i = o.label?.indexOf("=") ?? -1;
     const [key, value] = !o.label ? ["", null] : i < 0 ? [o.label, null] : [o.label.slice(0, i), o.label.slice(i + 1)];
-    return [...read.records.map(toPortAgent), ...read.others].filter((a) =>
-      !here.has(a.id) && (o.includeArchived || !a.archived) && (!key || (a.labels[key] !== undefined && (value === null || a.labels[key] === value))));
+    return [...read.records.map(toPortAgent), ...read.others].filter(
+      (a) => !here.has(a.id) && (o.includeArchived || !a.archived) && (!key || (a.labels[key] !== undefined && (value === null || a.labels[key] === value))),
+    );
   }
 
   /** The other host our agent `id` is known to live on, from a listing or from the store (both hold only ours). */
@@ -165,7 +180,10 @@ export class CliPort implements PaseoPort {
     let log: string[] = [];
     // reading a log loads (resumes) an unloaded agent on its host, so a closed one's is not asked for
     const shut = host.length > 0 && String(meta.Status ?? "").toLowerCase() === "closed";
-    if (!shut) try { log = (await this.exec(["logs", id, ...host])).split("\n"); } catch {}
+    if (!shut)
+      try {
+        log = (await this.exec(["logs", id, ...host])).split("\n");
+      } catch {}
     const steps = log.map(parseStep).filter((x): x is [string, string] => !!x);
     return {
       status: (meta.Archived ? "archived" : String(meta.Status ?? "unknown").toLowerCase()) as AgentView["status"],
@@ -202,8 +220,14 @@ export class CliPort implements PaseoPort {
       // see agentView: no log of a closed agent on another host
       const log = host.length > 0 && status === "closed" ? [] : (await this.exec(["logs", id, "--tail", "40", ...host])).split("\n");
       let from = 0;
-      log.forEach((l, i) => { if (l.startsWith("[")) from = i + 1; });
-      const finalLine = log.slice(from).reverse().find((l) => l.startsWith("DONE:") || l.startsWith("BLOCKED:")) ?? null;
+      log.forEach((l, i) => {
+        if (l.startsWith("[")) from = i + 1;
+      });
+      const finalLine =
+        log
+          .slice(from)
+          .reverse()
+          .find((l) => l.startsWith("DONE:") || l.startsWith("BLOCKED:")) ?? null;
       return { status, updatedAt: meta.UpdatedAt ?? null, parentAgentId: meta.ParentAgentId ?? null, finalLine: redacted(finalLine ?? undefined) ?? null };
     });
   }

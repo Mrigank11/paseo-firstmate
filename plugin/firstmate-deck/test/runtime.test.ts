@@ -15,11 +15,17 @@ import { drawnView } from "./bodies.ts";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(cond: () => boolean, ms = 3000) {
   const t0 = Date.now();
-  while (!cond()) { if (Date.now() - t0 > ms) throw new Error("timeout"); await sleep(10); }
+  while (!cond()) {
+    if (Date.now() - t0 > ms) throw new Error("timeout");
+    await sleep(10);
+  }
 }
 /** The data the deck last published for a page (what its open tabs are sent), and that data drawn the way the browser draws it. */
 const viewOf = (d: Deck, p = "demo"): ProjectView | undefined => (d as any).views.get(p);
-const shown = (d: Deck, p = "demo"): string => { const v = viewOf(d, p); return v ? drawnView(v) : ""; };
+const shown = (d: Deck, p = "demo"): string => {
+  const v = viewOf(d, p);
+  return v ? drawnView(v) : "";
+};
 const banner = (d: Deck, p = "demo"): string => viewOf(d, p)?.globals.banner?.text ?? "";
 const feedSeq = (d: Deck, p = "demo"): number => (d as any).hub.feeds.get(p)?.seq ?? 0;
 
@@ -43,13 +49,15 @@ function rig(fleet: object, o: { sdk?: boolean; hosts?: FakeHosts; ttlMs?: numbe
     { id: "fm-1", status: "idle", labels: { firstmate: "true" } },
   );
   // the registry no longer names a task's agent: Paseo does, by label. A test fleet's `agentId` (ignored by the plugin) says which fake agent to label.
-  for (const t of (fleet as any).tasks) if (t.agentId && fw.agents.get(t.agentId)) fw.agents.get(t.agentId)!.labels = { "fm.task": t.id, "fm.project": t.project };
+  for (const t of (fleet as any).tasks)
+    if (t.agentId && fw.agents.get(t.agentId)) fw.agents.get(t.agentId)!.labels = { "fm.task": t.id, "fm.project": t.project };
   const cliCalls: string[][] = [];
   const exec = async (args: string[]) => {
     cliCalls.push(args);
     const live = [...fw.agents.values()].filter((a) => !a.archivedAt);
     if (args[0] === "status") return JSON.stringify({ listen: "127.0.0.1:1", serverId: "srv" });
-    if (args[0] === "ls" && args.includes("--label")) return JSON.stringify(live.filter((a) => a.labels?.firstmate === "true").map((a) => ({ id: a.id, status: a.status })));
+    if (args[0] === "ls" && args.includes("--label"))
+      return JSON.stringify(live.filter((a) => a.labels?.firstmate === "true").map((a) => ({ id: a.id, status: a.status })));
     if (args[0] === "ls") return JSON.stringify(live.map((a) => ({ id: a.id, status: a.status })));
     if (args[0] === "inspect") return JSON.stringify({ CreatedAt: fw.agents.get(args[1])?.createdAt ?? "2026-10-21T10:00:00Z" });
     if (args[0] === "send") {
@@ -59,20 +67,45 @@ function rig(fleet: object, o: { sdk?: boolean; hosts?: FakeHosts; ttlMs?: numbe
     }
     throw new Error("unexpected " + args.join(" "));
   };
-  const ports = new PortSelector(new CliPort(exec), () => {}, o.ttlMs === undefined ? undefined : (api) => new SdkPort(api, { root: () => root, ttlMs: o.ttlMs, patienceMs: 100 }));
+  const ports = new PortSelector(
+    new CliPort(exec),
+    () => {},
+    o.ttlMs === undefined ? undefined : (api) => new SdkPort(api, { root: () => root, ttlMs: o.ttlMs, patienceMs: 100 }),
+  );
   if (o.sdk ?? true) ports.capture({ paseo: fakePaseo(fw, o.hosts) }, "test");
   const world = {
-    set status(v: string) { fw.agents.get("ag-1")!.status = v as any; },
-    set sendFails(v: boolean) { fw.sendFails = v; },
-    get sent() { return fw.sent.map((x) => x.text); },
-    set labelled(l: unknown[]) { if (!l.length) fw.agents.get("fm-1")!.labels = {}; },
-    set all(l: { id: string; status: string }[]) { for (const a of l) fw.add({ id: a.id, status: a.status as any }); },
+    set status(v: string) {
+      fw.agents.get("ag-1")!.status = v as any;
+    },
+    set sendFails(v: boolean) {
+      fw.sendFails = v;
+    },
+    get sent() {
+      return fw.sent.map((x) => x.text);
+    },
+    set labelled(l: unknown[]) {
+      if (!l.length) fw.agents.get("fm-1")!.labels = {};
+    },
+    set all(l: { id: string; status: string }[]) {
+      for (const a of l) fw.add({ id: a.id, status: a.status as any });
+    },
   };
-  const mkDeck = (cfg: Record<string, string> = {}) => new Deck({ exec, ports, batchMs: 30, readConfig: async () => ({ root, firstmateLabel: "firstmate=true", ...cfg }), ...o.deck });
+  const mkDeck = (cfg: Record<string, string> = {}) =>
+    new Deck({ exec, ports, batchMs: 30, readConfig: async () => ({ root, firstmateLabel: "firstmate=true", ...cfg }), ...o.deck });
   const deck = mkDeck();
   return {
-    root, pdir, world, fw, cliCalls, ports, deck, mkDeck, page: join(pdir, "page.html"),
-    get rows() { return fw.rows.map((r) => ({ agentId: r.agentId, id: (r.item as any).id as string, data: (r.item as any).data })); },
+    root,
+    pdir,
+    world,
+    fw,
+    cliCalls,
+    ports,
+    deck,
+    mkDeck,
+    page: join(pdir, "page.html"),
+    get rows() {
+      return fw.rows.map((r) => ({ agentId: r.agentId, id: (r.item as any).id as string, data: (r.item as any).data }));
+    },
   };
 }
 const FLEET = { tasks: [{ id: "t1", intent: "do it", state: "active", project: "demo", agentId: "ag-1", shape: "ship" }] };
@@ -84,7 +117,10 @@ test("page.html is rewritten only when the frame itself changes: a change of tas
   assert.match(readFileSync(r.page, "utf8"), /Demo/);
 
   // an untouched file is never rewritten: watch its identity
-  const stamp = () => { const st = statSync(r.page); return `${st.ino}:${st.mtimeMs}`; };
+  const stamp = () => {
+    const st = statSync(r.page);
+    return `${st.ino}:${st.mtimeMs}`;
+  };
   const before = stamp();
   const seq = feedSeq(r.deck);
   await sleep(20);
@@ -106,7 +142,10 @@ test("page.html is rewritten only when the frame itself changes: a change of tas
   writeFileSync(join(r.root, "state", "projects", "demo", "project.json"), JSON.stringify({ title: "Renamed", sections: ["endpoints"] }));
   await r.deck.render("demo");
   assert.notEqual(stamp(), before, "title change: html rewritten");
-  assert.deepEqual(readdirSync(r.pdir).filter((f) => /\.live\.|\.d$/.test(f)), []);
+  assert.deepEqual(
+    readdirSync(r.pdir).filter((f) => /\.live\.|\.d$/.test(f)),
+    [],
+  );
   r.deck.stop();
 });
 
@@ -144,7 +183,10 @@ test("a fleet.json change re-renders the page within a second (watcher + debounc
   await r.deck.render("demo");
   assert.ok(!/Fresh task/.test(shown(r.deck)));
   const t0 = Date.now();
-  writeFileSync(join(r.root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [{ id: "n1", intent: "x", title: "Fresh task", state: "queued", project: "demo" }] }));
+  writeFileSync(
+    join(r.root, "state", "fleet.json"),
+    JSON.stringify({ version: 2, tasks: [{ id: "n1", intent: "x", title: "Fresh task", state: "queued", project: "demo" }] }),
+  );
   await until(() => /Fresh task/.test(shown(r.deck)), 1500);
   assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
   r.deck.stop();
@@ -157,7 +199,10 @@ test("repeated atomic replaces of fleet.json (temp file + rename, like bin/fleet
   const fleet = join(r.root, "state", "fleet.json");
   for (let i = 1; i <= 4; i++) {
     const t0 = Date.now();
-    writeFileSync(fleet + ".tmpXYZ", JSON.stringify({ version: 2, tasks: [{ id: "n1", intent: "x", title: `Round ${i}`, status: "queued", project: "demo" }] }));
+    writeFileSync(
+      fleet + ".tmpXYZ",
+      JSON.stringify({ version: 2, tasks: [{ id: "n1", intent: "x", title: `Round ${i}`, status: "queued", project: "demo" }] }),
+    );
     renameSync(fleet + ".tmpXYZ", fleet);
     await until(() => shown(r.deck).includes(`Round ${i}`), 1500);
     assert.ok(Date.now() - t0 < 1000, `round ${i} took ${Date.now() - t0} ms`);
@@ -180,10 +225,19 @@ test("comments hit the inbox first, then reach the first mate in the exact forma
   const r = rig(FLEET);
   await r.deck.configure();
   r.world.sendFails = true;
-  r.deck.ingest("demo", [{ prompt: "Is this right?", selector: "#t-t1 > span" }, { prompt: "More detail", selector: "section#endpoints > p" }]);
+  r.deck.ingest("demo", [
+    { prompt: "Is this right?", selector: "#t-t1 > span" },
+    { prompt: "More detail", selector: "section#endpoints > p" },
+  ]);
   const inbox = readInbox(join(r.pdir, "inbox.jsonl"));
   assert.equal(inbox.length, 2, "on disk before any delivery attempt");
-  assert.deepEqual(inbox.map((e) => [e.target, e.delivered]), [["t-t1", false], ["endpoints", false]]);
+  assert.deepEqual(
+    inbox.map((e) => [e.target, e.delivered]),
+    [
+      ["t-t1", false],
+      ["endpoints", false],
+    ],
+  );
 
   await until(() => readPageJson(join(r.pdir, "page.json")).banner != null);
   assert.match(readPageJson(join(r.pdir, "page.json")).banner!, /First mate unreachable, 2 comments queued/);
@@ -194,13 +248,19 @@ test("comments hit the inbox first, then reach the first mate in the exact forma
   r.world.sendFails = false;
   await r.deck.flushNow("demo");
   assert.equal(r.world.sent.length, 1);
-  assert.equal(r.world.sent[0], [
-    "## Page comments · demo",
-    `- [t-t1 · "do it"] (${inbox[0].id}) "Is this right?"`,
-    `- [endpoints] (${inbox[1].id}) "More detail"`,
-    'Reply with: bin/page reply demo "<your reply>"',
-  ].join("\n"));
-  assert.deepEqual(readInbox(join(r.pdir, "inbox.jsonl")).map((e) => e.delivered), [true, true]);
+  assert.equal(
+    r.world.sent[0],
+    [
+      "## Page comments · demo",
+      `- [t-t1 · "do it"] (${inbox[0].id}) "Is this right?"`,
+      `- [endpoints] (${inbox[1].id}) "More detail"`,
+      'Reply with: bin/page reply demo "<your reply>"',
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    readInbox(join(r.pdir, "inbox.jsonl")).map((e) => e.delivered),
+    [true, true],
+  );
   const pj = readPageJson(join(r.pdir, "page.json"));
   assert.equal(pj.undelivered, 0);
   assert.ok(pj.lastDelivery);
@@ -209,13 +269,28 @@ test("comments hit the inbox first, then reach the first mate in the exact forma
   assert.equal(r.rows[0].agentId, "fm-1");
   assert.equal(r.rows[0].id, "pc-" + inbox[0].id);
   assert.equal(r.rows[0].data.replied, false);
-  assert.deepEqual(r.rows[0].data.comments, [{ target: "t-t1", text: "Is this right?" }, { target: "endpoints", text: "More detail" }]);
+  assert.deepEqual(r.rows[0].data.comments, [
+    { target: "t-t1", text: "Is this right?" },
+    { target: "endpoints", text: "More detail" },
+  ]);
   r.deck.stop();
 });
 
 test("undelivered inbox entries are re-sent when the plugin starts", async () => {
   const r = rig(FLEET);
-  writeFileSync(join(r.pdir, "inbox.jsonl"), JSON.stringify({ id: "c-old", at: "2026-10-21T09:00:00Z", project: "demo", target: "page", text: "left over", prompt: {}, delivered: false, answered: false }) + "\n");
+  writeFileSync(
+    join(r.pdir, "inbox.jsonl"),
+    JSON.stringify({
+      id: "c-old",
+      at: "2026-10-21T09:00:00Z",
+      project: "demo",
+      target: "page",
+      text: "left over",
+      prompt: {},
+      delivered: false,
+      answered: false,
+    }) + "\n",
+  );
   await r.deck.configure();
   await until(() => r.world.sent.length === 1);
   assert.match(r.world.sent[0], /"left over"/);
@@ -224,16 +299,21 @@ test("undelivered inbox entries are re-sent when the plugin starts", async () =>
 });
 
 test("summary follows the contract shape", async () => {
-  const r = rig({ tasks: [
-    { id: "a", intent: "ask", state: "active", project: "demo", asks: [{ text: "Which?", since: "2026-10-20" }] },
-    { id: "b", intent: "run", state: "active", project: "demo", agentId: "ag-1" },
-    { id: "f", intent: "replied", state: "active", project: "demo", asks: [{ text: "Options?", since: "2026-10-21T09:00:00Z" }] },
-    { id: "c", intent: "later", state: "queued", project: "demo" },
-    { id: "d", intent: "hold", state: "parked", project: "demo" },
-    { id: "e", intent: "fin", state: "done", project: "demo" },
-    { id: "g", intent: "wait", state: "blocked", blocked_on: "Nemath: Trigger Prod API key", project: "demo" },
-  ] });
-  writeFileSync(join(r.pdir, "inbox.jsonl"), JSON.stringify({ id: "c1", at: "2026-10-21T09:05:00Z", project: "demo", target: "t-f#a1", text: "more detail" }) + "\n");
+  const r = rig({
+    tasks: [
+      { id: "a", intent: "ask", state: "active", project: "demo", asks: [{ text: "Which?", since: "2026-10-20" }] },
+      { id: "b", intent: "run", state: "active", project: "demo", agentId: "ag-1" },
+      { id: "f", intent: "replied", state: "active", project: "demo", asks: [{ text: "Options?", since: "2026-10-21T09:00:00Z" }] },
+      { id: "c", intent: "later", state: "queued", project: "demo" },
+      { id: "d", intent: "hold", state: "parked", project: "demo" },
+      { id: "e", intent: "fin", state: "done", project: "demo" },
+      { id: "g", intent: "wait", state: "blocked", blocked_on: "Nemath: Trigger Prod API key", project: "demo" },
+    ],
+  });
+  writeFileSync(
+    join(r.pdir, "inbox.jsonl"),
+    JSON.stringify({ id: "c1", at: "2026-10-21T09:05:00Z", project: "demo", target: "t-f#a1", text: "more detail" }) + "\n",
+  );
   await r.deck.configure();
   await r.deck.render("demo");
   const s = await r.deck.summary();
@@ -267,7 +347,10 @@ test("bin/page reply (inbox.jsonl rewritten from outside) re-renders with 'answe
   r.deck.ingest("demo", [{ prompt: "ping", selector: "#t-t1" }]);
   await until(() => /first mate has it/.test(shown(r.deck)), 1500);
   const f = join(r.pdir, "inbox.jsonl");
-  const rows = readFileSync(f, "utf8").trim().split("\n").map((l) => ({ ...JSON.parse(l), answered: true }));
+  const rows = readFileSync(f, "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => ({ ...JSON.parse(l), answered: true }));
   writeFileSync(join(r.pdir, ".inbox.jsonl.tmp"), rows.map((x) => JSON.stringify(x) + "\n").join(""));
   renameSync(join(r.pdir, ".inbox.jsonl.tmp"), f);
   const t0 = Date.now();
@@ -277,7 +360,18 @@ test("bin/page reply (inbox.jsonl rewritten from outside) re-renders with 'answe
 });
 
 test("an ask-choice prompt is stored with its choice and shows 'You picked' immediately; the message carries it", async () => {
-  const r = rig({ tasks: [{ id: "t1", intent: "x", title: "Pick one", state: "active", project: "demo", asks: [{ text: "Which design?", since: "2026-10-21T09:00:00Z", options: ["A card", "B console"] }] }] });
+  const r = rig({
+    tasks: [
+      {
+        id: "t1",
+        intent: "x",
+        title: "Pick one",
+        state: "active",
+        project: "demo",
+        asks: [{ text: "Which design?", since: "2026-10-21T09:00:00Z", options: ["A card", "B console"] }],
+      },
+    ],
+  });
   await r.deck.configure();
   await r.deck.render("demo");
   assert.match(shown(r.deck), /class="opt"/);
@@ -311,7 +405,10 @@ const ASKS3 = [
   { id: "a2", text: "Which CI provider?", since: "2026-10-21T09:00:00Z", options: ["Buildkite", "Actions"] },
   { id: "a3", text: "Fly or Render?", since: "2026-10-21T09:00:00Z", options: ["Fly", "Render"] },
 ];
-const click = (task: string, ask: string, option: string) => ({ prompt: `Picked: ${option}\n\nContext data:\n${JSON.stringify({ kind: "ask-choice", task, ask, option }, null, 2)}`, selector: `article#t-${task}` });
+const click = (task: string, ask: string, option: string) => ({
+  prompt: `Picked: ${option}\n\nContext data:\n${JSON.stringify({ kind: "ask-choice", task, ask, option }, null, 2)}`,
+  selector: `article#t-${task}`,
+});
 
 test("C1: answering ask 1 does not move a click on ask 2 onto another question", async () => {
   const r = rig(THREE(ASKS3));
@@ -330,7 +427,10 @@ test("C1: answering ask 1 does not move a click on ask 2 onto another question",
   assert.ok(!/You picked/.test(a3) && /Your call:/.test(a3) && /data-opt="Fly"/.test(a3), "'Fly or Render?' is still an open question with live buttons");
   assert.ok(!/id="a-pick-a1"/.test(html), "the answered ask is gone");
   const s = (await r.deck.summary()).projects[0];
-  assert.deepEqual(s.needsYou.map((n) => [n.askId, n.text]), [["a3", "Fly or Render?"]]);
+  assert.deepEqual(
+    s.needsYou.map((n) => [n.askId, n.text]),
+    [["a3", "Fly or Render?"]],
+  );
   assert.equal(readInbox(join(r.pdir, "inbox.jsonl"))[0].target, "t-pick#a2");
   r.deck.stop();
 });
@@ -379,7 +479,13 @@ test("C1: asks without ids (written before ids existed) fall back to their index
 test("C2: a first-mate claim held by a crew agent is ignored (with a log line)", async () => {
   const logs: string[] = [];
   const r = rig({ tasks: [{ id: "t1", intent: "x", state: "active", project: "demo", agentId: "ag-1" }] });
-  const deck = new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, log: (m) => logs.push(m), readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true" }) });
+  const deck = new Deck({
+    exec: async () => "",
+    ports: r.ports,
+    batchMs: 30,
+    log: (m) => logs.push(m),
+    readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true" }),
+  });
   writeFileSync(join(r.root, "state", "firstmate.json"), JSON.stringify({ agentId: "ag-1", claimedAt: "2026-10-21T10:00:00Z" }));
   await deck.configure();
   assert.equal((await deck.summary()).firstmateAgentId, "fm-1", "the labelled non-crew agent wins over the crew claim");
@@ -391,12 +497,20 @@ test("C2: a first-mate claim held by a crew agent is ignored (with a log line)",
 test("C3: a malformed archive line is skipped with a warning; the page still renders", async () => {
   const logs: string[] = [];
   const r = rig({ tasks: [{ id: "t1", intent: "live", state: "active", project: "demo" }] });
-  writeFileSync(join(r.root, "state", "fleet-archive.jsonl"), [
-    JSON.stringify({ id: "old1", intent: "Archived one", state: "done", project: "demo" }),
-    '{"id":"half","project":"demo","stat',
-    JSON.stringify({ id: "old2", intent: "Archived two", state: "failed", project: "demo" }),
-  ].join("\n") + "\n");
-  const deck = new Deck({ exec: async () => "", ports: r.ports, log: (m) => logs.push(m), readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true" }) });
+  writeFileSync(
+    join(r.root, "state", "fleet-archive.jsonl"),
+    [
+      JSON.stringify({ id: "old1", intent: "Archived one", state: "done", project: "demo" }),
+      '{"id":"half","project":"demo","stat',
+      JSON.stringify({ id: "old2", intent: "Archived two", state: "failed", project: "demo" }),
+    ].join("\n") + "\n",
+  );
+  const deck = new Deck({
+    exec: async () => "",
+    ports: r.ports,
+    log: (m) => logs.push(m),
+    readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true" }),
+  });
   await deck.configure();
   await deck.render("demo");
   const html = shown(deck);
@@ -442,11 +556,19 @@ test("C3: with no last good view (plugin just started) a broken fleet.json rende
 });
 
 test("failed tasks are counted as failed, not done, in the summary", async () => {
-  const r = rig({ tasks: [
-    { id: "ok1", intent: "fine", state: "done", project: "demo" },
-    { id: "bad1", intent: "broke", state: "failed", project: "demo" },
-  ] });
-  writeFileSync(join(r.root, "state", "fleet-archive.jsonl"), JSON.stringify({ id: "bad0", intent: "old fail", state: "failed", project: "demo" }) + "\n" + JSON.stringify({ id: "ok0", intent: "old fine", state: "done", project: "demo" }) + "\n");
+  const r = rig({
+    tasks: [
+      { id: "ok1", intent: "fine", state: "done", project: "demo" },
+      { id: "bad1", intent: "broke", state: "failed", project: "demo" },
+    ],
+  });
+  writeFileSync(
+    join(r.root, "state", "fleet-archive.jsonl"),
+    JSON.stringify({ id: "bad0", intent: "old fail", state: "failed", project: "demo" }) +
+      "\n" +
+      JSON.stringify({ id: "ok0", intent: "old fine", state: "done", project: "demo" }) +
+      "\n",
+  );
   await r.deck.configure();
   const c = (await r.deck.summary()).projects[0].counts;
   assert.deepEqual([c.done, c.failed], [2, 2]);
@@ -457,7 +579,9 @@ test("failed tasks are counted as failed, not done, in the summary", async () =>
 });
 
 test("a comment on the ask moves it to 'With the first mate' at once; so does one on the card of a single-ask task (T6)", async () => {
-  const r = rig({ tasks: [{ id: "t1", intent: "x", title: "Pick one", state: "active", project: "demo", asks: [{ text: "Which design?", since: "2026-10-21T09:00:00Z" }] }] });
+  const r = rig({
+    tasks: [{ id: "t1", intent: "x", title: "Pick one", state: "active", project: "demo", asks: [{ text: "Which design?", since: "2026-10-21T09:00:00Z" }] }],
+  });
   await r.deck.configure();
   await r.deck.render("demo");
   r.deck.ingest("demo", [{ prompt: "why so slow?", selector: "article#t-t1 > div.tt" }]);
@@ -486,7 +610,10 @@ test("no claim and no label: delivery fails, comments stay queued, the banner sa
   await r.deck.configure();
   r.deck.ingest("demo", [{ prompt: "hello?", selector: "#t-t1" }]);
   await until(() => readPageJson(join(r.pdir, "page.json")).banner != null);
-  assert.match(readPageJson(join(r.pdir, "page.json")).banner!, /^No first mate claimed this checkout: run bin\/page claim in the first mate's session \(1 comment queued\)$/);
+  assert.match(
+    readPageJson(join(r.pdir, "page.json")).banner!,
+    /^No first mate claimed this checkout: run bin\/page claim in the first mate's session \(1 comment queued\)$/,
+  );
   assert.equal(readInbox(join(r.pdir, "inbox.jsonl"))[0].delivered, false);
   assert.match((await r.deck.summary("demo")).projects[0].banner ?? "", /No first mate claimed/);
   assert.equal(r.world.sent.length, 0);
@@ -516,7 +643,14 @@ test("a root that does not exist is reported, not silently idle", async () => {
 test("configure() is single-flight: overlapping calls collapse into at most one extra run", async () => {
   const r = rig(FLEET);
   let reads = 0;
-  const deck = new Deck({ exec: async () => "[]", readConfig: async () => { reads++; await sleep(20); return { root: r.root, firstmateLabel: "firstmate=true" }; } });
+  const deck = new Deck({
+    exec: async () => "[]",
+    readConfig: async () => {
+      reads++;
+      await sleep(20);
+      return { root: r.root, firstmateLabel: "firstmate=true" };
+    },
+  });
   await Promise.all([deck.configure(), deck.configure(), deck.configure(), deck.configure()]);
   assert.ok(reads <= 2, `read the config ${reads} times`);
   deck.stop();
@@ -537,7 +671,10 @@ test("timeline rows still awaiting a reply survive a plugin reload (kept in page
   const deck2 = r.mkDeck(); // a fresh process: nothing in memory
   await deck2.configure();
   const f = join(r.pdir, "inbox.jsonl");
-  const answered = readFileSync(f, "utf8").trim().split("\n").map((l) => ({ ...JSON.parse(l), answered: true }));
+  const answered = readFileSync(f, "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => ({ ...JSON.parse(l), answered: true }));
   writeFileSync(join(r.pdir, ".inbox.jsonl.tmp"), answered.map((x) => JSON.stringify(x) + "\n").join(""));
   renameSync(join(r.pdir, ".inbox.jsonl.tmp"), f);
   await until(() => r.rows.length === 2, 2000);
@@ -552,12 +689,18 @@ test("an open session is polled through a real child: listener goes ok while the
   const r = rig(FLEET);
   const fake = join(r.root, "lavish-axi", "cli.mjs"); // a poll that blocks like a connected browser's does
   mkdirSync(join(r.root, "lavish-axi"));
-  writeFileSync(fake, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(join(r.root, "poll.pid"))}, String(process.pid)); setTimeout(() => {}, 60000);`);
+  writeFileSync(
+    fake,
+    `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(join(r.root, "poll.pid"))}, String(process.pid)); setTimeout(() => {}, 60000);`,
+  );
   const prev = process.env.LAVISH_AXI_BIN;
   process.env.LAVISH_AXI_BIN = fake;
   try {
     const pjp = join(r.pdir, "page.json");
-    writeFileSync(pjp, JSON.stringify({ lavishUrl: "http://x/session/1", session: "open", listener: "pending", lastRender: null, lastDelivery: null, undelivered: 0 }));
+    writeFileSync(
+      pjp,
+      JSON.stringify({ lavishUrl: "http://x/session/1", session: "open", listener: "pending", lastRender: null, lastDelivery: null, undelivered: 0 }),
+    );
     await r.deck.configure();
     await until(() => readPageJson(pjp).listener === "ok", 4000);
     assert.equal(readPageJson(pjp).pluginRoot, r.root);
@@ -566,9 +709,17 @@ test("an open session is polled through a real child: listener goes ok while the
     assert.doesNotThrow(() => process.kill(childPid, 0), "poll child alive");
     // the captain ends the session elsewhere: the plugin stops polling and the child goes away
     writeFileSync(pjp, JSON.stringify({ ...readPageJson(pjp), session: "ended" }));
-    await until(() => { try { process.kill(childPid, 0); return false; } catch { return true; } }, 4000);
+    await until(() => {
+      try {
+        process.kill(childPid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    }, 4000);
   } finally {
-    if (prev === undefined) delete process.env.LAVISH_AXI_BIN; else process.env.LAVISH_AXI_BIN = prev;
+    if (prev === undefined) delete process.env.LAVISH_AXI_BIN;
+    else process.env.LAVISH_AXI_BIN = prev;
     r.deck.stop();
   }
 });
@@ -582,18 +733,32 @@ import { killAllPolls } from "../server/lavish.ts";
 async function holdingLavish() {
   const waiting: ServerResponse[] = [];
   const server = createServer((req, res) => {
-    if (!req.url?.startsWith("/api/poll")) { res.writeHead(404); res.end(); return; }
+    if (!req.url?.startsWith("/api/poll")) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
     res.writeHead(200, { "content-type": "application/json" });
     res.write(" ");
     waiting.push(res);
-    res.on("close", () => { const i = waiting.indexOf(res); if (i >= 0) waiting.splice(i, 1); });
+    res.on("close", () => {
+      const i = waiting.indexOf(res);
+      if (i >= 0) waiting.splice(i, 1);
+    });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   return {
     port: String((server.address() as any).port),
-    get open() { return waiting.length; },
-    answer(body: unknown) { waiting.shift()!.end(JSON.stringify(body)); },
-    stop() { server.closeAllConnections(); server.close(); },
+    get open() {
+      return waiting.length;
+    },
+    answer(body: unknown) {
+      waiting.shift()!.end(JSON.stringify(body));
+    },
+    stop() {
+      server.closeAllConnections();
+      server.close();
+    },
   };
 }
 
@@ -605,7 +770,10 @@ test("HTTP comment check: no helper process, a comment lands in the inbox once, 
   const deck = r.mkDeck({ lavishPort: lv.port });
   try {
     const pjp = join(r.pdir, "page.json");
-    writeFileSync(pjp, JSON.stringify({ lavishUrl: "http://x/session/1", session: "open", listener: "pending", lastRender: null, lastDelivery: null, undelivered: 0 }));
+    writeFileSync(
+      pjp,
+      JSON.stringify({ lavishUrl: "http://x/session/1", session: "open", listener: "pending", lastRender: null, lastDelivery: null, undelivered: 0 }),
+    );
     writeFileSync(r.page, "<p>x");
     await deck.configure();
     await until(() => lv.open === 1, 3000);
@@ -625,7 +793,9 @@ test("HTTP comment check: no helper process, a comment lands in the inbox once, 
     await until(() => lv.open === 0, 2000);
   } finally {
     if (prev !== undefined) process.env.FM_DECK_POLL_MODE = prev;
-    deck.stop(); lv.stop(); killAllPolls();
+    deck.stop();
+    lv.stop();
+    killAllPolls();
   }
 });
 
@@ -636,21 +806,31 @@ test("HTTP comment check falls back to the lavish-axi CLI when Lavish refuses co
   const r = rig(FLEET);
   const fake = join(r.root, "lavish-axi", "cli.mjs");
   mkdirSync(join(r.root, "lavish-axi"));
-  writeFileSync(fake, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(join(r.root, "poll.pid"))}, String(process.pid)); setTimeout(() => {}, 60000);`);
+  writeFileSync(
+    fake,
+    `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(join(r.root, "poll.pid"))}, String(process.pid)); setTimeout(() => {}, 60000);`,
+  );
   process.env.LAVISH_AXI_BIN = fake;
-  const dead = await holdingLavish(); const port = dead.port; dead.stop();
+  const dead = await holdingLavish();
+  const port = dead.port;
+  dead.stop();
   const deck = r.mkDeck({ lavishPort: port, lavishBin: fake });
   try {
     const pjp = join(r.pdir, "page.json");
-    writeFileSync(pjp, JSON.stringify({ lavishUrl: "http://x/session/1", session: "open", listener: "pending", lastRender: null, lastDelivery: null, undelivered: 0 }));
+    writeFileSync(
+      pjp,
+      JSON.stringify({ lavishUrl: "http://x/session/1", session: "open", listener: "pending", lastRender: null, lastDelivery: null, undelivered: 0 }),
+    );
     writeFileSync(r.page, "<p>x");
     await deck.configure();
     await until(() => existsSync(join(r.root, "poll.pid")), 8000);
     await until(() => readPageJson(pjp).listener === "ok", 3000);
   } finally {
     if (prev !== undefined) process.env.FM_DECK_POLL_MODE = prev;
-    if (prevBin === undefined) delete process.env.LAVISH_AXI_BIN; else process.env.LAVISH_AXI_BIN = prevBin;
-    deck.stop(); killAllPolls();
+    if (prevBin === undefined) delete process.env.LAVISH_AXI_BIN;
+    else process.env.LAVISH_AXI_BIN = prevBin;
+    deck.stop();
+    killAllPolls();
   }
 });
 
@@ -666,7 +846,10 @@ test("rendering never touches the CLI: pills and steps come from the SDK", async
   assert.equal(pill(r.deck), "running");
   assert.match(shown(r.deck), /Ran make build/);
   assert.match(shown(r.deck), /1 steps/);
-  assert.deepEqual(r.cliCalls.filter((c) => VIEW_CALLS.test(c[0])), []);
+  assert.deepEqual(
+    r.cliCalls.filter((c) => VIEW_CALLS.test(c[0])),
+    [],
+  );
   assert.ok(r.fw.count("refetch:ag-1") >= 1);
   r.deck.stop();
 });
@@ -676,7 +859,11 @@ test("without a handle the CLI cannot see fm.task labels: no agent is claimed, n
   await r.deck.configure();
   await r.deck.render("demo");
   assert.equal(pill(r.deck), "Dispatching");
-  assert.deepEqual(r.cliCalls.filter((c) => VIEW_CALLS.test(c[0])), [], "no CLI calls to render");
+  assert.deepEqual(
+    r.cliCalls.filter((c) => VIEW_CALLS.test(c[0])),
+    [],
+    "no CLI calls to render",
+  );
   // the first hook hands over a handle: the very next render asks the daemon, finds the agent by its label, and the pill is real
   r.ports.capture({ paseo: fakePaseo(r.fw) }, "hook agent.turn_started");
   await until(() => pill(r.deck) === "running", 1500);
@@ -687,8 +874,17 @@ test("after a reload (no SDK handle yet) the labelled agents come from the daemo
   const r = rig(FLEET, { sdk: false });
   const agentsDir = join(r.root, "daemon", "agents");
   mkdirSync(join(agentsDir, "ab"), { recursive: true });
-  writeFileSync(join(agentsDir, "ab", "ag-1.json"), JSON.stringify({ id: "ag-1", labels: { "fm.task": "t1", "fm.project": "demo" }, createdAt: "2026-10-21T10:00:00Z", updatedAt: "2026-10-21T10:05:00Z" }));
-  const deck = new Deck({ exec: async (a: string[]) => (a[0] === "ls" ? JSON.stringify([{ id: "ag-1", status: "running" }]) : ""), ports: r.ports, batchMs: 30, agentsDir, readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true" }) });
+  writeFileSync(
+    join(agentsDir, "ab", "ag-1.json"),
+    JSON.stringify({ id: "ag-1", labels: { "fm.task": "t1", "fm.project": "demo" }, createdAt: "2026-10-21T10:00:00Z", updatedAt: "2026-10-21T10:05:00Z" }),
+  );
+  const deck = new Deck({
+    exec: async (a: string[]) => (a[0] === "ls" ? JSON.stringify([{ id: "ag-1", status: "running" }]) : ""),
+    ports: r.ports,
+    batchMs: 30,
+    agentsDir,
+    readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true" }),
+  });
   await deck.configure();
   await deck.render("demo");
   assert.notEqual(pill(deck), "Dispatching");
@@ -715,10 +911,12 @@ test("a failed SDK read keeps the last view but marks it stale", async () => {
 });
 
 test("an agent event refreshes just that agent and re-renders its project; ticks refresh only running agents", async () => {
-  const fleet = { tasks: [
-    { id: "t1", intent: "do it", state: "active", project: "demo", agentId: "ag-1", shape: "ship" },
-    { id: "t2", intent: "idle one", state: "active", project: "demo", agentId: "ag-2", shape: "ship" },
-  ] };
+  const fleet = {
+    tasks: [
+      { id: "t1", intent: "do it", state: "active", project: "demo", agentId: "ag-1", shape: "ship" },
+      { id: "t2", intent: "idle one", state: "active", project: "demo", agentId: "ag-2", shape: "ship" },
+    ],
+  };
   const r = rig(fleet);
   r.fw.add({ id: "ag-2", status: "idle", labels: { "fm.task": "t2", "fm.project": "demo" }, items: [shell("make two")] });
   await r.deck.configure();
@@ -786,7 +984,11 @@ test("per-project claims: a comment on each page reaches only that page's first 
   r.deck.ingest("demo", [{ prompt: "on demo", selector: "#t-t1" }]);
   r.deck.ingest("other", [{ prompt: "on other", selector: "main" }]);
   await until(() => r.fw.sent.length === 2);
-  const to = (id: string) => r.fw.sent.filter((s) => s.id === id).map((s) => s.text).join("\n");
+  const to = (id: string) =>
+    r.fw.sent
+      .filter((s) => s.id === id)
+      .map((s) => s.text)
+      .join("\n");
   assert.match(to("fm-1"), /on demo/);
   assert.doesNotMatch(to("fm-1"), /on other/);
   assert.match(to("fm-other"), /on other/);
@@ -832,7 +1034,8 @@ test("stage: follows the agent: DONE: line -> Review; archived -> drift badge; a
   assert.equal(groupOfCard(shown(r.deck), "t2"), "running");
 
   const a = r.fw.agents.get("ag-2")!;
-  a.status = "idle"; a.items = [shell("ls"), assistant("DONE: report written")];
+  a.status = "idle";
+  a.items = [shell("ls"), assistant("DONE: report written")];
   r.deck.onAgentEvent("ag-2");
   await r.deck.render("demo");
   let live = shown(r.deck);
@@ -848,10 +1051,12 @@ test("stage: follows the agent: DONE: line -> Review; archived -> drift badge; a
 });
 
 test("stage: drift is shown, not hidden: a queued task with a running agent; a task with no agent after the grace window", async () => {
-  const r = rig({ tasks: [
-    { id: "q1", intent: "queued", state: "queued", project: "demo", shape: "ship" },
-    { id: "l1", intent: "lost", state: "active", since: "2026-10-24T00:00:00Z", project: "demo", shape: "ship" },
-  ] });
+  const r = rig({
+    tasks: [
+      { id: "q1", intent: "queued", state: "queued", project: "demo", shape: "ship" },
+      { id: "l1", intent: "lost", state: "active", since: "2026-10-24T00:00:00Z", project: "demo", shape: "ship" },
+    ],
+  });
   r.fw.add({ id: "ag-q", status: "running", labels: { "fm.task": "q1" }, createdAt: "2026-10-24T10:00:00Z", items: [shell("ls")] });
   await r.deck.configure();
   await r.deck.render("demo");
@@ -878,8 +1083,18 @@ test("stage: a new labelled agent seen on an event is picked up once", async () 
 import { FakeCanvas, summary as canvasSummary } from "./fake-canvas.ts";
 
 const canvasDeck = (r: ReturnType<typeof rig>, fc: FakeCanvas, url = fc.url, o: { holdMs?: number } = {}) =>
-  new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, canvasPollMs: 30, ...o, readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", canvasUrl: url }) });
-const CV_FLEET = { version: 2, tasks: [{ id: "t2", intent: "build", title: "Build it", state: "active", since: "2026-10-24T09:00:00Z", project: "demo", shape: "ship" }] };
+  new Deck({
+    exec: async () => "",
+    ports: r.ports,
+    batchMs: 30,
+    canvasPollMs: 30,
+    ...o,
+    readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", canvasUrl: url }),
+  });
+const CV_FLEET = {
+  version: 2,
+  tasks: [{ id: "t2", intent: "build", title: "Build it", state: "active", since: "2026-10-24T09:00:00Z", project: "demo", shape: "ship" }],
+};
 const cvRig = () => {
   const r = rig(CV_FLEET);
   r.fw.add({ id: "ag-2", status: "running", labels: { "fm.task": "t2" }, createdAt: "2026-10-24T10:00:00Z", items: [shell("npm test")] });
@@ -902,38 +1117,92 @@ test("canvas: the live page shows the agent's canvas, follows its changes, and r
   fc.set(canvasSummary("ag-2", { rev: 2, bluf: "Routes done, tests next" }));
   await until(() => /Routes done, tests next/.test(shown(deck)), 3000);
   // a raw question lands in the stage
-  fc.set(canvasSummary("ag-2", { rev: 3, openAsks: [{ id: "db", question: "pg or sqlite?", blocking: true, options: [{ value: "pg", label: "pg" }, { value: "sqlite", label: "sqlite" }] }] }));
+  fc.set(
+    canvasSummary("ag-2", {
+      rev: 3,
+      openAsks: [
+        {
+          id: "db",
+          question: "pg or sqlite?",
+          blocking: true,
+          options: [
+            { value: "pg", label: "pg" },
+            { value: "sqlite", label: "sqlite" },
+          ],
+        },
+      ],
+    }),
+  );
   await until(() => /Running · 1 question/.test(shown(deck)), 3000);
   const sum = await deck.summary("demo");
   assert.equal(sum.projects[0].counts.running, 1);
-  deck.stop(); await fc.stop();
+  deck.stop();
+  await fc.stop();
 });
 
 test("canvas: a click on a raw ask is validated against the live canvas and reaches the first mate as a canvas ask", async () => {
   const fc = await new FakeCanvas().start();
-  fc.set(canvasSummary("ag-2", { openAsks: [{ id: "db", question: "pg or sqlite?", blocking: true, options: [{ value: "pg", label: "pg" }, { value: "sqlite", label: "sqlite" }] }] }));
+  fc.set(
+    canvasSummary("ag-2", {
+      openAsks: [
+        {
+          id: "db",
+          question: "pg or sqlite?",
+          blocking: true,
+          options: [
+            { value: "pg", label: "pg" },
+            { value: "sqlite", label: "sqlite" },
+          ],
+        },
+      ],
+    }),
+  );
   const r = cvRig();
   const deck = canvasDeck(r, fc);
   await deck.configure();
   await deck.render("demo");
   await until(() => /Uncurated/.test(shown(deck)), 3000);
-  const pick = (opt: string) => ({ prompt: `Picked: ${opt}\n\nContext data:\n${JSON.stringify({ kind: "ask-choice", task: "t2", ask: "c-db", option: opt })}`, selector: "#o-t2-c-db-1" });
+  const pick = (opt: string) => ({
+    prompt: `Picked: ${opt}\n\nContext data:\n${JSON.stringify({ kind: "ask-choice", task: "t2", ask: "c-db", option: opt })}`,
+    selector: "#o-t2-c-db-1",
+  });
   deck.ingest("demo", [pick("pg"), pick("mysql")]);
   await until(() => r.world.sent.length > 0, 3000);
   const msg = r.world.sent.join("\n");
   assert.match(msg, /picked option "pg" for canvas ask db \("pg or sqlite\?"\)/);
   assert.match(msg, /option "mysql" for canvas ask db .* no longer open, ignored|no longer open, ignored: option "mysql" for canvas ask db/);
   const inbox = readInbox(join(r.pdir, "inbox.jsonl"));
-  assert.deepEqual(inbox.map((e) => [e.target, !!e.stale]), [["t-t2#c-db", false], ["t-t2#c-db", true]]);
+  assert.deepEqual(
+    inbox.map((e) => [e.target, !!e.stale]),
+    [
+      ["t-t2#c-db", false],
+      ["t-t2#c-db", true],
+    ],
+  );
   // the pick moves the card to "sent to the first mate" and the stage to With the first mate
   await until(() => /Sent to the first mate/.test(shown(deck)), 3000);
   assert.match(taskCard(shown(deck), "t2"), /class="stg">With the first mate</);
-  deck.stop(); await fc.stop();
+  deck.stop();
+  await fc.stop();
 });
 
 test("canvas: a comment on deep canvas content (stamped anchor) reaches the first mate on its task, with the crew's open canvas questions; an unplaced one quotes what was clicked", async () => {
   const fc = await new FakeCanvas().start();
-  fc.set(canvasSummary("ag-2", { openAsks: [{ id: "env1", question: "Which change should I plan next?", blocking: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] }] }));
+  fc.set(
+    canvasSummary("ag-2", {
+      openAsks: [
+        {
+          id: "env1",
+          question: "Which change should I plan next?",
+          blocking: true,
+          options: [
+            { value: "a", label: "A" },
+            { value: "b", label: "B" },
+          ],
+        },
+      ],
+    }),
+  );
   const r = cvRig();
   const deck = canvasDeck(r, fc);
   await deck.configure();
@@ -947,11 +1216,15 @@ test("canvas: a comment on deep canvas content (stamped anchor) reaches the firs
   await until(() => r.world.sent.length > 0, 3000);
   const msg = r.world.sent.join("\n");
   const inbox = readInbox(join(r.pdir, "inbox.jsonl"));
-  assert.deepEqual(inbox.map((e) => e.target), ["t-t2", "page", "page"]);
+  assert.deepEqual(
+    inbox.map((e) => e.target),
+    ["t-t2", "page", "page"],
+  );
   assert.match(msg, /- \[t-t2 · "Build it" · canvas ask env1: "Which change should I plan next\?"\] \(c-[^)]+\) "plan this option"/);
   assert.match(msg, /- \[page · on "A bullet outside any card"\] \(c-[^)]+\) "what is this\?"/);
   assert.match(msg, /- \[page\] \(c-[^)]+\) "hello"/, "a whole-page comment is not quoted");
-  deck.stop(); await fc.stop();
+  deck.stop();
+  await fc.stop();
 });
 
 test("canvas: agent-canvas down is a soft badge and the page keeps working; it heals when the canvas returns", async () => {
@@ -966,7 +1239,8 @@ test("canvas: agent-canvas down is a soft badge and the page keeps working; it h
   assert.match(taskCard(shown(deck), "t2"), /class="stg">Running</);
   fc.down = false;
   await until(() => /Up/.test(shown(deck)) && !/canvas unavailable/.test(shown(deck)), 3000);
-  deck.stop(); await fc.stop();
+  deck.stop();
+  await fc.stop();
 });
 
 test("canvas: 'off' in settings means no requests at all", async () => {
@@ -979,7 +1253,8 @@ test("canvas: 'off' in settings means no requests at all", async () => {
   await sleep(150);
   assert.equal(fc.hits.length, 0);
   assert.ok(!/Open canvas/.test(shown(deck)));
-  deck.stop(); await fc.stop();
+  deck.stop();
+  await fc.stop();
 });
 
 test("first render seeds what the captain has seen; a later change is unseen; the page file stays still", async () => {
@@ -1002,35 +1277,51 @@ test("first render seeds what the captain has seen; a later change is unseen; th
 });
 
 test("stages.json: the plugin's one evaluation agrees with the page card for card, and names owner, reason and owedSince", async () => {
-  const r = rig({ tasks: [
-    { id: "q1", intent: "queued", state: "queued", project: "demo", shape: "ship" },
-    { id: "l1", intent: "lost", state: "active", since: "2026-10-24T00:00:00Z", project: "demo", shape: "ship" },
-    { id: "r1", intent: "running", state: "active", project: "demo", shape: "ship" },
-    { id: "a1", intent: "asking", state: "active", project: "demo", shape: "ship", asks: [{ text: "which?", since: "2026-10-24T09:00:00Z" }] },
-  ] });
+  const r = rig({
+    tasks: [
+      { id: "q1", intent: "queued", state: "queued", project: "demo", shape: "ship" },
+      { id: "l1", intent: "lost", state: "active", since: "2026-10-24T00:00:00Z", project: "demo", shape: "ship" },
+      { id: "r1", intent: "running", state: "active", project: "demo", shape: "ship" },
+      { id: "a1", intent: "asking", state: "active", project: "demo", shape: "ship", asks: [{ text: "which?", since: "2026-10-24T09:00:00Z" }] },
+    ],
+  });
   r.fw.add({ id: "ag-r", status: "running", labels: { "fm.task": "r1" }, createdAt: "2026-10-24T10:00:00Z", items: [shell("ls")] });
   await r.deck.configure();
   await r.deck.render("demo");
   await r.deck.publishStages();
   const snap = JSON.parse(readFileSync(join(r.root, "state", "stages.json"), "utf8"));
   const live = shown(r.deck);
-  assert.deepEqual(snap.rows.map((x: any) => [x.id, x.group]), [["q1", "next"], ["l1", "fm"], ["r1", "running"], ["a1", "you"]]);
+  assert.deepEqual(
+    snap.rows.map((x: any) => [x.id, x.group]),
+    [
+      ["q1", "next"],
+      ["l1", "fm"],
+      ["r1", "running"],
+      ["a1", "you"],
+    ],
+  );
   for (const row of snap.rows) assert.equal(groupOfCard(live, row.id), row.group, `${row.id}: page and snapshot agree`);
   const l1 = snap.rows.find((x: any) => x.id === "l1");
   assert.deepEqual([l1.owner, /no agent/.test(l1.reason), typeof l1.owedSince, l1.clears.length > 0], ["firstmate", true, "string", true]);
   const first = l1.owedSince;
   await new Promise((res) => setTimeout(res, 20));
   await r.deck.publishStages();
-  assert.equal(JSON.parse(readFileSync(join(r.root, "state", "stages.json"), "utf8")).rows.find((x: any) => x.id === "l1").owedSince, first, "owedSince holds while the situation does");
+  assert.equal(
+    JSON.parse(readFileSync(join(r.root, "state", "stages.json"), "utf8")).rows.find((x: any) => x.id === "l1").owedSince,
+    first,
+    "owedSince holds while the situation does",
+  );
   assert.ok(snap.inputsMtimeMs > 0 && Date.now() - Date.parse(snap.writtenAt) < 60_000);
   r.deck.stop();
 });
 
 test("enforcement reaches the page and stages.json together: a stalled task moves to Needs you, only while its situation holds; a reminded crew reaches the first mate", async () => {
-  const r = rig({ tasks: [
-    { id: "l1", intent: "lost", state: "active", since: "2026-10-24T00:00:00Z", project: "demo", shape: "ship" },
-    { id: "r1", intent: "running", state: "active", project: "demo", shape: "ship" },
-  ] });
+  const r = rig({
+    tasks: [
+      { id: "l1", intent: "lost", state: "active", since: "2026-10-24T00:00:00Z", project: "demo", shape: "ship" },
+      { id: "r1", intent: "running", state: "active", project: "demo", shape: "ship" },
+    ],
+  });
   r.fw.add({ id: "ag-r", status: "idle", labels: { "fm.task": "r1" }, createdAt: "2026-10-24T10:00:00Z", items: [shell("ls")] });
   await r.deck.configure();
   await r.deck.render("demo");
@@ -1038,7 +1329,11 @@ test("enforcement reaches the page and stages.json together: a stalled task move
   const read = () => JSON.parse(readFileSync(join(r.root, "state", "stages.json"), "utf8")).rows;
   const l1 = () => read().find((x: any) => x.id === "l1");
   assert.deepEqual([l1().group, l1().owner], ["fm", "firstmate"]);
-  assert.deepEqual([read().find((x: any) => x.id === "r1").stage, read().find((x: any) => x.id === "r1").owner], ["Crew stopped · no hand-back", "crew"], "T7: an idle crew with no hand-back is the crew's");
+  assert.deepEqual(
+    [read().find((x: any) => x.id === "r1").stage, read().find((x: any) => x.id === "r1").owner],
+    ["Crew stopped · no hand-back", "crew"],
+    "T7: an idle crew with no hand-back is the crew's",
+  );
   const fp = l1().fp;
   r.deck.setEnforcement(["ag-r"], { l1: { fp, why: "it did not act on 2 reminders" } });
   await r.deck.render("demo");
@@ -1063,15 +1358,29 @@ const macLabels = { "fm.task": "demo-ux-task", "fm.project": "demo" };
 
 /** One task with three crews: an old one here, an older and the newest on the Mac. */
 function macRig(o: { ttlMs?: number } = {}) {
-  const crew = (id: string, createdAt: string, status: "running" | "idle") => ({ id, status, createdAt, updatedAt: createdAt, labels: macLabels, items: [assistant(`working in ${id}`)] });
+  const crew = (id: string, createdAt: string, status: "running" | "idle") => ({
+    id,
+    status,
+    createdAt,
+    updatedAt: createdAt,
+    labels: macLabels,
+    items: [assistant(`working in ${id}`)],
+  });
   const mac: FakeHost = {
-    serverId: "srv_mac", label: "mac", lastOnlineAt: "2026-10-22T14:03:00Z",
+    serverId: "srv_mac",
+    label: "mac",
+    lastOnlineAt: "2026-10-22T14:03:00Z",
     world: new FakeWorld().add(crew("mac-older", "2026-10-21T09:00:00Z", "idle"), crew("mac-new", "2026-10-22T09:00:00Z", "running")),
   };
   const r = rig(MACTASK, { hosts: new FakeHosts(mac), ttlMs: o.ttlMs ?? 0 });
   r.fw.add(crew("old-local", "2026-10-20T09:00:00Z", "idle"));
   const row = () => r.deck.snapshot()?.rows.find((x) => x.id === "demo-ux-task");
-  const show = async () => { await r.deck.configure(); await r.deck.render("demo"); await r.deck.publishStages(); return shown(r.deck); };
+  const show = async () => {
+    await r.deck.configure();
+    await r.deck.render("demo");
+    await r.deck.publishStages();
+    return shown(r.deck);
+  };
   return { ...r, mac, row, show };
 }
 
@@ -1083,7 +1392,10 @@ test("a task with an old local crew and two on the Mac shows the newest Mac crew
   assert.doesNotMatch(live, /agent\/(old-local|mac-older)/);
   assert.deepEqual([r.row()?.agentId, r.row()?.host, r.row()?.stage], ["mac-new", "mac", "Running"]);
   const s = (await r.deck.summary()).projects[0];
-  assert.deepEqual(s.running.map((x) => [x.agentId, x.agentStatus, x.host]), [["mac-new", "running", "mac"]]);
+  assert.deepEqual(
+    s.running.map((x) => [x.agentId, x.agentStatus, x.host]),
+    [["mac-new", "running", "mac"]],
+  );
   r.deck.stop();
 });
 
@@ -1120,19 +1432,54 @@ test("a Mac card names its host beside the title; offline it keeps the lost perm
   const fc = await new FakeCanvas().start();
   const since = "2026-10-22T09:00:00Z";
   const task = (id: string, over: object = {}) => ({ id, intent: id, state: "active", project: "demo", shape: "ship", ...over });
-  const crew = (id: string, t: string, over: object = {}) => ({ id, status: "running" as const, createdAt: since, updatedAt: since, labels: { "fm.task": t, "fm.project": "demo" }, items: [assistant("on it")], ...over });
+  const crew = (id: string, t: string, over: object = {}) => ({
+    id,
+    status: "running" as const,
+    createdAt: since,
+    updatedAt: since,
+    labels: { "fm.task": t, "fm.project": "demo" },
+    items: [assistant("on it")],
+    ...over,
+  });
   const mac: FakeHost = {
-    serverId: "srv_mac", label: "mac", lastOnlineAt: since,
+    serverId: "srv_mac",
+    label: "mac",
+    lastOnlineAt: since,
     world: new FakeWorld().add(
-      crew("m-ask", "asks"), crew("m-raw", "raw"),
+      crew("m-ask", "asks"),
+      crew("m-raw", "raw"),
       crew("m-perm", "perm", { pendingPermissions: [{ id: "p1", name: "Bash", kind: "tool" }] }),
       crew("m-done", "old", { status: "idle" }),
     ),
   };
   fc.set(canvasSummary("m-ask"));
-  fc.set(canvasSummary("m-raw", { openAsks: [{ id: "db", question: "pg or sqlite?", blocking: true, options: [{ value: "pg", label: "pg" }, { value: "sqlite", label: "sqlite" }] }] }));
+  fc.set(
+    canvasSummary("m-raw", {
+      openAsks: [
+        {
+          id: "db",
+          question: "pg or sqlite?",
+          blocking: true,
+          options: [
+            { value: "pg", label: "pg" },
+            { value: "sqlite", label: "sqlite" },
+          ],
+        },
+      ],
+    }),
+  );
   fc.set(canvasSummary("m-perm"));
-  const r = rig({ tasks: [task("asks", { asks: [{ id: "q", text: "Which way?", since, options: ["A", "B"] }] }), task("raw"), task("perm"), task("old", { state: "done", outcome: "ok" })] }, { hosts: new FakeHosts(mac), ttlMs: 0, deck: { canvasPollMs: 30 } });
+  const r = rig(
+    {
+      tasks: [
+        task("asks", { asks: [{ id: "q", text: "Which way?", since, options: ["A", "B"] }] }),
+        task("raw"),
+        task("perm"),
+        task("old", { state: "done", outcome: "ok" }),
+      ],
+    },
+    { hosts: new FakeHosts(mac), ttlMs: 0, deck: { canvasPollMs: 30 } },
+  );
   const deck = r.mkDeck({ canvasUrl: fc.url });
   await deck.configure();
   await deck.render("demo");
@@ -1158,7 +1505,8 @@ test("a Mac card names its host beside the title; offline it keeps the lost perm
   assert.doesNotMatch(card("perm"), NOTE, "no question, so nothing to say about answers");
   assert.match(card("old"), /class="chip c-host">on mac</);
   assert.doesNotMatch(card("old"), /was waiting|your answer is saved/);
-  deck.stop(); await fc.stop();
+  deck.stop();
+  await fc.stop();
 });
 
 test("a hung host does not hold up a page", async () => {
@@ -1190,9 +1538,36 @@ test("a remote crew's event refreshes its host at once, and its turn start is th
 test("before the first SDK handle, remembered Mac crews are not replaced by an old local one", async () => {
   const agentsDir = mkdtempSync(join(tmpdir(), "deck-agents-"));
   mkdirSync(join(agentsDir, "a"));
-  writeFileSync(join(agentsDir, "a", "old-local.json"), JSON.stringify({ id: "old-local", labels: macLabels, createdAt: "2026-10-20T09:00:00Z", lastStatus: "idle" }));
+  writeFileSync(
+    join(agentsDir, "a", "old-local.json"),
+    JSON.stringify({ id: "old-local", labels: macLabels, createdAt: "2026-10-20T09:00:00Z", lastStatus: "idle" }),
+  );
   const r = rig(MACTASK, { sdk: false, deck: { agentsDir } });
-  writeFileSync(join(r.root, "state", "remote-agents.json"), JSON.stringify({ version: 1, hosts: { srv_mac: { label: "mac", offlineSince: null, agents: [{ id: "mac-new", task: "demo-ux-task", status: "running", archived: false, createdAt: "2026-10-22T09:00:00Z", lastActivityAt: "2026-10-22T09:00:00Z", pending: 0, labels: macLabels, owner: "srv_local" }] } } }));
+  writeFileSync(
+    join(r.root, "state", "remote-agents.json"),
+    JSON.stringify({
+      version: 1,
+      hosts: {
+        srv_mac: {
+          label: "mac",
+          offlineSince: null,
+          agents: [
+            {
+              id: "mac-new",
+              task: "demo-ux-task",
+              status: "running",
+              archived: false,
+              createdAt: "2026-10-22T09:00:00Z",
+              lastActivityAt: "2026-10-22T09:00:00Z",
+              pending: 0,
+              labels: macLabels,
+              owner: "srv_local",
+            },
+          ],
+        },
+      },
+    }),
+  );
   await r.deck.configure();
   await r.deck.publishStages();
   const row = r.deck.snapshot()!.rows[0];
@@ -1201,12 +1576,26 @@ test("before the first SDK handle, remembered Mac crews are not replaced by an o
 });
 
 /** A port nothing listens on. */
-const freePort = () => new Promise<number>((resolve) => { const s = netServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as { port: number }).port; s.close(() => resolve(p)); }); });
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const s = netServer();
+    s.listen(0, "127.0.0.1", () => {
+      const p = (s.address() as { port: number }).port;
+      s.close(() => resolve(p));
+    });
+  });
 
 /** A deck with its web server on, and a tab connected to a page the way the page's script connects. */
 async function served(r: ReturnType<typeof rig>, o: Partial<ConstructorParameters<typeof Deck>[0]> = {}) {
   const port = await freePort();
-  const deck = new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, tailnetIp: async () => "", ...o, readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", readMarksPort: port }) });
+  const deck = new Deck({
+    exec: async () => "",
+    ports: r.ports,
+    batchMs: 30,
+    tailnetIp: async () => "",
+    ...o,
+    readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", readMarksPort: port }),
+  });
   await deck.start();
   await until(() => !!viewOf(deck) && /"key":"[0-9a-f]{32}"/.test(readFileSync(r.page, "utf8")), 3000);
   const key = /"key":"([0-9a-f]{32})"/.exec(readFileSync(r.page, "utf8"))![1];
@@ -1214,7 +1603,10 @@ async function served(r: ReturnType<typeof rig>, o: Partial<ConstructorParameter
   const connect = async (k = key) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/demo/feed?k=${k}`);
     ws.onmessage = (e) => got.push(JSON.parse(String(e.data)));
-    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error("refused")); });
+    await new Promise((res, rej) => {
+      ws.onopen = res;
+      ws.onerror = () => rej(new Error("refused"));
+    });
     return ws;
   };
   return { deck, port, key, got, connect };
@@ -1229,23 +1621,35 @@ test("a tab on the deck's web server gets the tasks, then only what changed; the
   const snap = a.got.find((m) => m.t === "snap");
   assert.deepEqual(Object.keys(snap.cards).sort(), ["t1", "t2"]);
   assert.equal(a.got.find((m) => m.t === "body").id, "t1");
-  const page = readFileSync(r.page, "utf8"), written = statSync(r.page).mtimeMs;
+  const page = readFileSync(r.page, "utf8"),
+    written = statSync(r.page).mtimeMs;
   a.got.length = 0;
-  writeFileSync(join(r.root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [FLEET.tasks[0], { id: "t2", intent: "other", title: "Moved on", state: "queued", project: "demo" }] }));
+  writeFileSync(
+    join(r.root, "state", "fleet.json"),
+    JSON.stringify({ version: 2, tasks: [FLEET.tasks[0], { id: "t2", intent: "other", title: "Moved on", state: "queued", project: "demo" }] }),
+  );
   await until(() => a.got.some((m) => m.t === "delta" && m.cards?.t2), 3000);
   const delta = a.got.find((m) => m.t === "delta" && m.cards?.t2);
   assert.deepEqual(Object.keys(delta.cards), ["t2"]);
   await assert.rejects(a.connect("0".repeat(32)), /refused/);
   ws.close();
   a.deck.stop();
-  const again = new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, tailnetIp: async () => "", readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", readMarksPort: a.port }) });
+  const again = new Deck({
+    exec: async () => "",
+    ports: r.ports,
+    batchMs: 30,
+    tailnetIp: async () => "",
+    readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", readMarksPort: a.port }),
+  });
   try {
     await again.start();
     await until(() => !!viewOf(again), 3000);
     await sleep(100);
     assert.equal(readFileSync(r.page, "utf8"), page, "same frame, same key");
     assert.equal(statSync(r.page).mtimeMs, written, "a restart does not rewrite the page, so an open tab is not reloaded");
-  } finally { again.stop(); }
+  } finally {
+    again.stop();
+  }
 });
 
 test("a quiet page is beaten while rendering works, and goes silent when it stops", async () => {
@@ -1257,13 +1661,17 @@ test("a quiet page is beaten while rendering works, and goes silent when it stop
     ws.send(JSON.stringify({ t: "hello", epoch: "", seq: 0, want: [], have: {} }));
     const beats = () => a.got.filter((m) => m.t === "beat").length;
     await until(() => beats() >= 3, 3000);
-    (a.deck as any).writePage = () => { throw new Error("the render is broken"); };
+    (a.deck as any).writePage = () => {
+      throw new Error("the render is broken");
+    };
     await sleep(120);
     const n = beats();
     await sleep(200); // five ticks
     assert.equal(beats(), n, "no render, no beat: the open page warns that it is stale");
     ws.close();
-  } finally { a.deck.stop(); }
+  } finally {
+    a.deck.stop();
+  }
 });
 
 test("after a start nothing is published until the canvases have arrived, for at most the hold time", async () => {
@@ -1271,12 +1679,22 @@ test("after a start nothing is published until the canvases have arrived, for at
   fc.set(canvasSummary("ag-2", { bluf: "Wiring the routes" }));
   fc.down = true;
   const r = cvRig();
-  const deck = new Deck({ exec: async () => "", ports: r.ports, batchMs: 30, canvasPollMs: 30, holdMs: 400, readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", canvasUrl: fc.url }) });
+  const deck = new Deck({
+    exec: async () => "",
+    ports: r.ports,
+    batchMs: 30,
+    canvasPollMs: 30,
+    holdMs: 400,
+    readConfig: async () => ({ root: r.root, firstmateLabel: "firstmate=true", canvasUrl: fc.url }),
+  });
   try {
     await deck.start();
     await sleep(150);
     assert.equal(viewOf(deck), undefined, "the open tab keeps what it shows");
     await until(() => !!viewOf(deck), 2000);
     assert.match(shown(deck), /canvas unavailable/);
-  } finally { deck.stop(); await fc.stop(); }
+  } finally {
+    deck.stop();
+    await fc.stop();
+  }
 });

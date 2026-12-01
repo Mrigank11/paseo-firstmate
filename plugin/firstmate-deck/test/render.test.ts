@@ -13,8 +13,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "fixtures", "root");
 const agents = JSON.parse(readFileSync(join(here, "fixtures", "agents.json"), "utf8"));
 // the agents Paseo finds by the fm.task label (the registry no longer names them)
-const labeled = Object.fromEntries(Object.entries({ "pick-db": "ag-pick", "ship-api": "ag-api", "done-live": "ag-done", "broke-build": "ag-broke" })
-  .map(([task, id]) => [task, [{ id, status: agents[id].status, archived: false, createdAt: agents[id].createdAt }]]));
+const labeled = Object.fromEntries(
+  Object.entries({ "pick-db": "ag-pick", "ship-api": "ag-api", "done-live": "ag-done", "broke-build": "ag-broke" }).map(([task, id]) => [
+    task,
+    [{ id, status: agents[id].status, archived: false, createdAt: agents[id].createdAt }],
+  ]),
+);
 const opts = { now: new Date("2026-10-21T10:15:30Z"), paseoAgentUrl: (id: string) => `http://paseo.test/agent/${id}`, tickSeconds: 20, labeled };
 const model = loadProject(root, "deck-demo");
 const r = renderProject(model, agents, opts);
@@ -127,14 +131,22 @@ test("signature covers the page's frame only: tasks, agents and stages never mov
   m2.tasks[0].notes = "changed";
   m2.tasks[0].state = "done";
   assert.equal(renderProject(m2, agents, opts).signature, r.signature, "task data");
-  assert.equal(renderProject(model, agents, { ...opts, now: new Date("2026-10-21T11:00:00Z"), banner: { kind: "ended", text: "x" } }).signature, r.signature, "stamp and banner");
+  assert.equal(
+    renderProject(model, agents, { ...opts, now: new Date("2026-10-21T11:00:00Z"), banner: { kind: "ended", text: "x" } }).signature,
+    r.signature,
+    "stamp and banner",
+  );
   const m3 = structuredClone(model);
   m3.title = "Another title";
   assert.notEqual(renderProject(m3, agents, opts).signature, r.signature, "title");
   const m4 = structuredClone(model);
   m4.sections[0].content += "\nmore";
   assert.notEqual(renderProject(m4, agents, opts).signature, r.signature, "section content");
-  assert.equal(renderProject(model, agents, { ...opts, canvas: { status: "ok", css: ".x{}", summaries: {}, cards: {} } }).signature, r.signature, "canvas css travels with the data");
+  assert.equal(
+    renderProject(model, agents, { ...opts, canvas: { status: "ok", css: ".x{}", summaries: {}, cards: {} } }).signature,
+    r.signature,
+    "canvas css travels with the data",
+  );
 });
 
 test("agent step text is escaped; banner renders", () => {
@@ -161,7 +173,10 @@ test("loader: missing is empty; a broken fleet.json is reported, not thrown; a b
   writeFileSync(join(dir, "state", "fleet.json"), "  \n");
   assert.equal(loadProject(dir, "p").fleetError?.message, "file is empty", "an empty fleet.json is an error, not zero tasks");
   writeFileSync(join(dir, "state", "fleet.json"), '{"tasks":[]}');
-  writeFileSync(join(dir, "state", "fleet-archive.jsonl"), '{"id":"a","project":"p","status":"done"}\n{"id":"half","proj\nnot json at all\n{"id":"b","project":"p","status":"done"}\n');
+  writeFileSync(
+    join(dir, "state", "fleet-archive.jsonl"),
+    '{"id":"a","project":"p","status":"done"}\n{"id":"half","proj\nnot json at all\n{"id":"b","project":"p","status":"done"}\n',
+  );
   const m = loadProject(dir, "p");
   assert.deepEqual([m.archive.map((t) => t.id), m.archiveSkipped, m.fleetError], [["a", "b"], 2, undefined]);
 });
@@ -170,7 +185,9 @@ test("Done sorts by last update, newest first, live and archived together", () =
   // done-live has a card, so it sits in "Done, unread"; the other two are read-less and sort within Done
   const done = drawn(r).slice(drawn(r).indexOf('id="g-done"'));
   assert.ok(done.indexOf('id="t-arch-recon"') > 0 && done.indexOf('id="t-arch-recon"') < done.indexOf('id="t-arch-schema"'));
-  const noCard = drawn(renderProject(structuredClone({ ...model, tasks: model.tasks.map((t) => (t.id === "done-live" ? { ...t, card: "" } : t)) }), agents, opts));
+  const noCard = drawn(
+    renderProject(structuredClone({ ...model, tasks: model.tasks.map((t) => (t.id === "done-live" ? { ...t, card: "" } : t)) }), agents, opts),
+  );
   const dn = noCard.slice(noCard.indexOf('id="g-done"'));
   assert.ok(dn.indexOf('id="t-arch-schema"') < dn.indexOf('id="t-done-live"'));
   // an archived task that is updated later moves up; an explicit order still pins
@@ -204,8 +221,18 @@ test("Parked sorts newest parked first; a live task's order still pins it", () =
   const m = structuredClone(model);
   const ids = ["write-docs", "polish-ui", "ask-fm"];
   const days = ["2026-10-10T00:00:00Z", "2026-10-12T00:00:00Z", "2026-10-11T00:00:00Z"];
-  ids.forEach((id, i) => { const t = m.tasks.find((x) => x.id === id)!; t.state = "parked"; t.asks = []; t.depends_on = []; t.updatedMs = Date.parse(days[i]); });
-  const parked = (mm: typeof m) => { const html = drawn(renderProject(mm, agents, opts)); const g = html.slice(html.indexOf('id="g-parked"')); return ids.filter((id) => g.includes(`id="t-${id}"`)).sort((a, b) => g.indexOf(`id="t-${a}"`) - g.indexOf(`id="t-${b}"`)); };
+  ids.forEach((id, i) => {
+    const t = m.tasks.find((x) => x.id === id)!;
+    t.state = "parked";
+    t.asks = [];
+    t.depends_on = [];
+    t.updatedMs = Date.parse(days[i]);
+  });
+  const parked = (mm: typeof m) => {
+    const html = drawn(renderProject(mm, agents, opts));
+    const g = html.slice(html.indexOf('id="g-parked"'));
+    return ids.filter((id) => g.includes(`id="t-${id}"`)).sort((a, b) => g.indexOf(`id="t-${a}"`) - g.indexOf(`id="t-${b}"`));
+  };
   assert.deepEqual(parked(m), ["polish-ui", "ask-fm", "write-docs"]);
   m.tasks.find((x) => x.id === "write-docs")!.order = 1;
   assert.deepEqual(parked(m), ["write-docs", "polish-ui", "ask-fm"]);
@@ -213,8 +240,12 @@ test("Parked sorts newest parked first; a live task's order still pins it", () =
 
 test("an archived task keeps its answered ask, and its context", () => {
   const t = model.archive.find((x) => x.id === "arch-schema")!;
-  assert.deepEqual(t.answered.map((a) => [a.id, a.text]), [["a1", "Postgres or SQLite?"]]);
-  const all = drawn(r), card = all.slice(all.indexOf('id="t-arch-schema"'), all.indexOf('id="t-broke-build"'));
+  assert.deepEqual(
+    t.answered.map((a) => [a.id, a.text]),
+    [["a1", "Postgres or SQLite?"]],
+  );
+  const all = drawn(r),
+    card = all.slice(all.indexOf('id="t-arch-schema"'), all.indexOf('id="t-broke-build"'));
   assert.match(card, /Answered/);
   assert.match(card, /Postgres or SQLite\?/);
   assert.match(card, /<b>wins<\/b> on concurrent writes/);
@@ -226,7 +257,10 @@ test("a context file with no answer record (answered before records existed) sti
   mkdirSync(join(dir, "state", "tasks", "old", "asks"), { recursive: true });
   writeFileSync(join(dir, "state", "tasks", "old", "asks", "1.md"), "Old context body");
   writeFileSync(join(dir, "state", "tasks", "old", "card.md"), "Brief text");
-  writeFileSync(join(dir, "state", "fleet-archive.jsonl"), '{"id":"old","project":"p","status":"done","notes":"Extra notes kept","lastEvent":"2026-10-21T01:00:00Z"}\n');
+  writeFileSync(
+    join(dir, "state", "fleet-archive.jsonl"),
+    '{"id":"old","project":"p","status":"done","notes":"Extra notes kept","lastEvent":"2026-10-21T01:00:00Z"}\n',
+  );
   const live = drawn(renderProject(loadProject(dir, "p"), {}, opts));
   assert.match(live, /Old context body/);
   assert.match(live, /Extra notes kept/);

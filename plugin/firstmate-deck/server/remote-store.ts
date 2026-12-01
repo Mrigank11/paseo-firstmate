@@ -41,7 +41,10 @@ export const remoteStorePath = (root: string): string => join(root, "state", "re
 
 /** `store` without the records that do not count for the daemon `self` ("" when unknown). */
 export function ownedOnly(store: RemoteStore, self = ""): RemoteStore {
-  return { version: 1, hosts: Object.fromEntries(Object.entries(store.hosts).map(([id, h]) => [id, { ...h, agents: (h.agents ?? []).filter((a) => ownedBy(a, self)) }])) };
+  return {
+    version: 1,
+    hosts: Object.fromEntries(Object.entries(store.hosts).map(([id, h]) => [id, { ...h, agents: (h.agents ?? []).filter((a) => ownedBy(a, self)) }])),
+  };
 }
 
 export function readRemoteStore(root: string, self = ""): RemoteStore {
@@ -60,10 +63,10 @@ export function mergeHosts(prev: RemoteStore, seen: readonly HostSeen[], now: Da
     const listed = h.online && h.agents !== null;
     hosts[h.serverId] = {
       label: h.label,
-      ...(h.target ?? was?.target ? { target: h.target ?? was?.target } : {}),
+      ...((h.target ?? was?.target) ? { target: h.target ?? was?.target } : {}),
       // lastOnlineAt is when the host last connected, so it only stands in for a host never recorded here
-      offlineSince: listed ? null : was ? was.offlineSince ?? now.toISOString() : h.lastOnlineAt ?? now.toISOString(),
-      agents: listed ? h.agents! : was?.agents ?? [],
+      offlineSince: listed ? null : was ? (was.offlineSince ?? now.toISOString()) : (h.lastOnlineAt ?? now.toISOString()),
+      agents: listed ? h.agents! : (was?.agents ?? []),
     };
   }
   return { version: 1, hosts };
@@ -75,7 +78,9 @@ export function recordHosts(root: string, seen: readonly HostSeen[], now: Date =
   const body = JSON.stringify(next);
   const path = remoteStorePath(root);
   let on = JSON.stringify({ version: 1, hosts: {} });
-  try { on = readFileSync(path, "utf8"); } catch {}
+  try {
+    on = readFileSync(path, "utf8");
+  } catch {}
   if (body !== on) {
     mkdirSync(dirname(path), { recursive: true });
     const tmp = `${path}.${process.pid}.tmp`;
@@ -89,8 +94,12 @@ export function recordHosts(root: string, seen: readonly HostSeen[], now: Date =
 export function remoteRecords(store: RemoteStore): RemoteRecord[] {
   return Object.entries(store.hosts).flatMap(([serverId, h]) =>
     h.agents.map((a): RemoteRecord => ({
-      ...a, host: h.label, serverId,
-      ...(h.offlineSince ? { status: "unknown", pending: 0, hostOffline: { label: h.label, since: h.offlineSince, ...(a.pending ? { permission: true } : {}) } } : {}),
+      ...a,
+      host: h.label,
+      serverId,
+      ...(h.offlineSince
+        ? { status: "unknown", pending: 0, hostOffline: { label: h.label, since: h.offlineSince, ...(a.pending ? { permission: true } : {}) } }
+        : {}),
     })),
   );
 }

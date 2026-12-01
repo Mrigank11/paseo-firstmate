@@ -50,7 +50,9 @@ export type EnforcerOptions = {
 /** `enforcer: off` in state/decisions.md switches the enforcer off. Anything else is on. */
 export function enforcerOn(root: string): boolean {
   try {
-    return !/^[ \t]*(?:[-*][ \t]+)?[*`_]*enforcer[*`_]*[ \t]*:[*`_]*[ \t]*(?:off|false|no)[*`_]*[ \t]*$/im.test(readFileSync(join(root, "state", "decisions.md"), "utf8"));
+    return !/^[ \t]*(?:[-*][ \t]+)?[*`_]*enforcer[*`_]*[ \t]*:[*`_]*[ \t]*(?:off|false|no)[*`_]*[ \t]*$/im.test(
+      readFileSync(join(root, "state", "decisions.md"), "utf8"),
+    );
   } catch {
     return true;
   }
@@ -71,11 +73,21 @@ export class Enforcer {
     this.o = o;
   }
 
-  private on(): boolean { return !!this.o.root() && enforcerOn(this.o.root()); }
-  private now(): number { return (this.o.now ?? Date.now)(); }
-  private settle(): number { return this.o.settleMs ?? SETTLE_MS; }
-  private gap(): number { return this.o.gapMs ?? GAP_MS; }
-  private file(): string { return join(this.o.root(), "state", "enforcer.json"); }
+  private on(): boolean {
+    return !!this.o.root() && enforcerOn(this.o.root());
+  }
+  private now(): number {
+    return (this.o.now ?? Date.now)();
+  }
+  private settle(): number {
+    return this.o.settleMs ?? SETTLE_MS;
+  }
+  private gap(): number {
+    return this.o.gapMs ?? GAP_MS;
+  }
+  private file(): string {
+    return join(this.o.root(), "state", "enforcer.json");
+  }
 
   stop(): void {
     this.stopped = true;
@@ -91,7 +103,9 @@ export class Enforcer {
     try {
       const j = JSON.parse(readFileSync(this.file(), "utf8"));
       if (j && typeof j === "object") s = { items: j.items ?? {}, crews: j.crews ?? {} };
-    } catch { /* first run */ }
+    } catch {
+      /* first run */
+    }
     return (this.store = s);
   }
 
@@ -128,21 +142,39 @@ export class Enforcer {
       // the item is over when the task is gone or its situation moved on; a stalled item stays while its situation does.
       // A row that is only unknown because its host is offline says nothing about the situation.
       if (row?.flags.some((f) => f.key === "host-offline")) continue;
-      if (!row || row.fp !== e.fp || (row.group !== "fm" && !isStalledRow(row))) { delete s.items[task]; changed = true; }
+      if (!row || row.fp !== e.fp || (row.group !== "fm" && !isStalledRow(row))) {
+        delete s.items[task];
+        changed = true;
+      }
     }
     const liveCrews = new Set(snap.rows.map((r) => r.agentId).filter(Boolean));
-    for (const a of Object.keys(s.crews)) if (!liveCrews.has(a)) { delete s.crews[a]; changed = true; }
+    for (const a of Object.keys(s.crews))
+      if (!liveCrews.has(a)) {
+        delete s.crews[a];
+        changed = true;
+      }
     // a task for which there is no first mate to do anything: stalled at once, the captain has to see it
     for (const r of snap.rows) {
       if (r.group !== "fm" || r.owner !== "firstmate") continue;
       const owner = snap.owners[r.project ?? ""];
       const e = s.items[r.id];
-      if (!owner && !(e?.stalled)) {
-        s.items[r.id] = { fp: r.fp, stage: r.stage, nudges: e?.nudges ?? 0, lastNudgeAt: e?.lastNudgeAt ?? 0, awaiting: false, stalled: true, why: `no first mate is claimed for ${r.project ?? "this checkout"}, so nobody can act on it: ${r.stage}: ${r.reason}` };
+      if (!owner && !e?.stalled) {
+        s.items[r.id] = {
+          fp: r.fp,
+          stage: r.stage,
+          nudges: e?.nudges ?? 0,
+          lastNudgeAt: e?.lastNudgeAt ?? 0,
+          awaiting: false,
+          stalled: true,
+          why: `no first mate is claimed for ${r.project ?? "this checkout"}, so nobody can act on it: ${r.stage}: ${r.reason}`,
+        };
         changed = true;
       }
     }
-    if (changed) { this.save(); this.publish(); }
+    if (changed) {
+      this.save();
+      this.publish();
+    }
     for (const owner of new Set(Object.values(snap.owners).filter((x): x is string => !!x))) this.arm(owner);
     for (const r of snap.rows) if (r.owner === "crew" && r.stage.startsWith("Crew stopped") && r.agentId) this.arm(r.agentId);
   }
@@ -171,7 +203,12 @@ export class Enforcer {
       this.pending.delete(key);
       if (this.stopped) return;
       const host = this.o.snapshot()?.rows.find((r) => r.agentId === agentId && r.owner === "crew")?.host ?? "";
-      this.chains.set(host, (this.chains.get(host) ?? Promise.resolve()).then(() => this.check(agentId, afterTurn)).catch((e) => this.o.log(`enforcer failed: ${(e as Error)?.stack ?? e}`)));
+      this.chains.set(
+        host,
+        (this.chains.get(host) ?? Promise.resolve())
+          .then(() => this.check(agentId, afterTurn))
+          .catch((e) => this.o.log(`enforcer failed: ${(e as Error)?.stack ?? e}`)),
+      );
     }, this.settle());
     t.unref?.();
     this.timers.add(t);
@@ -185,14 +222,19 @@ export class Enforcer {
   // ---------- the checks ----------
 
   private async status(agentId: string): Promise<string | null> {
-    const info = await this.o.ports.sdkPort()?.agentInfo(agentId).catch(() => null);
+    const info = await this.o.ports
+      .sdkPort()
+      ?.agentInfo(agentId)
+      .catch(() => null);
     return info?.status ?? null;
   }
 
   private async check(agentId: string, afterTurn: boolean): Promise<void> {
     const snap = this.o.snapshot();
     if (!snap || !this.on()) return;
-    const asOwner = Object.entries(snap.owners).filter(([, id]) => id === agentId).map(([p]) => p);
+    const asOwner = Object.entries(snap.owners)
+      .filter(([, id]) => id === agentId)
+      .map(([p]) => p);
     if (asOwner.length) await this.checkOwner(agentId, asOwner, snap, afterTurn);
     const crewRow = snap.rows.find((r) => r.agentId === agentId && r.owner === "crew" && r.stage.startsWith("Crew stopped"));
     if (crewRow) await this.checkCrew(agentId, crewRow);
@@ -221,7 +263,10 @@ export class Enforcer {
       if (!e || e.fp !== r.fp) return true;
       return !e.stalled && !e.awaiting && e.nudges < MAX_NUDGES && this.now() - e.lastNudgeAt >= this.gap();
     });
-    if (changed) { this.save(); this.publish(); }
+    if (changed) {
+      this.save();
+      this.publish();
+    }
     if (!due.length) return;
     const text = this.digest(due, s);
     try {
@@ -251,7 +296,11 @@ export class Enforcer {
           `  clears: ${r.clears || "see the matching skill"}`,
         ];
       });
-      return [`## With you · ${project || "(no project)"}`, `You are idle, but these tasks are still with you. Clear each one (the "clears" line says how), then end your turn.`, ...lines].join("\n");
+      return [
+        `## With you · ${project || "(no project)"}`,
+        `You are idle, but these tasks are still with you. Clear each one (the "clears" line says how), then end your turn.`,
+        ...lines,
+      ].join("\n");
     });
     return parts.join("\n\n");
   }
@@ -262,11 +311,14 @@ export class Enforcer {
     if (this.now() - (Date.parse(row.owedSince ?? "") || this.now()) < this.settle()) return;
     if ((await this.status(agentId)) !== "idle") return;
     try {
-      await this.o.ports.send(agentId, [
-        `## Reminder · ${row.id}`,
-        "Your turn ended without a hand-back. If you are finished, end with `DONE: <branch> @ <commit>` (or `DONE:` and the one-line result); if you are stuck or need the captain, end with `BLOCKED: <the question>`.",
-        "If you are only waiting on a background job, say so on your canvas (status Waiting) and carry on. This reminder is sent once.",
-      ].join("\n"));
+      await this.o.ports.send(
+        agentId,
+        [
+          `## Reminder · ${row.id}`,
+          "Your turn ended without a hand-back. If you are finished, end with `DONE: <branch> @ <commit>` (or `DONE:` and the one-line result); if you are stuck or need the captain, end with `BLOCKED: <the question>`.",
+          "If you are only waiting on a background job, say so on your canvas (status Waiting) and carry on. This reminder is sent once.",
+        ].join("\n"),
+      );
     } catch (e) {
       this.o.log(`enforcer: reminder to crew ${agentId.slice(0, 8)} failed: ${(e as Error).message}`);
       return;

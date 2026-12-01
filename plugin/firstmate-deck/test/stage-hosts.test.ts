@@ -17,7 +17,10 @@ const OLD = crew("e0e0e0e0-0000-4000-8000-000000000003", "lh", "2026-11-27T08:00
 const MAC_FIRST = crew("a0a0a0a0-0000-4000-8000-000000000002", "lh", "2026-11-27T12:00:00Z", { status: "idle" });
 const MAC_NEW = crew("c0c0c0c0-0000-4000-8000-000000000001", "lh", "2026-11-27T12:48:00Z", { labels: { "fm.task": "lh", "canvas.relay": "fm-old" } });
 
-function rig(w: World = { local: [OLD], hosts: [mac([MAC_FIRST, MAC_NEW])] }, tasks: object[] = [{ id: "lh", intent: "x", state: "active", since: "2026-11-27T07:00:00Z", project: "demo" }]) {
+function rig(
+  w: World = { local: [OLD], hosts: [mac([MAC_FIRST, MAC_NEW])] },
+  tasks: object[] = [{ id: "lh", intent: "x", state: "active", since: "2026-11-27T07:00:00Z", project: "demo" }],
+) {
   const dir = mkdtempSync(join(tmpdir(), "deck-hosts-"));
   const root = join(dir, "root");
   const home = join(dir, "home");
@@ -29,24 +32,45 @@ function rig(w: World = { local: [OLD], hosts: [mac([MAC_FIRST, MAC_NEW])] }, ta
   const files = (agents: FakeAgent[]) => {
     rmSync(join(home, "agents"), { recursive: true, force: true });
     mkdirSync(join(home, "agents", "shard"), { recursive: true });
-    for (const a of agents) writeFileSync(join(home, "agents", "shard", `${a.id}.json`), JSON.stringify({ id: a.id, labels: a.labels ?? {}, createdAt: a.createdAt, lastStatus: a.status, ...(a.archived ? { archivedAt: a.createdAt } : {}) }));
+    for (const a of agents)
+      writeFileSync(
+        join(home, "agents", "shard", `${a.id}.json`),
+        JSON.stringify({ id: a.id, labels: a.labels ?? {}, createdAt: a.createdAt, lastStatus: a.status, ...(a.archived ? { archivedAt: a.createdAt } : {}) }),
+      );
   };
   files(w.local);
   const fake = fakeBin(dir, w);
-  const env: Record<string, string> = { PASEO_BIN: fake.bin, PASEO_HOME: home, AGENT_CANVAS_URL: "off", STAGE_SNAPSHOT_WAIT_MS: "0", STAGE_AGENTS_JSON: "", STAGE_CANVAS_JSON: "", NODE_NO_WARNINGS: "1" };
-  const run = (script: string, args: string[], more: Record<string, string> = {}) => new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
-    const p = spawn("node", [join(server, script), ...args], { env: { ...process.env, ...env, ...more } });
-    let out = "", err = "";
-    p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d));
-    p.on("close", (code) => resolve({ code, out, err }));
-  });
+  const env: Record<string, string> = {
+    PASEO_BIN: fake.bin,
+    PASEO_HOME: home,
+    AGENT_CANVAS_URL: "off",
+    STAGE_SNAPSHOT_WAIT_MS: "0",
+    STAGE_AGENTS_JSON: "",
+    STAGE_CANVAS_JSON: "",
+    NODE_NO_WARNINGS: "1",
+  };
+  const run = (script: string, args: string[], more: Record<string, string> = {}) =>
+    new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
+      const p = spawn("node", [join(server, script), ...args], { env: { ...process.env, ...env, ...more } });
+      let out = "",
+        err = "";
+      p.stdout.on("data", (d) => (out += d));
+      p.stderr.on("data", (d) => (err += d));
+      p.on("close", (code) => resolve({ code, out, err }));
+    });
   const cli = (args: string[], more?: Record<string, string>) => run("stage-cli.ts", [args[0], root, ...args.slice(1)], more);
   const stage = async (id = "lh", more?: Record<string, string>) => {
     const r = await cli(["stage", id], more);
     assert.equal(r.code, 0, r.err);
     return JSON.parse(r.out);
   };
-  const calls = (): string[][] => (existsSync(fake.calls) ? readFileSync(fake.calls, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+  const calls = (): string[][] =>
+    existsSync(fake.calls)
+      ? readFileSync(fake.calls, "utf8")
+          .trim()
+          .split("\n")
+          .map((l) => JSON.parse(l))
+      : [];
   const reset = () => rmSync(fake.calls, { force: true });
   const storeFile = join(root, "state", "remote-agents.json");
   const store = () => JSON.parse(readFileSync(storeFile, "utf8"));
@@ -62,7 +86,10 @@ test("stage: the newest crew on another host is the task's agent, and the row na
   assert.equal(r.store().hosts.srv_mac.agents.length, 2, "recorded for the offline case");
   assert.equal(r.store().hosts.srv_mac.target, MAC);
   for (const c of r.calls()) assert.ok(!(c.includes("--host") && c.includes("--home")), c.join(" "));
-  assert.ok(r.calls().some((c) => c[0] === "host" && c.includes("--home") && c.includes(r.home)), "host ls asks the local daemon");
+  assert.ok(
+    r.calls().some((c) => c[0] === "host" && c.includes("--home") && c.includes(r.home)),
+    "host ls asks the local daemon",
+  );
 });
 
 test("stage: a local agent newer than the other hosts' stays the task's agent, with no host", async () => {
@@ -94,7 +121,12 @@ test("inspect: the age is paid for once (cached in the store); only running or i
   const gone = crew("mac-old-archived", "finished", "2026-11-20T10:00:00Z", { archived: true, status: "closed" });
   const r = rig({ local: [], hosts: [mac([MAC_NEW, gone])] });
   await r.stage();
-  const inspected = () => r.calls().filter((c) => c[0] === "inspect").map((c) => c[1]).sort();
+  const inspected = () =>
+    r
+      .calls()
+      .filter((c) => c[0] === "inspect")
+      .map((c) => c[1])
+      .sort();
   assert.deepEqual(inspected(), [MAC_NEW.id, "mac-old-archived"].sort());
   r.reset();
   await r.stage();
@@ -160,7 +192,13 @@ test("host ls fails: local agents as before, the store is not touched and its cr
 test("no registered hosts: one extra `host ls`, nothing else", async () => {
   const r = rig({ local: [OLD], hosts: [] });
   assert.equal((await r.stage()).agentId, OLD.id);
-  assert.deepEqual(r.calls().map((c) => c.filter((x) => x !== r.home).join(" ")).sort(), ["host ls --json --home", "ls -g --background --json --home"]);
+  assert.deepEqual(
+    r
+      .calls()
+      .map((c) => c.filter((x) => x !== r.home).join(" "))
+      .sort(),
+    ["host ls --json --home", "ls -g --background --json --home"],
+  );
   assert.equal(existsSync(r.storeFile), false);
 });
 
@@ -186,7 +224,10 @@ test("claim re-label list: crews on other hosts are listed; a live first mate is
   const res = await r.run("canvas-cmd.ts", ["relabel", r.root, "fm-new"]);
   assert.equal(res.code, 0, res.err);
   assert.deepEqual(res.out.trim().split("\n"), [MAC_NEW.id]);
-  assert.ok((await r.stage()).flags.some((f: any) => f.key === "relay-target-gone"), "fm-old runs nowhere");
+  assert.ok(
+    (await r.stage()).flags.some((f: any) => f.key === "relay-target-gone"),
+    "fm-old runs nowhere",
+  );
   r.fake.world({ local: [OLD, { id: "fm-old", createdAt: NOW }], hosts: [mac([MAC_FIRST, MAC_NEW])] });
   assert.ok(!(await r.stage()).flags.some((f: any) => f.key === "relay-target-gone"));
 });
@@ -204,10 +245,22 @@ test("page status: drift counts a crew running on another host", async () => {
 async function board(r: ReturnType<typeof rig>) {
   const keyFile = join(r.dir, "relay.key");
   writeFileSync(keyFile, `${"k".repeat(40)}\n`);
-  const server = createServer((req, res) => { req.resume(); req.on("end", () => { res.writeHead(200, { "content-type": "application/json" }); res.end(req.url!.startsWith("/api/fm/deliver") ? '{"ok":true}' : "card"); }); });
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(req.url!.startsWith("/api/fm/deliver") ? '{"ok":true}' : "card");
+    });
+  });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const env = { AGENT_CANVAS_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}`, AGENT_CANVAS_KEY_FILE: keyFile };
-  return { env, stop: () => { server.closeAllConnections?.(); server.close(); } };
+  return {
+    env,
+    stop: () => {
+      server.closeAllConnections?.();
+      server.close();
+    },
+  };
 }
 const asksAHost = (calls: string[][]) => calls.filter((c) => c[0] === "host" || c.includes("--host"));
 
@@ -220,7 +273,9 @@ test("board commands: a task whose crew runs here is saved without asking anothe
     assert.equal(res.code, 0, res.err);
     assert.match(res.out, /from agent local-new/);
     assert.deepEqual(asksAHost(r.calls()), []);
-  } finally { b.stop(); }
+  } finally {
+    b.stop();
+  }
 });
 
 test("board commands: a Mac crew seen before is found from memory, without asking the Mac", async () => {
@@ -230,13 +285,18 @@ test("board commands: a Mac crew seen before is found from memory, without askin
   r.fake.world({ local: [OLD], hosts: [mac([MAC_FIRST, MAC_NEW], { hangs: true })] });
   const b = await board(r);
   try {
-    for (const args of [["snapshot", r.root, "lh"], ["answer", r.root, "lh", "q1", "a"]]) {
+    for (const args of [
+      ["snapshot", r.root, "lh"],
+      ["answer", r.root, "lh", "q1", "a"],
+    ]) {
       const res = await r.run("canvas-cmd.ts", args, b.env);
       assert.equal(res.code, 0, res.err);
       assert.match(res.out, new RegExp(MAC_NEW.id), "the newer Mac crew, not the old local one");
     }
     assert.deepEqual(asksAHost(r.calls()), []);
-  } finally { b.stop(); }
+  } finally {
+    b.stop();
+  }
 });
 
 test("board commands: a task with no crew known yet is still looked for on the other hosts", async () => {
@@ -246,5 +306,7 @@ test("board commands: a task with no crew known yet is still looked for on the o
     const res = await r.run("canvas-cmd.ts", ["snapshot", r.root, "lh"], b.env);
     assert.equal(res.code, 0, res.err);
     assert.match(res.out, new RegExp(`from agent ${MAC_NEW.id}`));
-  } finally { b.stop(); }
+  } finally {
+    b.stop();
+  }
 });

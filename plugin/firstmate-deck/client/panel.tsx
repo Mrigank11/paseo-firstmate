@@ -4,18 +4,7 @@ import { ScrollView } from "@getpaseo/plugin/client/react-native";
 import { Text, View } from "react-native";
 import type { ProjectSummary } from "../shared/contract";
 import { ProjectCard } from "./project-card";
-import {
-  Button,
-  DeckProvider,
-  Dot,
-  Muted,
-  countsLine,
-  matchProject,
-  openPage,
-  sinceText,
-  statusColor,
-  useSummary,
-} from "./common";
+import { Button, DeckProvider, Dot, Muted, countsLine, matchProject, openPage, sinceText, statusColor, useSummary } from "./common";
 
 const SEP = "\n";
 
@@ -25,7 +14,9 @@ function ProjectView({ p, props }: { p: ProjectSummary; props: PluginWorkspacePa
     <>
       <View style={{ gap: 4 }}>
         <Text style={{ color: theme.colors.foreground, fontSize: 22, fontWeight: "700" }}>{p.title}</Text>
-        <Muted theme={theme} size={14}>{countsLine(p)}</Muted>
+        <Muted theme={theme} size={14}>
+          {countsLine(p)}
+        </Muted>
       </View>
 
       {p.banner ? (
@@ -71,7 +62,9 @@ function ProjectView({ p, props }: { p: ProjectSummary; props: PluginWorkspacePa
             <View key={r.taskId} style={{ flexDirection: "row", gap: 10 }}>
               <Dot color={statusColor(theme, r.agentStatus)} />
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>{r.host ? `${r.taskTitle} · on ${r.host}` : r.taskTitle}</Text>
+                <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>
+                  {r.host ? `${r.taskTitle} · on ${r.host}` : r.taskTitle}
+                </Text>
                 {r.current ? <Muted theme={theme}>{r.current}</Muted> : <Muted theme={theme}>{r.agentStatus}</Muted>}
               </View>
             </View>
@@ -94,9 +87,13 @@ function PanelBody(props: PluginWorkspacePanelProps) {
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.surface0 }} contentContainerStyle={{ padding: pad, gap: 16 }}>
       {problem ? <Text style={{ color: theme.colors.statusWarning, fontSize: 14 }}>{problem}</Text> : null}
       {unavailable ? (
-        <Muted theme={theme} size={14}>Project pages are unavailable right now. Retrying.</Muted>
+        <Muted theme={theme} size={14}>
+          Project pages are unavailable right now. Retrying.
+        </Muted>
       ) : loading ? (
-        <Muted theme={theme} size={14}>Loading…</Muted>
+        <Muted theme={theme} size={14}>
+          Loading…
+        </Muted>
       ) : match ? (
         <ProjectView p={match} props={props} />
       ) : (

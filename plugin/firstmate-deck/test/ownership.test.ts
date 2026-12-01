@@ -32,10 +32,7 @@ const OURS = ["relayed", "started"];
 const FOREIGN = Object.keys(REMOTE).filter((id) => !OURS.includes(id));
 
 function setup(o: SdkPortOptions = {}, root = mkdtempSync(join(tmp(), "own-"))) {
-  const local = new FakeWorld().add(
-    { id: "fm", status: "idle", labels: { firstmate: "true" } },
-    { id: "old-fm", status: "idle", labels: {}, archivedAt: AT },
-  );
+  const local = new FakeWorld().add({ id: "fm", status: "idle", labels: { firstmate: "true" } }, { id: "old-fm", status: "idle", labels: {}, archivedAt: AT });
   const remote = new FakeWorld().add(
     ...Object.entries(REMOTE).map(([id, labels]) => ({ id, bare: true, status: "idle" as const, labels, createdAt: AT, items: [assistant("DONE: x")] })),
   );
@@ -45,7 +42,11 @@ function setup(o: SdkPortOptions = {}, root = mkdtempSync(join(tmp(), "own-"))) 
   const opts = { root: () => root, ttlMs: 0, patienceMs: 30, timeoutMs: 200, cooldownMs: 0, ...o };
   return { root, local, remote, mac, hosts, api, port: new SdkPort(api, opts), again: () => new SdkPort(api, opts) };
 }
-const remoteIds = (xs: { id: string; serverId?: string }[]) => xs.filter((a) => a.serverId).map((a) => a.id).sort();
+const remoteIds = (xs: { id: string; serverId?: string }[]) =>
+  xs
+    .filter((a) => a.serverId)
+    .map((a) => a.id)
+    .sort();
 const stored = (root: string) => (readRemoteStore(root).hosts.srv_mac?.agents ?? []).map((a) => a.id).sort();
 const touched = (w: FakeWorld, id: string) => w.calls.filter((c) => /^(refetch|send|respond|append):/.test(c) && c.endsWith(`:${id}`));
 
@@ -98,7 +99,10 @@ test("a recorded crew stays ours when its relay agent is archived later, across 
   const next = s.again();
   assert.deepEqual(remoteIds(await next.listAgents()), OURS);
   await next.send("relayed", "still ours");
-  assert.deepEqual(s.remote.sent.map((x) => x.text), ["still ours"]);
+  assert.deepEqual(
+    s.remote.sent.map((x) => x.text),
+    ["still ours"],
+  );
 });
 
 test("a failed lookup of the local relay claims nothing new and forgets nothing known", async () => {
@@ -115,9 +119,27 @@ test("a failed lookup of the local relay claims nothing new and forgets nothing 
 
 /** A store as written before ownership was checked, or by another daemon. */
 function oldStore(root: string) {
-  const rec = (id: string, over: object = {}) => ({ id, task: "t1", status: "idle", archived: false, createdAt: AT, lastActivityAt: AT, pending: 0, labels: REMOTE[id] ?? T, ...over });
+  const rec = (id: string, over: object = {}) => ({
+    id,
+    task: "t1",
+    status: "idle",
+    archived: false,
+    createdAt: AT,
+    lastActivityAt: AT,
+    pending: 0,
+    labels: REMOTE[id] ?? T,
+    ...over,
+  });
   mkdirSync(join(root, "state"), { recursive: true });
-  writeFileSync(remoteStorePath(root), JSON.stringify({ version: 1, hosts: { srv_mac: { label: "mac", offlineSince: AT, agents: [rec("theirs"), rec("copied", { owner: "srv_other" }), rec("mine", { owner: "srv_local" })] } } }));
+  writeFileSync(
+    remoteStorePath(root),
+    JSON.stringify({
+      version: 1,
+      hosts: {
+        srv_mac: { label: "mac", offlineSince: AT, agents: [rec("theirs"), rec("copied", { owner: "srv_other" }), rec("mine", { owner: "srv_local" })] },
+      },
+    }),
+  );
 }
 
 test("foreign records stored earlier are dropped, also while their host is away", async () => {
@@ -140,7 +162,11 @@ test("a stored record of another daemon places nobody, before any listing", asyn
 
 test("remote events of the real port: only our agents raise any", async () => {
   const s = setup();
-  const ports = new PortSelector(new CliPort(async () => "[]"), () => {}, () => s.port);
+  const ports = new PortSelector(
+    new CliPort(async () => "[]"),
+    () => {},
+    () => s.port,
+  );
   const seen: string[] = [];
   const remote = followRemoteEvents(ports, { emit: (_n, e) => seen.push((e as { agent: { id: string } }).agent.id), log: () => {} });
   ports.capture({ paseo: s.api }, "t");
@@ -193,7 +219,11 @@ test("CliPort: a failing local listing claims nothing new and forgets nothing kn
   const w = cliWorld();
   w.localLsFails = true;
   const s = cli(w);
-  const remoteOnly = async (p: CliPort) => (await p.listAgents({ includeArchived: true }).catch(() => [])).filter((a) => a.serverId).map((a) => a.id).sort();
+  const remoteOnly = async (p: CliPort) =>
+    (await p.listAgents({ includeArchived: true }).catch(() => []))
+      .filter((a) => a.serverId)
+      .map((a) => a.id)
+      .sort();
   await assert.rejects(() => s.port.send("relayed", "x"));
   delete w.localLsFails;
   assert.deepEqual(await remoteOnly(cli(w, s.root).port), OURS);

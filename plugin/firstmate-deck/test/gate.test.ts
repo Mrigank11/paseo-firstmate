@@ -15,16 +15,35 @@ function setup(o: { switchOn?: boolean; switchOff?: boolean; labels?: Record<str
   const root = mkdtempSync(join(tmpdir(), "gate-"));
   mkdirSync(join(root, "state"));
   if (o.switchOff) writeFileSync(join(root, "state", "decisions.md"), "# d\n\n- notify: off\n");
-  const world = new FakeWorld().add(
-    { id: "crew", labels: o.labels ?? CREW, status: o.status ?? "idle" },
-    { id: "fm", labels: { firstmate: "true" } },
+  const world = new FakeWorld().add({ id: "crew", labels: o.labels ?? CREW, status: o.status ?? "idle" }, { id: "fm", labels: { firstmate: "true" } });
+  const ports = new PortSelector(
+    new CliPort(async (a) => {
+      if (a[0] === "send") throw new Error("daemon down");
+      return "[]";
+    }),
+    () => {},
   );
-  const ports = new PortSelector(new CliPort(async (a) => { if (a[0] === "send") throw new Error("daemon down"); return "[]"; }), () => {});
   ports.capture({ paseo: fakePaseo(world) }, "test");
   const mk = () => new Gate({ ports, root: () => root, firstmateLabel: () => "firstmate=true", log: () => {}, settleMs: 10, retryDelayMs: 1 });
-  const log = (): GateEntry[] => { try { return readFileSync(join(root, "state", "gate-log.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const log = (): GateEntry[] => {
+    try {
+      return readFileSync(join(root, "state", "gate-log.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l));
+    } catch {
+      return [];
+    }
+  };
   const claim = (id: string) => writeFileSync(join(root, "state", "firstmate.json"), JSON.stringify({ agentId: id }));
-  const end = (text: string, extra: Partial<TurnEndedEvent> = {}): TurnEndedEvent => ({ agent: { id: "crew", parentAgentId: "fm" }, turnId: "turn-1", outcome: { kind: "completed" }, timeline: [user("go"), shell("ls"), assistant(text)], ...extra });
+  const end = (text: string, extra: Partial<TurnEndedEvent> = {}): TurnEndedEvent => ({
+    agent: { id: "crew", parentAgentId: "fm" },
+    turnId: "turn-1",
+    outcome: { kind: "completed" },
+    timeline: [user("go"), shell("ls"), assistant(text)],
+    ...extra,
+  });
   return { root, world, ports, mk, log, claim, end };
 }
 
@@ -50,7 +69,18 @@ test("notifySwitchOn is ON by default; decisions.md turns it off with notify: of
   const root = mkdtempSync(join(tmpdir(), "gate-sw-"));
   mkdirSync(join(root, "state"));
   assert.equal(notifySwitchOn(root), true, "no decisions.md");
-  for (const [text, want] of [["notify: plugin", true], ["- **notify:** plugin", true], ["- `notify: plugin`", true], ["no notify line", true], ["notify: off", false], ["- **notify:** off", false], ["notify: shadow", false], ["notify: Off", false], ["# notify: off later", true], ["notify: offline", true]] as const) {
+  for (const [text, want] of [
+    ["notify: plugin", true],
+    ["- **notify:** plugin", true],
+    ["- `notify: plugin`", true],
+    ["no notify line", true],
+    ["notify: off", false],
+    ["- **notify:** off", false],
+    ["notify: shadow", false],
+    ["notify: Off", false],
+    ["# notify: off later", true],
+    ["notify: offline", true],
+  ] as const) {
     writeFileSync(join(root, "state", "decisions.md"), `# d\n${text}\n`);
     assert.equal(notifySwitchOn(root), want, text);
   }
@@ -62,7 +92,13 @@ test("shadow (decisions.md notify: off): narration and DONE are logged, nobody i
   await g.onTurnEnded(s.end("Starting the dev server"));
   await g.onTurnEnded(s.end("DONE: abc @ def", { turnId: "turn-2" }));
   assert.equal(s.world.sent.length, 0);
-  assert.deepEqual(s.log().map((e) => [e.turnId, e.verdict, e.result, e.acted]), [["turn-1", "NARRATION", "narration", false], ["turn-2", "DONE", "shadow", false]]);
+  assert.deepEqual(
+    s.log().map((e) => [e.turnId, e.verdict, e.result, e.acted]),
+    [
+      ["turn-1", "NARRATION", "narration", false],
+      ["turn-2", "DONE", "shadow", false],
+    ],
+  );
 });
 
 test("notify mode: narration does not wake; a later DONE wakes the parent with the ## Crew DONE message", async () => {
@@ -97,7 +133,13 @@ test("failed and canceled turns wake as ERROR and CANCELED", async () => {
   const g = s.mk();
   await g.onTurnEnded(s.end("", { outcome: { kind: "failed", error: { message: "boom" } }, turnId: "a" }));
   await g.onTurnEnded(s.end("", { outcome: { kind: "canceled", reason: "user" }, turnId: "b" }));
-  assert.deepEqual(s.world.sent.map((m) => m.text.split("\n").slice(0, 2)), [["## Crew ERROR · t1", "ERROR: boom"], ["## Crew CANCELED · t1", "CANCELED: user"]]);
+  assert.deepEqual(
+    s.world.sent.map((m) => m.text.split("\n").slice(0, 2)),
+    [
+      ["## Crew ERROR · t1", "ERROR: boom"],
+      ["## Crew CANCELED · t1", "CANCELED: user"],
+    ],
+  );
 });
 
 test("settle rule: a DONE while the agent is still running is deferred, then woken once it is idle", async () => {
@@ -190,21 +232,46 @@ test("start-up sweep without an SDK handle (CLI path): a DONE missed while down 
   const root = mkdtempSync(join(tmpdir(), "gate-cli-"));
   mkdirSync(join(root, "state"));
   writeFileSync(join(root, "state", "decisions.md"), "notify: plugin\n");
-  writeFileSync(join(root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [{ id: "t1", project: "p", shape: "scout", state: "active" }, { id: "t2", state: "done" }] }));
+  writeFileSync(
+    join(root, "state", "fleet.json"),
+    JSON.stringify({
+      version: 2,
+      tasks: [
+        { id: "t1", project: "p", shape: "scout", state: "active" },
+        { id: "t2", state: "done" },
+      ],
+    }),
+  );
   const sent: string[] = [];
   const row = (id: string) => ({ id, status: "idle", name: id });
   const exec = async (a: string[]) => {
-    const li = a.indexOf("--label"); const label = li < 0 ? undefined : a[li + 1];
-    if (a[0] === "ls") return JSON.stringify(label === undefined ? [row("fm")] : label === "fm.task=t1" || label === "fm.notify=plugin" ? [row("crew")] : label === "fm.task=t2" ? [row("other")] : []);
+    const li = a.indexOf("--label");
+    const label = li < 0 ? undefined : a[li + 1];
+    if (a[0] === "ls")
+      return JSON.stringify(
+        label === undefined
+          ? [row("fm")]
+          : label === "fm.task=t1" || label === "fm.notify=plugin"
+            ? [row("crew")]
+            : label === "fm.task=t2"
+              ? [row("other")]
+              : [],
+      );
     if (a[0] === "inspect") return JSON.stringify({ Status: "idle", UpdatedAt: new Date().toISOString(), ParentAgentId: "fm" });
     if (a[0] === "logs") return "[Message received] x\nGo\nStarting\n[Shell] ls\nDONE: missed while down\n";
-    if (a[0] === "send") { sent.push(a[1]); return ""; }
+    if (a[0] === "send") {
+      sent.push(a[1]);
+      return "";
+    }
     throw new Error(a[0]);
   };
   const ports = new PortSelector(new CliPort(exec), () => {}); // no capture(): no handle
   const g = new Gate({ ports, root: () => root, firstmateLabel: () => "firstmate=true", log: () => {}, retryDelayMs: 1 });
   assert.equal(await g.sweepCli(), 1);
-  const entries = readFileSync(join(root, "state", "gate-log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as GateEntry);
+  const entries = readFileSync(join(root, "state", "gate-log.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as GateEntry);
   assert.equal(entries.length, 1);
   assert.equal(entries[0].task, "t1");
   assert.equal(entries[0].verdict, "DONE");
@@ -221,25 +288,55 @@ const sum = (openIds: string[], lastRejection?: unknown) => ({ openAsks: openIds
 
 test("a strict crew's BLOCKED naming a canvas ask that is not open is sent back once, not logged as a verdict, no wake", async () => {
   const s = setup({ labels: STRICT });
-  const g = new Gate({ ports: s.ports, root: () => s.root, firstmateLabel: () => "firstmate=true", log: () => {}, settleMs: 10, retryDelayMs: 1, canvas: async () => sum([], { code: "needs_you_structure", error: "missing: impact, fix" }) });
+  const g = new Gate({
+    ports: s.ports,
+    root: () => s.root,
+    firstmateLabel: () => "firstmate=true",
+    log: () => {},
+    settleMs: 10,
+    retryDelayMs: 1,
+    canvas: async () => sum([], { code: "needs_you_structure", error: "missing: impact, fix" }),
+  });
   await g.onTurnEnded(s.end("BLOCKED: canvas ask q1"));
-  assert.deepEqual(s.world.sent.map((m) => m.id), ["crew"], "the crew is sent back, the first mate is not woken");
+  assert.deepEqual(
+    s.world.sent.map((m) => m.id),
+    ["crew"],
+    "the crew is sent back, the first mate is not woken",
+  );
   assert.match(s.world.sent[0].text, /^## Canvas question not accepted · t1\n/);
   assert.match(s.world.sent[0].text, /missing: impact, fix/);
   assert.match(s.world.sent[0].text, /BLOCKED: canvas ask q1 again/);
-  assert.deepEqual(s.log().map((e) => [e.verdict, e.result, e.acted]), [["BLOCKED", "bounced", false]]);
+  assert.deepEqual(
+    s.log().map((e) => [e.verdict, e.result, e.acted]),
+    [["BLOCKED", "bounced", false]],
+  );
   // the second time is an ordinary BLOCKED and wakes the first mate
   await g.onTurnEnded(s.end("BLOCKED: canvas ask q1", { turnId: "turn-2" }));
-  assert.deepEqual(s.world.sent.map((m) => m.id), ["crew", "fm"]);
+  assert.deepEqual(
+    s.world.sent.map((m) => m.id),
+    ["crew", "fm"],
+  );
   assert.equal(s.log().at(-1)!.result, "woke");
 });
 
 test("the bounce is remembered across a restart (from the log)", async () => {
   const s = setup({ labels: STRICT });
-  const mk = () => new Gate({ ports: s.ports, root: () => s.root, firstmateLabel: () => "firstmate=true", log: () => {}, settleMs: 10, retryDelayMs: 1, canvas: async () => sum([], "refused") });
+  const mk = () =>
+    new Gate({
+      ports: s.ports,
+      root: () => s.root,
+      firstmateLabel: () => "firstmate=true",
+      log: () => {},
+      settleMs: 10,
+      retryDelayMs: 1,
+      canvas: async () => sum([], "refused"),
+    });
   await mk().onTurnEnded(s.end("BLOCKED: canvas ask q1"));
   await mk().onTurnEnded(s.end("BLOCKED: canvas ask q1", { turnId: "turn-2" }));
-  assert.deepEqual(s.world.sent.map((m) => m.id), ["crew", "fm"]);
+  assert.deepEqual(
+    s.world.sent.map((m) => m.id),
+    ["crew", "fm"],
+  );
 });
 
 test("no bounce when the ask is open, the crew is not strict, the canvas is unreachable, or it is not a canvas ask", async () => {
@@ -250,9 +347,21 @@ test("no bounce when the ask is open, the crew is not strict, the canvas is unre
     [STRICT, async () => sum([]), "BLOCKED: which database?"],
   ] as const) {
     const s = setup({ labels });
-    const g = new Gate({ ports: s.ports, root: () => s.root, firstmateLabel: () => "firstmate=true", log: () => {}, settleMs: 10, retryDelayMs: 1, canvas: lookup });
+    const g = new Gate({
+      ports: s.ports,
+      root: () => s.root,
+      firstmateLabel: () => "firstmate=true",
+      log: () => {},
+      settleMs: 10,
+      retryDelayMs: 1,
+      canvas: lookup,
+    });
     await g.onTurnEnded(s.end(line));
-    assert.deepEqual(s.world.sent.map((m) => m.id), ["fm"], line);
+    assert.deepEqual(
+      s.world.sent.map((m) => m.id),
+      ["fm"],
+      line,
+    );
   }
 });
 
@@ -266,9 +375,20 @@ test("rejectionText reads a string, {error} or {errors}", () => {
 test("the turn-end event's timeline is empty (deprecated): the verdict comes from the agent's tail, and the bounce still works", async () => {
   const s = setup({ labels: STRICT });
   s.world.agents.get("crew")!.items = [user("go"), shell("ls"), assistant("BLOCKED: canvas ask q1")];
-  const g = new Gate({ ports: s.ports, root: () => s.root, firstmateLabel: () => "firstmate=true", log: () => {}, settleMs: 10, retryDelayMs: 1, canvas: async () => sum([], "refused") });
+  const g = new Gate({
+    ports: s.ports,
+    root: () => s.root,
+    firstmateLabel: () => "firstmate=true",
+    log: () => {},
+    settleMs: 10,
+    retryDelayMs: 1,
+    canvas: async () => sum([], "refused"),
+  });
   await g.onTurnEnded(s.end("", { timeline: [] }));
-  assert.deepEqual(s.world.sent.map((m) => m.id), ["crew"]);
+  assert.deepEqual(
+    s.world.sent.map((m) => m.id),
+    ["crew"],
+  );
   assert.equal(s.log().at(-1)!.result, "bounced");
 });
 
@@ -279,13 +399,22 @@ const SWEPT = [user("go"), shell("ls"), assistant("DONE: far")];
 /** A local first mate plus crew "far" on host mac, known to the port as the Mac's. */
 async function remote(labels: Record<string, string> = CREW, ...more: FakeAgent[]) {
   const s = setup();
-  const mac: FakeHost = { serverId: "srv_mac", label: "mac", world: new FakeWorld().add({ id: "far", labels, status: "idle", items: SWEPT, updatedAt: new Date().toISOString() }, ...more) };
+  const mac: FakeHost = {
+    serverId: "srv_mac",
+    label: "mac",
+    world: new FakeWorld().add({ id: "far", labels, status: "idle", items: SWEPT, updatedAt: new Date().toISOString() }, ...more),
+  };
   const ports = new PortSelector(new CliPort(async () => "[]"), () => {});
   ports.capture({ paseo: fakePaseo(s.world, new FakeHosts(mac)) }, "test");
   await ports.current().listAgents();
   s.claim("fm");
   const mk = () => new Gate({ ports, root: () => s.root, firstmateLabel: () => "firstmate=true", log: () => {}, settleMs: 10, retryDelayMs: 1 });
-  const end = (turnId: string | null, text = "DONE: far"): TurnEndedEvent => ({ agent: { id: "far", parentAgentId: "fm", serverId: "srv_mac", labels, status: "idle" }, turnId, outcome: { kind: "completed" }, timeline: [user("go"), assistant(text)] });
+  const end = (turnId: string | null, text = "DONE: far"): TurnEndedEvent => ({
+    agent: { id: "far", parentAgentId: "fm", serverId: "srv_mac", labels, status: "idle" },
+    turnId,
+    outcome: { kind: "completed" },
+    timeline: [user("go"), assistant(text)],
+  });
   return { ...s, ports, mac, mk, end };
 }
 
@@ -294,7 +423,10 @@ const soon = <T>(p: Promise<T>, ms = 500) => Promise.race([p, new Promise<never>
 test("a remote crew's finish wakes the local first mate", async () => {
   const s = await remote();
   await s.mk().onTurnEnded(s.end("t1"));
-  assert.deepEqual(s.world.sent.map((m) => m.id), ["fm"]);
+  assert.deepEqual(
+    s.world.sent.map((m) => m.id),
+    ["fm"],
+  );
   assert.equal(s.mac.world.sent.length, 0);
 });
 
@@ -303,7 +435,14 @@ test("a hung host never delays a local crew's finish", async () => {
   const g = s.mk();
   s.mac.world.hang = true;
   void g.onTurnEnded(s.end("t1"));
-  await soon(g.onTurnEnded({ agent: { id: "crew", parentAgentId: "fm" }, turnId: "l1", outcome: { kind: "completed" }, timeline: [user("go"), assistant("DONE: here")] }));
+  await soon(
+    g.onTurnEnded({
+      agent: { id: "crew", parentAgentId: "fm" },
+      turnId: "l1",
+      outcome: { kind: "completed" },
+      timeline: [user("go"), assistant("DONE: here")],
+    }),
+  );
   assert.match(s.world.sent[0].text, /DONE: here/);
   g.stop();
   s.ports.sdkPort()!.hosts!.stop();
@@ -314,13 +453,19 @@ test("a host that cannot be reached does not lose the finish its event already c
   s.mac.world.agents.clear();
   s.mac.status = "offline";
   await s.mk().onTurnEnded(s.end("t1"));
-  assert.deepEqual(s.world.sent.map((m) => m.id), ["fm"]);
+  assert.deepEqual(
+    s.world.sent.map((m) => m.id),
+    ["fm"],
+  );
 });
 
 test("the sweep covers remote crews, and the host's own event for that turn is not a second wake", async () => {
   const s = await remote();
   assert.equal(await s.mk().sweep(), 1);
-  assert.deepEqual(s.world.sent.map((m) => m.id), ["fm"]);
+  assert.deepEqual(
+    s.world.sent.map((m) => m.id),
+    ["fm"],
+  );
   await s.mk().onTurnEnded(s.end("t9"));
   assert.equal(s.world.sent.length, 1);
   assert.deepEqual([s.log().at(-1)!.result, s.log().at(-1)!.turnId], ["duplicate", "t9"]);
@@ -337,7 +482,10 @@ test("a sweep-logged finish whose event never came does not swallow a later turn
   assert.equal(await s.mk().sweep(), 1);
   // the later turn began after the agent was swept: its own finish, restart or not
   await s.mk().onTurnEnded({ ...s.end("t10"), turnStartedAt: minutes(1) });
-  assert.deepEqual(s.world.sent.map((m) => m.id), ["fm", "fm"]);
+  assert.deepEqual(
+    s.world.sent.map((m) => m.id),
+    ["fm", "fm"],
+  );
 });
 
 test("a sweep and the host's event for one turn still wake once, however late the event is", async () => {
@@ -356,8 +504,13 @@ test("the sweep does not repeat a remote finish whose event is still being deliv
   const g = s.mk();
   const send = s.ports.send.bind(s.ports);
   let release!: () => void;
-  const held = new Promise<void>((r) => { release = r; });
-  s.ports.send = async (id, text) => { await held; return send(id, text); };
+  const held = new Promise<void>((r) => {
+    release = r;
+  });
+  s.ports.send = async (id, text) => {
+    await held;
+    return send(id, text);
+  };
   const event = g.onTurnEnded(s.end("t1"));
   const swept = g.sweep();
   await new Promise((r) => setTimeout(r, 30));

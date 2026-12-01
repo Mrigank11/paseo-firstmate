@@ -23,8 +23,11 @@ export async function claims(labels: Record<string, string> | undefined, self: S
   if (self.serverId && labels?.[PARENT_SERVER_LABEL] === self.serverId) return true;
   const relay = labels?.[RELAY_LABEL];
   if (!relay) return false;
-  try { return await self.isLocal(relay); }
-  catch { return false; }
+  try {
+    return await self.isLocal(relay);
+  } catch {
+    return false;
+  }
 }
 
 /** Does a stored record count for the daemon `serverId` ("" when unknown)? */
@@ -33,6 +36,9 @@ export const ownedBy = (record: { owner?: unknown }, serverId: string): boolean 
 
 /** The server id of the daemon whose home is `home` (default: PASEO_HOME, else ~/.paseo); "" when unreadable. */
 export function daemonServerId(home: string | undefined = process.env.PASEO_HOME): string {
-  try { return readFileSync(join(home || join(homedir(), ".paseo"), "server-id"), "utf8").trim(); }
-  catch { return ""; }
+  try {
+    return readFileSync(join(home || join(homedir(), ".paseo"), "server-id"), "utf8").trim();
+  } catch {
+    return "";
+  }
 }

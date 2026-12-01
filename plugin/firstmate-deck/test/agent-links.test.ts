@@ -20,7 +20,8 @@ import type { CanvasData } from "../server/canvas-port.ts";
 const NEW_TAB = ` target="_blank" rel="noopener noreferrer"`;
 const web = (id: string) => `http://paseo.test/agent/${id}`;
 const app = (id: string) => `paseo://h/srv/agent/${id}`;
-const pair = (id: string) => `<a class="open" href="${web(id)}"${NEW_TAB}>Open in Paseo</a><a class="app-open" href="${app(id)}"${NEW_TAB} title="Open in the Paseo app">app ↗</a>`;
+const pair = (id: string) =>
+  `<a class="open" href="${web(id)}"${NEW_TAB}>Open in Paseo</a><a class="app-open" href="${app(id)}"${NEW_TAB} title="Open in the Paseo app">app ↗</a>`;
 
 const opts: RenderOpts = { now: new Date("2026-10-24T12:00:00Z"), paseoAgentUrl: web, paseoAppUrl: app, tickSeconds: 20 };
 const agent = { status: "running" as const, stepCount: 3, recent: ["ran npm test"], createdAt: "2026-10-24T11:00:00Z", updatedAt: "2026-10-24T11:59:00Z" };
@@ -63,7 +64,11 @@ test("a done card: the same title link, Open in Paseo and app link", () => {
 
 test("a card with a canvas: Open canvas opens a new tab, and the pair sits in the links row", () => {
   const h = html(T, canvas());
-  assert.ok(h.includes(`<div class="cv-links"><a class="cv-open" href="http://canvas.test/a/ag-1"${NEW_TAB}>Open canvas ↗</a><span class="open-pair">${pair("ag-1")}</span></div>`));
+  assert.ok(
+    h.includes(
+      `<div class="cv-links"><a class="cv-open" href="http://canvas.test/a/ag-1"${NEW_TAB}>Open canvas ↗</a><span class="open-pair">${pair("ag-1")}</span></div>`,
+    ),
+  );
   assert.equal(h.split(">app ↗</a>").length - 1, 1, "one app link per Open in Paseo");
   assertAllNewTab(h, 4);
 });
@@ -101,7 +106,9 @@ async function deckLive(status: object): Promise<string> {
     await deck.configure();
     await deck.render("demo");
     return drawnView((deck as any).views.get("demo"));
-  } finally { deck.stop(); }
+  } finally {
+    deck.stop();
+  }
 }
 
 test("the deck builds both links from the daemon's address and server ID", async () => {

@@ -10,26 +10,71 @@ import type { Snapshot, StageRow } from "../server/stages-file.ts";
 import { FakeHosts, FakeWorld, fakePaseo, type FakeHost } from "./fake-paseo.ts";
 
 const row = (id: string, over: Partial<StageRow> = {}): StageRow => ({
-  id, project: "p", state: "active", stage: "With the first mate", group: "fm", agentId: "crew-1", flags: [], owner: "firstmate",
-  reason: `ask a1: the captain replied (${id})`, clears: "bin/page reply p --task " + id, fp: `fp-${id}-1`, owedSince: "2026-10-24T10:00:00Z", ...over,
+  id,
+  project: "p",
+  state: "active",
+  stage: "With the first mate",
+  group: "fm",
+  agentId: "crew-1",
+  flags: [],
+  owner: "firstmate",
+  reason: `ask a1: the captain replied (${id})`,
+  clears: "bin/page reply p --task " + id,
+  fp: `fp-${id}-1`,
+  owedSince: "2026-10-24T10:00:00Z",
+  ...over,
 });
-const snap = (rows: StageRow[], owners: Record<string, string | null> = { p: "fm" }): Snapshot => ({ version: 1, writtenAt: new Date().toISOString(), pid: 1, inputsMtimeMs: 1, owners, rows });
+const snap = (rows: StageRow[], owners: Record<string, string | null> = { p: "fm" }): Snapshot => ({
+  version: 1,
+  writtenAt: new Date().toISOString(),
+  pid: 1,
+  inputsMtimeMs: 1,
+  owners,
+  rows,
+});
 
 function setup(o: { fmStatus?: "idle" | "running"; rows?: StageRow[]; owners?: Record<string, string | null>; root?: string } = {}) {
   const root = o.root ?? mkdtempSync(join(tmpdir(), "enf-"));
   mkdirSync(join(root, "state"), { recursive: true });
-  const world = new FakeWorld().add({ id: "fm", status: o.fmStatus ?? "idle", labels: { firstmate: "true" } }, { id: "crew-1", status: "idle", labels: { "fm.task": "t1" } });
-  const ports = new PortSelector(new CliPort(async (a) => { if (a[0] === "send") throw new Error("daemon down"); return "[]"; }), () => {});
+  const world = new FakeWorld().add(
+    { id: "fm", status: o.fmStatus ?? "idle", labels: { firstmate: "true" } },
+    { id: "crew-1", status: "idle", labels: { "fm.task": "t1" } },
+  );
+  const ports = new PortSelector(
+    new CliPort(async (a) => {
+      if (a[0] === "send") throw new Error("daemon down");
+      return "[]";
+    }),
+    () => {},
+  );
   ports.capture({ paseo: fakePaseo(world) }, "test");
   let clock = Date.parse("2026-10-24T12:00:00Z");
   let current = snap(o.rows ?? [row("t1")], o.owners);
   const changes: { crews: string[]; stalled: Record<string, { fp: string; why: string }> }[] = [];
-  const mk = () => new Enforcer({ ports, root: () => root, snapshot: () => current, log: () => {}, now: () => clock, settleMs: 1, onChange: (crews, stalled) => changes.push({ crews, stalled }) });
+  const mk = () =>
+    new Enforcer({
+      ports,
+      root: () => root,
+      snapshot: () => current,
+      log: () => {},
+      now: () => clock,
+      settleMs: 1,
+      onChange: (crews, stalled) => changes.push({ crews, stalled }),
+    });
   const enf = mk();
   return {
-    root, world, enf, mk, changes,
-    feed: (rows: StageRow[], owners?: Record<string, string | null>) => { current = snap(rows, owners ?? current.owners); enf.onStages(current); },
-    advance: (ms: number) => { clock += ms; },
+    root,
+    world,
+    enf,
+    mk,
+    changes,
+    feed: (rows: StageRow[], owners?: Record<string, string | null>) => {
+      current = snap(rows, owners ?? current.owners);
+      enf.onStages(current);
+    },
+    advance: (ms: number) => {
+      clock += ms;
+    },
     toFm: () => world.sent.filter((s) => s.id === "fm"),
   };
 }
@@ -54,7 +99,8 @@ test("a first mate that is working is never nudged; nothing is sent for tasks th
   other.feed([row("t1", { group: "you", owner: "captain", stage: "Needs you" }), row("t2", { group: "running", owner: "crew", stage: "Running" })]);
   await other.enf.checkNow("fm");
   assert.equal(other.world.sent.length, 0);
-  busy.enf.stop(); other.enf.stop();
+  busy.enf.stop();
+  other.enf.stop();
 });
 
 test("limit: while a reminder's turn is still running, and before the gap, no second reminder is sent", async () => {
@@ -87,7 +133,14 @@ test("limit: two reminders at most; the turn after the second ends the item as '
   assert.equal(stalled.t1.fp, "fp-t1-1");
   assert.match(stalled.t1.why, /did not act on 2 reminders/);
   // however long it sits and however often it is checked, no third reminder
-  for (let i = 0; i < 20; i++) { s.advance(GAP_MS * 3); await s.enf.checkNow("fm"); await s.enf.checkNow("fm", true); s.feed([row("t1", { group: "you", owner: "captain", stage: "Needs you · first mate stalled", flags: [{ key: "first-mate-stalled", text: "x", drift: true }] })]); }
+  for (let i = 0; i < 20; i++) {
+    s.advance(GAP_MS * 3);
+    await s.enf.checkNow("fm");
+    await s.enf.checkNow("fm", true);
+    s.feed([
+      row("t1", { group: "you", owner: "captain", stage: "Needs you · first mate stalled", flags: [{ key: "first-mate-stalled", text: "x", drift: true }] }),
+    ]);
+  }
   assert.equal(s.toFm().length, MAX_NUDGES);
   s.enf.stop();
 });
@@ -153,7 +206,14 @@ test("the count survives a plugin restart: a new enforcer on the same state does
 
 test("an idle crew with no hand-back is reminded once, then reaches the first mate", async () => {
   const s = setup({ rows: [] });
-  const stopped = row("t1", { group: "running", owner: "crew", stage: "Crew stopped · no hand-back", agentId: "crew-1", owedSince: "2026-10-24T11:00:00Z", fp: "fp-crew" });
+  const stopped = row("t1", {
+    group: "running",
+    owner: "crew",
+    stage: "Crew stopped · no hand-back",
+    agentId: "crew-1",
+    owedSince: "2026-10-24T11:00:00Z",
+    fp: "fp-crew",
+  });
   s.feed([stopped], { p: "fm" });
   await s.enf.checkNow("crew-1");
   const toCrew = s.world.sent.filter((x) => x.id === "crew-1");
@@ -197,7 +257,15 @@ test("state/enforcer.json records the count so the next run knows", async () => 
 
 // ---------- crews on other Paseo hosts ----------
 
-const away = (id: string) => row(id, { host: "mac", group: "running", owner: "crew", stage: "Unknown · mac offline", fp: `Unknown|${id}`, flags: [{ key: "host-offline", text: "mac offline since 2026-10-24T11:00:00Z", drift: false }] });
+const away = (id: string) =>
+  row(id, {
+    host: "mac",
+    group: "running",
+    owner: "crew",
+    stage: "Unknown · mac offline",
+    fp: `Unknown|${id}`,
+    flags: [{ key: "host-offline", text: "mac offline since 2026-10-24T11:00:00Z", drift: false }],
+  });
 
 test("a host going offline does not reset a task's reminder count", async () => {
   const s = setup();
@@ -229,6 +297,7 @@ test("a reminder to a crew on a hung host never holds up the first mate's", asyn
   enf.onTurnEnded("fm");
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(s.toFm().length, 1);
-  enf.stop(); s.enf.stop();
+  enf.stop();
+  s.enf.stop();
   ports.sdkPort()!.hosts!.stop();
 });

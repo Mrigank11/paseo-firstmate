@@ -13,7 +13,7 @@ const NOW = new Date("2026-10-21T10:15:30Z");
 const opts = { now: NOW, paseoAgentUrl: (id: string) => `http://paseo.test/agent/${id}`, tickSeconds: 1 };
 
 // Crew-reachable text: every field below is stuffed with all four attacks.
-const EVIL = 'X<script>alert(1)</script><img src=x onerror=alert(1)><details open>[click](javascript:alert(1)) [ok](http://fine.test)';
+const EVIL = "X<script>alert(1)</script><img src=x onerror=alert(1)><details open>[click](javascript:alert(1)) [ok](http://fine.test)";
 const MD_EVIL = `${EVIL}\n\n<img src=x onerror=alert(2)>\n\n- <script>x</script> item\n\n| a | b |\n|---|---|\n| ${EVIL} | <b>c</b> |`;
 
 function evilModel(): ProjectModel {
@@ -24,14 +24,39 @@ function evilModel(): ProjectModel {
     { name: "endpoints", kind: "md", content: MD_EVIL },
     { name: "decisions", kind: "md", content: "[x](javascript:alert(1))" },
   ];
-  const task = (over: Partial<Task>): Task => ({ id: "e", intent: "", state: stateOf(over), depends_on: [], asks: [], notes: "", card: "", answered: [], canvasFinal: "", canvasRecap: null, canvasFinalAt: 0, updatedMs: 0, ...over });
+  const task = (over: Partial<Task>): Task => ({
+    id: "e",
+    intent: "",
+    state: stateOf(over),
+    depends_on: [],
+    asks: [],
+    notes: "",
+    card: "",
+    answered: [],
+    canvasFinal: "",
+    canvasRecap: null,
+    canvasFinalAt: 0,
+    updatedMs: 0,
+    ...over,
+  });
   m.tasks = [
-    task({ id: "e-title", title: EVIL, state: "active", notes: EVIL,
-      asks: [{ id: "a1", text: EVIL, since: "2026-10-21T09:00:00Z", contextMd: MD_EVIL, options: [EVIL, "B"] }] }),
+    task({
+      id: "e-title",
+      title: EVIL,
+      state: "active",
+      notes: EVIL,
+      asks: [{ id: "a1", text: EVIL, since: "2026-10-21T09:00:00Z", contextMd: MD_EVIL, options: [EVIL, "B"] }],
+    }),
     task({ id: "e-intent", intent: EVIL, state: "active", card: MD_EVIL }),
-    task({ id: "e-replied", intent: "plain", state: "active",
-      asks: [{ id: "a1", text: EVIL, since: "2026-10-21T09:00:00Z", contextMd: "", repliedAt: "2026-10-21T09:10:00Z", replyText: EVIL },
-        { id: "a2", text: EVIL, since: "2026-10-21T09:00:00Z", contextMd: "", repliedAt: "2026-10-21T09:10:00Z", replyChoice: EVIL }] }),
+    task({
+      id: "e-replied",
+      intent: "plain",
+      state: "active",
+      asks: [
+        { id: "a1", text: EVIL, since: "2026-10-21T09:00:00Z", contextMd: "", repliedAt: "2026-10-21T09:10:00Z", replyText: EVIL },
+        { id: "a2", text: EVIL, since: "2026-10-21T09:00:00Z", contextMd: "", repliedAt: "2026-10-21T09:10:00Z", replyChoice: EVIL },
+      ],
+    }),
     task({ id: "e-dep", intent: "dependent", state: "queued", depends_on: ["e-title"], notes: EVIL }),
   ];
   m.archive = [task({ id: "e-arch", title: EVIL, state: "done", depends_on: ["e-intent"], card: MD_EVIL })];
@@ -70,9 +95,28 @@ test("no payload becomes markup in any field, in the live block, the page or the
 test("every field carries the payload: each one is checked on its own", () => {
   const base = evilModel();
   const fields: [string, (m: ProjectModel) => void][] = [
-    ["project title", (m) => { m.tasks = []; m.archive = []; }],
-    ["task title/intent/notes/card/asks", (m) => { m.title = "ok"; m.sections = []; }],
-    ["sections", (m) => { m.tasks = []; m.archive = []; m.title = "ok"; }],
+    [
+      "project title",
+      (m) => {
+        m.tasks = [];
+        m.archive = [];
+      },
+    ],
+    [
+      "task title/intent/notes/card/asks",
+      (m) => {
+        m.title = "ok";
+        m.sections = [];
+      },
+    ],
+    [
+      "sections",
+      (m) => {
+        m.tasks = [];
+        m.archive = [];
+        m.title = "ok";
+      },
+    ],
   ];
   for (const [name, cut] of fields) {
     const m = structuredClone(base);
@@ -85,7 +129,10 @@ test("every field carries the payload: each one is checked on its own", () => {
 
 test("sections/*.html is the first mate's own and stays raw; sections/*.md never is", () => {
   const m = evilModel();
-  m.sections = [{ name: "how", kind: "html", content: '<p class="mine">raw <b>ok</b></p>' }, { name: "flags", kind: "md", content: "<b>not raw</b>" }];
+  m.sections = [
+    { name: "how", kind: "html", content: '<p class="mine">raw <b>ok</b></p>' },
+    { name: "flags", kind: "md", content: "<b>not raw</b>" },
+  ];
   const page = renderProject(m, agents, opts).page;
   assert.ok(page.includes('<p class="mine">raw <b>ok</b></p>'));
   assert.ok(page.includes("&lt;b&gt;not raw&lt;/b&gt;"));

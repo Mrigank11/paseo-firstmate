@@ -68,11 +68,13 @@ export function messageVerdict(items: readonly GateItem[]): { verdict: "DONE" | 
     if (it.type === "user_message" || it.type === "tool_call") break;
     if (it.type === "assistant_message" && typeof it.text === "string") run.unshift(it.text);
   }
-  const lines = redact(run.join("")).split("\n").map((l) => l.trimEnd());
+  const lines = redact(run.join(""))
+    .split("\n")
+    .map((l) => l.trimEnd());
   const first = lines.findIndex((l) => l.trim() !== "");
   if (first < 0) return { verdict: "NARRATION", line: "" };
   const line = lines[first].trimStart();
-  const v = line.startsWith('DONE:') ? "DONE" : line.startsWith('BLOCKED:') ? "BLOCKED" : "NARRATION";
+  const v = line.startsWith("DONE:") ? "DONE" : line.startsWith("BLOCKED:") ? "BLOCKED" : "NARRATION";
   if (v !== "NARRATION") return { verdict: v, line };
   const late = lines.slice(first + 1).find((l) => /^(DONE|BLOCKED):/.test(l));
   return { verdict: "NARRATION", line, ...(late ? { nearMiss: late } : {}) };
@@ -158,8 +160,12 @@ export class Gate {
     this.o = o;
   }
 
-  private now(): number { return (this.o.now ?? Date.now)(); }
-  private logPath(): string { return join(this.o.root(), "state", "gate-log.jsonl"); }
+  private now(): number {
+    return (this.o.now ?? Date.now)();
+  }
+  private logPath(): string {
+    return join(this.o.root(), "state", "gate-log.jsonl");
+  }
 
   start(): void {
     // At plugin start-up, without waiting for a handle. The root is only known once the deck has read its settings, so retry briefly.
@@ -169,7 +175,10 @@ export class Gate {
       void this.sweepCli().catch((e) => this.o.log(`gate cli sweep failed: ${e}`));
     };
     boot(15);
-    this.sweepTimer = setInterval(() => void (this.o.ports.sdkPort() ? this.sweep() : this.sweepCli()).catch((e) => this.o.log(`gate sweep failed: ${e}`)), this.o.sweepEveryMs ?? SWEEP_EVERY_MS);
+    this.sweepTimer = setInterval(
+      () => void (this.o.ports.sdkPort() ? this.sweep() : this.sweepCli()).catch((e) => this.o.log(`gate sweep failed: ${e}`)),
+      this.o.sweepEveryMs ?? SWEEP_EVERY_MS,
+    );
     this.sweepTimer.unref?.();
   }
 
@@ -199,7 +208,9 @@ export class Gate {
   }
 
   // a missed turn (sweep, close) has no turn id: the line stands in for it
-  private key(agentId: string, turnId: string | null, verdict: string, line: string): string { return `${agentId}|${turnId ?? `~${line}`}|${verdict}`; }
+  private key(agentId: string, turnId: string | null, verdict: string, line: string): string {
+    return `${agentId}|${turnId ?? `~${line}`}|${verdict}`;
+  }
 
   private append(e: Omit<GateEntry, "at">): void {
     const entry: GateEntry = { at: new Date(this.now()).toISOString(), ...e };
@@ -223,7 +234,8 @@ export class Gate {
   /** The agent as it is now. A remote one whose host cannot be asked is taken from what its event carried. */
   private async info(agent: HookAgent, status = agent.status ?? "idle"): Promise<GateAgentInfo | null> {
     const sdk = this.o.ports.sdkPort();
-    const carried: GateAgentInfo | null = agent.serverId && agent.labels ? { id: agent.id, status, labels: agent.labels, archived: false, updatedAt: null } : null;
+    const carried: GateAgentInfo | null =
+      agent.serverId && agent.labels ? { id: agent.id, status, labels: agent.labels, archived: false, updatedAt: null } : null;
     try {
       return (sdk ? await sdk.agentInfo(agent.id) : null) ?? carried;
     } catch (e) {
@@ -246,11 +258,21 @@ export class Gate {
       const task = info?.labels["fm.task"];
       if (!info || !task || !this.root()) return;
       const line = "agent closed";
-      await this.decide({ agentId: ev.agent.id, task, turnId: null, verdict: "CLOSED", line, labels: info.labels, parentId: ev.agent.parentAgentId ?? info.labels[PARENT_LABEL] ?? null });
+      await this.decide({
+        agentId: ev.agent.id,
+        task,
+        turnId: null,
+        verdict: "CLOSED",
+        line,
+        labels: info.labels,
+        parentId: ev.agent.parentAgentId ?? info.labels[PARENT_LABEL] ?? null,
+      });
     }, ev.agent.serverId);
   }
 
-  private root(): string { return this.o.root(); }
+  private root(): string {
+    return this.o.root();
+  }
 
   private enqueue(fn: () => Promise<void>, host = ""): Promise<void> {
     const run = (this.chains.get(host) ?? Promise.resolve()).then(fn, fn).catch((e) => this.o.log(`gate failed: ${(e as Error)?.stack ?? e}`));
@@ -270,17 +292,41 @@ export class Gate {
     if (ev.outcome.kind === "canceled") return this.decide({ ...base, verdict: "CANCELED", line: redact(ev.outcome.reason ?? "canceled") });
 
     // the event's own timeline is deprecated and always empty on current daemons: read the tail on demand
-    const items = ev.timeline.length ? ev.timeline : ((await this.o.ports.sdkPort()?.tailItems(id).catch(() => null)) ?? ev.timeline);
+    const items = ev.timeline.length
+      ? ev.timeline
+      : ((await this.o.ports
+          .sdkPort()
+          ?.tailItems(id)
+          .catch(() => null)) ?? ev.timeline);
     const m = messageVerdict(items);
     if (m.verdict === "NARRATION") {
       this.append({ agentId: id, task, turnId: ev.turnId, verdict: "NARRATION", line: m.line, acted: false, result: "narration" });
-      if (m.nearMiss) this.append({ agentId: id, task, turnId: ev.turnId, verdict: "NARRATION", line: m.nearMiss, acted: false, result: "near-miss", note: "DONE:/BLOCKED: not on the first line; not acted on" });
+      if (m.nearMiss)
+        this.append({
+          agentId: id,
+          task,
+          turnId: ev.turnId,
+          verdict: "NARRATION",
+          line: m.nearMiss,
+          acted: false,
+          result: "near-miss",
+          note: "DONE:/BLOCKED: not on the first line; not acted on",
+        });
       return;
     }
     // Settle rule: a step-scoped turn can end while the agent keeps working. Only an idle (or closed) agent is finished.
     const fresh = (await this.info(ev.agent)) ?? info;
     if (fresh.status !== "idle" && fresh.status !== "closed") {
-      this.append({ agentId: id, task, turnId: ev.turnId, verdict: m.verdict, line: m.line, acted: false, result: "deferred", note: `agent is ${fresh.status}; re-evaluated on the next turn end` });
+      this.append({
+        agentId: id,
+        task,
+        turnId: ev.turnId,
+        verdict: m.verdict,
+        line: m.line,
+        acted: false,
+        result: "deferred",
+        note: `agent is ${fresh.status}; re-evaluated on the next turn end`,
+      });
       if (allowRecheck) this.later(() => this.enqueue(() => this.handleTurn(ev, false), ev.agent.serverId), this.o.settleMs ?? SETTLE_RECHECK_MS);
       return;
     }
@@ -289,8 +335,26 @@ export class Gate {
     this.load();
     const last = this.lastByAgent.get(id);
     const later = Date.parse(ev.turnStartedAt ?? "") > Date.parse(last?.agentAt ?? ""); // both the host's clock; unknown = not later
-    if (ev.agent.serverId && ev.turnId && last && !last.turnId && !later && last.verdict === m.verdict && last.line === m.line && !this.load().has(this.key(id, ev.turnId, m.verdict, m.line))) {
-      this.append({ agentId: id, task, turnId: ev.turnId, verdict: m.verdict, line: m.line, acted: false, result: "duplicate", note: "already handled by the sweep" });
+    if (
+      ev.agent.serverId &&
+      ev.turnId &&
+      last &&
+      !last.turnId &&
+      !later &&
+      last.verdict === m.verdict &&
+      last.line === m.line &&
+      !this.load().has(this.key(id, ev.turnId, m.verdict, m.line))
+    ) {
+      this.append({
+        agentId: id,
+        task,
+        turnId: ev.turnId,
+        verdict: m.verdict,
+        line: m.line,
+        acted: false,
+        result: "duplicate",
+        note: "already handled by the sweep",
+      });
       return;
     }
     if (m.verdict === "BLOCKED" && (await this.bounce(id, task, ev.turnId, m.line, info.labels))) return;
@@ -322,7 +386,16 @@ export class Gate {
     try {
       await this.o.ports.send(agentId, message);
     } catch (e) {
-      this.append({ agentId, task, turnId, verdict: "BLOCKED", line, acted: false, result: "failed", note: `bounce not sent: ${(e as Error).message.slice(0, 160)}` });
+      this.append({
+        agentId,
+        task,
+        turnId,
+        verdict: "BLOCKED",
+        line,
+        acted: false,
+        result: "failed",
+        note: `bounce not sent: ${(e as Error).message.slice(0, 160)}`,
+      });
       return false;
     }
     this.bounced.add(key);
@@ -331,19 +404,36 @@ export class Gate {
   }
 
   private later(fn: () => void, ms: number): void {
-    const t = setTimeout(() => { this.timers.delete(t); if (!this.stopped) fn(); }, ms);
+    const t = setTimeout(() => {
+      this.timers.delete(t);
+      if (!this.stopped) fn();
+    }, ms);
     t.unref?.();
     this.timers.add(t);
   }
 
   /** Log the decision and, in notify mode, wake the first mate. Deduped on (agent, turn, verdict) across restarts. */
-  private async decide(d: { agentId: string; task: string; turnId: string | null; verdict: Verdict; line: string; labels: Record<string, string>; parentId: string | null; agentAt?: string | null }): Promise<void> {
+  private async decide(d: {
+    agentId: string;
+    task: string;
+    turnId: string | null;
+    verdict: Verdict;
+    line: string;
+    labels: Record<string, string>;
+    parentId: string | null;
+    agentAt?: string | null;
+  }): Promise<void> {
     const seen = this.load();
     if (seen.has(this.key(d.agentId, d.turnId, d.verdict, d.line))) return;
     const notify = d.labels["fm.notify"] === "plugin" && notifySwitchOn(this.root());
     const rec = { agentId: d.agentId, task: d.task, turnId: d.turnId, verdict: d.verdict, line: d.line, ...(d.agentAt ? { agentAt: d.agentAt } : {}) };
     if (!notify) {
-      this.append({ ...rec, acted: false, result: "shadow", note: d.labels["fm.notify"] === "plugin" ? "switch off (decisions.md notify: off)" : "no fm.notify=plugin label" });
+      this.append({
+        ...rec,
+        acted: false,
+        result: "shadow",
+        note: d.labels["fm.notify"] === "plugin" ? "switch off (decisions.md notify: off)" : "no fm.notify=plugin label",
+      });
       return;
     }
     const message = [
@@ -355,7 +445,10 @@ export class Gate {
     for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
       try {
         const target = await this.target(d.parentId, d.labels["fm.project"]);
-        if (!target) { this.append({ ...rec, acted: false, result: "no-target", note: "no live parent and no first-mate claim" }); return; }
+        if (!target) {
+          this.append({ ...rec, acted: false, result: "no-target", note: "no live parent and no first-mate claim" });
+          return;
+        }
         await this.o.ports.send(target, message);
         this.append({ ...rec, acted: true, result: "woke", note: target });
         return;
@@ -393,7 +486,9 @@ export class Gate {
     try {
       this.load();
       let tasks: { id?: string; project?: string; shape?: string; state?: string }[] = [];
-      try { tasks = JSON.parse(readFileSync(join(this.root(), "state", "fleet.json"), "utf8"))?.tasks ?? []; } catch {}
+      try {
+        tasks = JSON.parse(readFileSync(join(this.root(), "state", "fleet.json"), "utf8"))?.tasks ?? [];
+      } catch {}
       // the label filter below matches fm.task only; plugin-notified agents are those a second filter also lists
       const notified = new Set((await cli.listAgents({ label: "fm.notify=plugin" }).catch(() => [])).map((x) => x.id));
       for (const t of tasks) {
@@ -401,7 +496,12 @@ export class Gate {
         const found = await cli.listAgents({ label: `fm.task=${t.id}` }).catch(() => []);
         for (const a of found) {
           if (a.status !== "idle") continue;
-          const labels: Record<string, string> = { "fm.task": t.id, "fm.notify": "plugin", ...(t.project ? { "fm.project": t.project } : {}), ...(t.shape ? { "fm.shape": t.shape } : {}) };
+          const labels: Record<string, string> = {
+            "fm.task": t.id,
+            "fm.notify": "plugin",
+            ...(t.project ? { "fm.project": t.project } : {}),
+            ...(t.shape ? { "fm.shape": t.shape } : {}),
+          };
           if (!notified.has(a.id)) continue;
           const info = await cli.sweepInfo(a.id).catch(() => null);
           if (!info?.finalLine || info.status !== "idle") continue;
@@ -410,7 +510,16 @@ export class Gate {
           if (this.handled(a.id, verdict, info.finalLine)) continue;
           await this.enqueue(async () => {
             if (this.handled(a.id, verdict, info.finalLine!)) return; // its event got there while we waited
-            await this.decide({ agentId: a.id, task: t.id!, turnId: null, verdict, line: info.finalLine!, labels, parentId: info.parentAgentId, agentAt: info.updatedAt });
+            await this.decide({
+              agentId: a.id,
+              task: t.id!,
+              turnId: null,
+              verdict,
+              line: info.finalLine!,
+              labels,
+              parentId: info.parentAgentId,
+              agentAt: info.updatedAt,
+            });
             n++;
           }, a.serverId);
         }
@@ -447,7 +556,16 @@ export class Gate {
         await this.enqueue(async () => {
           if (this.handled(a.id, m.verdict, m.line)) return; // its event got there while we waited
           // turnId is unknown for a missed turn; the sweep key is the line itself so a re-run is a no-op
-          await this.decide({ agentId: a.id, task: a.labels["fm.task"], turnId: null, verdict: m.verdict, line: m.line, labels: a.labels, parentId: a.labels[PARENT_LABEL] ?? null, agentAt: a.updatedAt });
+          await this.decide({
+            agentId: a.id,
+            task: a.labels["fm.task"],
+            turnId: null,
+            verdict: m.verdict,
+            line: m.line,
+            labels: a.labels,
+            parentId: a.labels[PARENT_LABEL] ?? null,
+            agentAt: a.updatedAt,
+          });
           n++;
         }, a.serverId);
       }

@@ -14,9 +14,17 @@ test("ancestors run nearest first and stop on a missing or cyclic parent", () =>
 });
 
 test("children, subtree and leaves", () => {
-  assert.deepEqual(childrenOf(nodes, "g").map((n) => n.id), ["a", "b", "sub"]);
+  assert.deepEqual(
+    childrenOf(nodes, "g").map((n) => n.id),
+    ["a", "b", "sub"],
+  );
   assert.deepEqual(subtreeOf(nodes, "g").sort(), ["a", "b", "c", "sub"]);
-  assert.deepEqual(leavesUnder(nodes, "g").map((n) => n.id).sort(), ["a", "b", "c"]);
+  assert.deepEqual(
+    leavesUnder(nodes, "g")
+      .map((n) => n.id)
+      .sort(),
+    ["a", "b", "c"],
+  );
   assert.deepEqual(leavesUnder(nodes, "solo"), []);
 });
 
@@ -37,7 +45,9 @@ test("parentError: a parent must be a live group, no cycle, at most two ancestor
   assert.match(parentError([...nodes, N("g2", "g", "group")], "sub", "g2")!, /deeper than/);
 });
 
-const roll = (m: Record<string, string>, failed: string[] = []) => (id: string) => ({ group: m[id] as any, failed: failed.includes(id) });
+const roll =
+  (m: Record<string, string>, failed: string[] = []) =>
+  (id: string) => ({ group: m[id] as any, failed: failed.includes(id) });
 
 test("rollup: the most urgent open child wins, counts ride along", () => {
   const r = rollup(nodes, "g", roll({ a: "done", b: "running", c: "you" }));
@@ -71,25 +81,44 @@ test("ownerChain: nearest claimed live node first, then the project and checkout
   const claims: Record<string, string> = { sub: "sm-sub", g: "sm-g" };
   const claim = (id: string) => claims[id] ?? null;
   assert.deepEqual(ownerChain(nodes, "c", claim, ["fm-project", "fm-checkout"]), [
-    { id: "sm-sub", via: "sub" }, { id: "sm-g", via: "g" }, { id: "fm-project", via: "project" }, { id: "fm-checkout", via: "project" },
+    { id: "sm-sub", via: "sub" },
+    { id: "sm-g", via: "g" },
+    { id: "fm-project", via: "project" },
+    { id: "fm-checkout", via: "project" },
   ]);
   assert.deepEqual(ownerChain(nodes, "solo", claim, ["fm"]), [{ id: "fm", via: "project" }]);
   // a group's own claim owns the group itself, and so its children's wakes
   assert.deepEqual(ownerChain(nodes, "g", claim, []), [{ id: "sm-g", via: "g" }]);
   // the same agent never appears twice
-  assert.deepEqual(ownerChain(nodes, "a", () => "x", ["x"]), [{ id: "x", via: "a" }]);
+  assert.deepEqual(
+    ownerChain(nodes, "a", () => "x", ["x"]),
+    [{ id: "x", via: "a" }],
+  );
 });
 
 import { cardMarkdown, withRollups, type RowLike } from "../server/tree.ts";
 
 const row = (id: string, group: string, extra: Partial<RowLike> = {}): RowLike => ({
-  id, project: "p", state: "active", stage: group, group, agentId: null, flags: [], owner: "crew", reason: "r", clears: "", fp: `${id}|${group}`, ...extra,
+  id,
+  project: "p",
+  state: "active",
+  stage: group,
+  group,
+  agentId: null,
+  flags: [],
+  owner: "crew",
+  reason: "r",
+  clears: "",
+  fp: `${id}|${group}`,
+  ...extra,
 });
 
 test("withRollups: a group row takes its leaves' roll-up; its own flags (Lost, no agent) are dropped; leaves are untouched", () => {
   const rows = [
     row("g", "fm", { kind: "group", flags: [{ key: "no-agent", text: "x", drift: true }], stage: "Lost" }),
-    row("a", "done", { parent: "g" }), row("b", "running", { parent: "g" }), row("c", "you", { parent: "sub" }),
+    row("a", "done", { parent: "g" }),
+    row("b", "running", { parent: "g" }),
+    row("c", "you", { parent: "sub" }),
     row("sub", "next", { kind: "group", parent: "g" }),
   ];
   const out = withRollups(rows, []);
@@ -127,8 +156,15 @@ test("withRollups: with no groups the rows come back unchanged", () => {
 });
 
 test("cardMarkdown: one line of counts and a table of the children", () => {
-  const rows = withRollups([row("g", "next", { kind: "group" }), row("a", "done", { parent: "g", stage: "Done" }), row("b", "running", { parent: "g", stage: "Running" })], []);
-  const md = cardMarkdown(rows.find((r) => r.id === "g")!, rows, (id) => ({ a: "PR one", b: "PR two" } as Record<string, string>)[id] ?? id);
+  const rows = withRollups(
+    [row("g", "next", { kind: "group" }), row("a", "done", { parent: "g", stage: "Done" }), row("b", "running", { parent: "g", stage: "Running" })],
+    [],
+  );
+  const md = cardMarkdown(
+    rows.find((r) => r.id === "g")!,
+    rows,
+    (id) => ({ a: "PR one", b: "PR two" } as Record<string, string>)[id] ?? id,
+  );
   assert.match(md, /1 of 2 done/);
   assert.match(md, /\| PR two \| Running \|/);
   assert.match(md, /\| PR one \| Done \|/);

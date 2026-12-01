@@ -79,7 +79,15 @@ export type AskRef = { kind?: string; agentId?: string; block?: string };
  */
 export type CanvasInput = { asks: { id: string; pending: boolean }[]; verdict?: string };
 
-const OWNER_OF: Record<GroupKey, Owner> = { you: "captain", fm: "firstmate", running: "crew", blocked: "outside", next: "nobody", parked: "nobody", done: "nobody" };
+const OWNER_OF: Record<GroupKey, Owner> = {
+  you: "captain",
+  fm: "firstmate",
+  running: "crew",
+  blocked: "outside",
+  next: "nobody",
+  parked: "nobody",
+  done: "nobody",
+};
 
 /** When the agent last began work: its turn start when the plugin saw it, else Paseo's last activity. */
 export const activeSinceOf = (a: { turnStartedAt?: string | null; lastActivityAt?: string | null; updatedAt?: string | null } | undefined): string | null =>
@@ -115,12 +123,25 @@ const flag = (key: string, text: string, drift = false, since?: number): StageFl
  * `opts.finalKnown` false: the caller cannot read agents' last message (the CLI): an idle agent is reported as idle
  * without guessing "no DONE:".
  */
-export function computeStage(task: StageTask, agents: readonly StageAgent[], now: Date, opts: { archived?: boolean; finalKnown?: boolean; canvas?: CanvasInput } = {}): Stage {
+export function computeStage(
+  task: StageTask,
+  agents: readonly StageAgent[],
+  now: Date,
+  opts: { archived?: boolean; finalKnown?: boolean; canvas?: CanvasInput } = {},
+): Stage {
   const cur = currentAgent(agents);
   // flags every live stage carries (a canvas verdict, a curated ask the canvas already resolved); set below, after the done branch
   let extra: StageFlag[] = [];
   const out = (stage: string, group: GroupKey, why: string, clears = "", flags: StageFlag[] = [], failed = false): Stage => ({
-    stage, group, agentId: cur?.id ?? null, flags: [...flags, ...extra], failed, owner: OWNER_OF[group], reason: why, clears, fp: `${stage}|${why}|${cur?.id ?? ""}`,
+    stage,
+    group,
+    agentId: cur?.id ?? null,
+    flags: [...flags, ...extra],
+    failed,
+    owner: OWNER_OF[group],
+    reason: why,
+    clears,
+    fp: `${stage}|${why}|${cur?.id ?? ""}`,
   });
   const live = !opts.archived && !!cur && !cur.archived;
   // The crew's host is offline: its status is unknown. It is never read as closed, errored, idle or silent.
@@ -139,15 +160,24 @@ export function computeStage(task: StageTask, agents: readonly StageAgent[], now
       // a finished task keeps an open ask visible: an ask is never hidden
       if (task.asks.length) {
         const open = task.asks.some((a) => !a.repliedAt);
-        return out(open ? "Needs you" : "With the first mate", open ? "you" : "fm", open ? "an ask on a finished task is open" : "the captain replied to an ask on a finished task", open ? "the captain answers it" : "bin/page reply, then bin/fleet answer", [], failed);
+        return out(
+          open ? "Needs you" : "With the first mate",
+          open ? "you" : "fm",
+          open ? "an ask on a finished task is open" : "the captain replied to an ask on a finished task",
+          open ? "the captain answers it" : "bin/page reply, then bin/fleet answer",
+          [],
+          failed,
+        );
       }
-      if (cur && !cur.hostOffline && RUNNING.has(cur.status) && !cur.archived) return out(label, "done", "finished", "", [flag("done-but-running", "done, but an agent is still running", true)], failed);
+      if (cur && !cur.hostOffline && RUNNING.has(cur.status) && !cur.archived)
+        return out(label, "done", "finished", "", [flag("done-but-running", "done, but an agent is still running", true)], failed);
     }
     return out(label, "done", "finished", "", [], failed);
   }
 
   const canvas = !cur || cur.archived ? undefined : opts.canvas;
-  if (cur && !cur.archived && cur.relayGone) extra.push(flag("relay-target-gone", `canvas relay target ${cur.relayGone.slice(0, 8)} is gone: bin/page claim re-points it`, true));
+  if (cur && !cur.archived && cur.relayGone)
+    extra.push(flag("relay-target-gone", `canvas relay target ${cur.relayGone.slice(0, 8)} is gone: bin/page claim re-points it`, true));
   if (away) extra.push(flag("host-offline", `${away.label} offline since ${away.since}`));
   if (away?.permission) extra.push(flag("permission-was-waiting", "was waiting for a permission"));
   if (!away && canvas?.verdict === "Disputed") extra.push(flag("canvas-disputed", "canvas: status disputed"));
@@ -169,12 +199,19 @@ export function computeStage(task: StageTask, agents: readonly StageAgent[], now
       // in the registry: the work is running, and the first mate only has to `bin/fleet answer` or `reask` it.
       const turn = ms(activeSinceOf(cur));
       if (running && unanswered.every((a) => a.answeredAt && ms(a.answeredAt) <= turn)) {
-        return out("Running", "running", `crew is working again after the captain's reply; ask ${ids(unanswered)} is still open`, "bin/fleet answer or reask", [flag("ask-open-after-reply", `ask ${ids(unanswered)} still open after the reply: bin/fleet answer or reask`, true)]);
+        return out("Running", "running", `crew is working again after the captain's reply; ask ${ids(unanswered)} is still open`, "bin/fleet answer or reask", [
+          flag("ask-open-after-reply", `ask ${ids(unanswered)} still open after the reply: bin/fleet answer or reask`, true),
+        ]);
       }
       return out("Needs you", "you", `ask ${ids(unanswered)} waits for the captain`, "the captain answers on the page");
     }
     const a = asks.reduce((x, y) => (ms(y.repliedAt) >= ms(x.repliedAt) ? y : x));
-    return out("With the first mate", "fm", `ask ${a.id ?? "ask"}: the captain replied or a follow-up is promised (${a.repliedAt})`, "bin/page reply <project> --task <id>, then bin/fleet answer or reask");
+    return out(
+      "With the first mate",
+      "fm",
+      `ask ${a.id ?? "ask"}: the captain replied or a follow-up is promised (${a.repliedAt})`,
+      "bin/page reply <project> --task <id>, then bin/fleet answer or reask",
+    );
   }
   if (closed.length && task.state !== "active") return out("With the first mate", "fm", `ask ${ids(closed)} was resolved on the canvas`, "bin/fleet answer");
 
@@ -183,7 +220,8 @@ export function computeStage(task: StageTask, agents: readonly StageAgent[], now
   // A crew's open canvas question beats a "blocked" note: the move is the captain's, so the card must land in Needs you.
   const crewQuestion = !!canvas && !!cur && cur.status !== "error" && canvas.asks.some((a) => !a.pending);
   if (task.state === "blocked" && !running && !crewQuestion) return out("Blocked", "blocked", `blocked on ${task.blocked_on ?? "something outside"}`);
-  if (task.state === "queued" && !running) return out("Next up", "next", "queued", "", cur ? [flag("queued-but-has-agent", "queued, but an agent exists", true)] : []);
+  if (task.state === "queued" && !running)
+    return out("Next up", "next", "queued", "", cur ? [flag("queued-but-has-agent", "queued, but an agent exists", true)] : []);
   if (running && task.state === "parked") extra.push(flag("parked-but-running", "parked, but an agent is running", true));
   if (running && task.state === "blocked") extra.push(flag("blocked-but-running", "blocked, but an agent is running", true));
   if (running && task.state === "queued") extra.push(flag("queued-but-has-agent", "queued, but an agent is running", true));
@@ -193,25 +231,38 @@ export function computeStage(task: StageTask, agents: readonly StageAgent[], now
   if (canvas && cur && cur.status !== "error") {
     const raw = canvas.asks.filter((a) => !a.pending).length;
     if (raw) {
-      if (running) return out(`Running · ${raw} question${raw > 1 ? "s" : ""}`, "running", `crew is working with ${raw} open canvas question${raw > 1 ? "s" : ""}`);
+      if (running)
+        return out(`Running · ${raw} question${raw > 1 ? "s" : ""}`, "running", `crew is working with ${raw} open canvas question${raw > 1 ? "s" : ""}`);
       return out("Needs you", "you", `crew canvas question${raw > 1 ? "s" : ""} wait for the captain`, "the captain answers on the canvas");
     }
     // a captain pick waiting for the first mate to deliver it
-    if (canvas.asks.length) return out("With the first mate", "fm", "a canvas pick is waiting for the first mate to deliver it", "bin/page canvas-answer <task> <ask> <option>");
+    if (canvas.asks.length)
+      return out("With the first mate", "fm", "a canvas pick is waiting for the first mate to deliver it", "bin/page canvas-answer <task> <ask> <option>");
   }
   // every curated ask resolved itself on the canvas and nothing runs: only bin/fleet answer is left
   if (closed.length && !running) return out("With the first mate", "fm", `ask ${ids(closed)} was resolved on the canvas`, "bin/fleet answer");
   if (!cur) {
     const age = now.getTime() - ms(task.since);
     return task.since && age >= DISPATCH_GRACE_MS
-      ? out("Lost", "fm", "no agent carries this task's label", "re-dispatch it, or bin/fleet set state=...", [flag("no-agent", "no agent found for this task", true)])
+      ? out("Lost", "fm", "no agent carries this task's label", "re-dispatch it, or bin/fleet set state=...", [
+          flag("no-agent", "no agent found for this task", true),
+        ])
       : out("Dispatching", "running", "waiting for the crew agent to appear");
   }
-  if (cur.archived) return out("Agent archived", "fm", "the task's agent is archived while the task is still open", "bin/fleet finish, or re-dispatch", [flag("archived-agent-open-task", "agent archived, task still open", true)]);
+  if (cur.archived)
+    return out("Agent archived", "fm", "the task's agent is archived while the task is still open", "bin/fleet finish, or re-dispatch", [
+      flag("archived-agent-open-task", "agent archived, task still open", true),
+    ]);
   if (away) return out(`Unknown · ${away.label} offline`, "running", `unknown · ${away.label} offline since ${away.since}`);
   if (RUNNING.has(cur.status)) {
     const quiet = now.getTime() - ms(cur.lastActivityAt);
-    return out("Running", "running", "crew is working", "", cur.lastActivityAt && quiet > SILENT_MS ? [flag("silent", `silent ${Math.round(quiet / 60_000)} min`, false, ms(cur.lastActivityAt))] : []);
+    return out(
+      "Running",
+      "running",
+      "crew is working",
+      "",
+      cur.lastActivityAt && quiet > SILENT_MS ? [flag("silent", `silent ${Math.round(quiet / 60_000)} min`, false, ms(cur.lastActivityAt))] : [],
+    );
   }
   if (cur.status === "unknown") return out("Running", "running", "crew status unknown", "", [flag("status-unknown", "agent status unknown")]);
   if (cur.status === "error") return out("Failed (agent errored)", "fm", "the crew agent errored", "stuck-crew-recovery", [], true);
@@ -222,19 +273,36 @@ export function computeStage(task: StageTask, agents: readonly StageAgent[], now
     if (canvas.verdict === "Waiting") return out("Waiting", "running", "crew is idle while its background work runs");
     if (canvas.verdict === "Working") return out("Running", "running", "crew canvas says it is working");
   }
-  if (cur.final?.startsWith("DONE:")) return out("Review", "fm", `crew ended: ${cur.final.slice(0, 120)}`, "ship-delivery or scout-report", task.merged ? [flag("merged", "branch merged: run ship-delivery", true)] : []);
+  if (cur.final?.startsWith("DONE:"))
+    return out(
+      "Review",
+      "fm",
+      `crew ended: ${cur.final.slice(0, 120)}`,
+      "ship-delivery or scout-report",
+      task.merged ? [flag("merged", "branch merged: run ship-delivery", true)] : [],
+    );
   if (cur.final?.startsWith("BLOCKED:")) return out("Blocked by crew", "fm", `crew ended: ${cur.final.slice(0, 120)}`, "stuck-crew-recovery");
   if (opts.finalKnown === false) return out("Idle", "fm", "crew is idle (its last message is not readable here)", "stuck-crew-recovery");
   // No hand-back: the crew owes one, not the first mate. The plugin reminds it once; a crew that stays silent then reaches the first mate.
-  if (cur.status === "idle" && !cur.nudged) return out("Crew stopped · no hand-back", "running", "crew ended its turn without DONE:/BLOCKED:; the plugin reminds it once", "", [flag("idle-no-done", "idle, no DONE: line")]);
-  return out("Idle", "fm", cur.nudged ? "crew stayed silent after a reminder to hand back" : "crew is closed with no hand-back", "stuck-crew-recovery", [flag("idle-no-done", "idle, no DONE: line")]);
+  if (cur.status === "idle" && !cur.nudged)
+    return out("Crew stopped · no hand-back", "running", "crew ended its turn without DONE:/BLOCKED:; the plugin reminds it once", "", [
+      flag("idle-no-done", "idle, no DONE: line"),
+    ]);
+  return out("Idle", "fm", cur.nudged ? "crew stayed silent after a reminder to hand back" : "crew is closed with no hand-back", "stuck-crew-recovery", [
+    flag("idle-no-done", "idle, no DONE: line"),
+  ]);
 }
 
 /** The enforcer's verdict on an item the first mate ignored: it now needs the captain. `fp` stays the underlying one, so the item keeps its identity. */
 export function applyStalled(s: Stage, why: string): Stage {
   if (s.group !== "fm") return s;
   return {
-    ...s, stage: "Needs you · first mate stalled", group: "you", owner: "captain", reason: `first mate stalled: ${why}`, clears: "re-prompt the first mate, or handle it yourself",
+    ...s,
+    stage: "Needs you · first mate stalled",
+    group: "you",
+    owner: "captain",
+    reason: `first mate stalled: ${why}`,
+    clears: "re-prompt the first mate, or handle it yourself",
     flags: [...s.flags, { key: "first-mate-stalled", text: "first mate stalled: it did not act on this", drift: true }],
   };
 }
@@ -256,12 +324,19 @@ export type LabeledAgent = {
 };
 
 /** The agents of one task: the ones Paseo knows by the `fm.task` label. No label, no agent. */
-export function stageAgentsFor(
-  labeled: readonly LabeledAgent[] | undefined,
-  view: (id: string) => { final?: string } | undefined,
-): StageAgent[] {
+export function stageAgentsFor(labeled: readonly LabeledAgent[] | undefined, view: (id: string) => { final?: string } | undefined): StageAgent[] {
   return (labeled ?? []).map((a) => ({
-    id: a.id, status: a.status, archived: a.archived, createdAt: a.createdAt, lastActivityAt: a.lastActivityAt ?? a.updatedAt,
-    pendingPermissions: a.pendingPermissions ?? 0, final: a.archived ? undefined : view(a.id)?.final, relayGone: a.relayGone, turnStartedAt: a.turnStartedAt, nudged: a.nudged, host: a.host, hostOffline: a.hostOffline,
+    id: a.id,
+    status: a.status,
+    archived: a.archived,
+    createdAt: a.createdAt,
+    lastActivityAt: a.lastActivityAt ?? a.updatedAt,
+    pendingPermissions: a.pendingPermissions ?? 0,
+    final: a.archived ? undefined : view(a.id)?.final,
+    relayGone: a.relayGone,
+    turnStartedAt: a.turnStartedAt,
+    nudged: a.nudged,
+    host: a.host,
+    hostOffline: a.hostOffline,
   }));
 }

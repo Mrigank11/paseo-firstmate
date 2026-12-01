@@ -21,12 +21,18 @@ function world() {
   writeFileSync(join(p, "project.json"), JSON.stringify({ title: "Demo", sections: [] }));
   writeFileSync(join(root, "state", "tasks", "a", "card.md"), "Card **A**\n");
   writeFileSync(join(root, "state", "tasks", "b", "card.md"), "Card B\n");
-  writeFileSync(join(root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [
-    { id: "a", intent: "a", state: "done", project: "demo", order: 2, provider: "Sonnet 5", agentId: "ag1" },
-    { id: "b", intent: "b", state: "done", project: "demo", order: 1 },
-    { id: "c", intent: "c", state: "done", project: "demo" },
-    { id: "q", intent: "q", state: "queued", project: "demo", provider: "Sonnet 5.5", agentId: "ag2" },
-  ] }));
+  writeFileSync(
+    join(root, "state", "fleet.json"),
+    JSON.stringify({
+      version: 2,
+      tasks: [
+        { id: "a", intent: "a", state: "done", project: "demo", order: 2, provider: "Sonnet 5", agentId: "ag1" },
+        { id: "b", intent: "b", state: "done", project: "demo", order: 1 },
+        { id: "c", intent: "c", state: "done", project: "demo" },
+        { id: "q", intent: "q", state: "queued", project: "demo", provider: "Sonnet 5.5", agentId: "ag2" },
+      ],
+    }),
+  );
   return root;
 }
 const opts = { now: new Date("2026-10-21T10:00:00Z"), paseoAgentUrl: (id: string) => `http://p/${id}`, tickSeconds: 1 };
@@ -77,14 +83,20 @@ test("the endpoint: CORS, GET/POST per project, merge, 404, bad body", async () 
     assert.deepEqual(await g.json(), { o: {}, r: {} });
     const pre = await fetch(base, { method: "OPTIONS" });
     assert.equal(pre.status, 204);
-    const post = await fetch(base, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ r: { "t-a": "1234abcd" }, o: { "g-done": 0 } }) });
+    const post = await fetch(base, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ r: { "t-a": "1234abcd" }, o: { "g-done": 0 } }),
+    });
     assert.equal(post.status, 200);
     await fetch(base, { method: "POST", body: JSON.stringify({ r: { "t-b": "deadbeef" } }) });
     assert.deepEqual(readUi(root, "demo").r, { "t-a": "1234abcd", "t-b": "deadbeef" });
     assert.deepEqual(JSON.parse(readFileSync(join(root, "state/projects/demo/ui-state.json"), "utf8")).o, { "g-done": 0 });
     assert.equal((await fetch(`http://${ok[0]}/nope/state`)).status, 404);
     assert.equal((await fetch(base, { method: "POST", body: "{{" })).status, 400);
-  } finally { await srv.close(); }
+  } finally {
+    await srv.close();
+  }
 });
 
 test("a line ending in two spaces is a hard break; other lines join with a space", () => {
@@ -96,11 +108,24 @@ test("Needs-you ask: BLUF text is the bold label, context is open and does not r
   mkdirSync(join(root, "state", "tasks", "q", "asks"), { recursive: true });
   writeFileSync(join(root, "state", "tasks", "q", "asks", "1.md"), "**BLUF: pick one.**\n\n1. First\n2. Second\n");
   writeFileSync(join(root, "state", "tasks", "b", "card.md"), "Brief body\n\n## Notes\n\nSide notes\n");
-  writeFileSync(join(root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [
-    { id: "q", intent: "q", state: "active", project: "demo", asks: [{ id: "a1", text: "BLUF: pick one.", since: "2026-10-21T09:00:00Z", context: "tasks/q/asks/1.md" }] },
-    { id: "b", intent: "b", state: "done", project: "demo" },
-  ] }));
-  const rr = renderProject(loadProject(root, "demo"), {}, opts), live = drawn(rr);
+  writeFileSync(
+    join(root, "state", "fleet.json"),
+    JSON.stringify({
+      version: 2,
+      tasks: [
+        {
+          id: "q",
+          intent: "q",
+          state: "active",
+          project: "demo",
+          asks: [{ id: "a1", text: "BLUF: pick one.", since: "2026-10-21T09:00:00Z", context: "tasks/q/asks/1.md" }],
+        },
+        { id: "b", intent: "b", state: "done", project: "demo" },
+      ],
+    }),
+  );
+  const rr = renderProject(loadProject(root, "demo"), {}, opts),
+    live = drawn(rr);
   assert.match(live, /<div class="ask"><b>BLUF: pick one\.<\/b><\/div>/);
   assert.ok(!live.includes("Your call:"));
   assert.match(live, /<details class="actx" id="x-q-a1" open><summary>Context<\/summary><div><ol>/);
@@ -122,8 +147,12 @@ test("a 160-char title renders in full and the title cell wraps", async () => {
   const { CSS } = await import("../server/style.ts");
   const root = world();
   const long = ("A very long task title with words " + "and-an-unbreakable-" + "x".repeat(40) + " ").repeat(1).padEnd(160, "y").slice(0, 160);
-  writeFileSync(join(root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [{ id: "lt", intent: "lt", title: long, state: "queued", project: "demo" }] }));
-  const rr = renderProject(loadProject(root, "demo"), {}, opts), live = drawn(rr);
+  writeFileSync(
+    join(root, "state", "fleet.json"),
+    JSON.stringify({ version: 2, tasks: [{ id: "lt", intent: "lt", title: long, state: "queued", project: "demo" }] }),
+  );
+  const rr = renderProject(loadProject(root, "demo"), {}, opts),
+    live = drawn(rr);
   assert.ok(live.includes(long));
   assert.match(CSS, /\.tt\{flex-wrap:wrap\}\.ttl\{min-width:0;overflow-wrap:anywhere\}/);
 });

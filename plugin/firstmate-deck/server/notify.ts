@@ -19,7 +19,11 @@ const REASON_MAX = 180;
 
 /** Plain words on one line: a notification renders no Markdown. */
 function plain(text: string): string {
-  const t = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`]+|^#+\s*/gm, "").replace(/\s+/g, " ").trim();
+  const t = text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*`]+|^#+\s*/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
   return t.length > REASON_MAX ? `${t.slice(0, REASON_MAX - 1).trimEnd()}…` : t;
 }
 

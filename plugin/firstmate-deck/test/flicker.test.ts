@@ -23,22 +23,35 @@ import { summary } from "./fake-canvas.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 const agents = JSON.parse(readFileSync(join(here, "fixtures", "agents.json"), "utf8"));
 const model = loadProject(join(here, "fixtures", "root"), "deck-demo");
-const labeled = Object.fromEntries(Object.entries({ "pick-db": "ag-pick", "ship-api": "ag-api", "done-live": "ag-done", "broke-build": "ag-broke" })
-  .map(([task, id]) => [task, [{ id, status: agents[id].status, archived: false, createdAt: agents[id].createdAt }]]));
-const base: RenderOpts = { now: new Date("2026-10-21T10:15:30Z"), paseoAgentUrl: (id: string) => `http://paseo.test/agent/${id}`, tickSeconds: 20, labeled, feed: { base: "http://127.0.0.1:1", key: "k" } };
+const labeled = Object.fromEntries(
+  Object.entries({ "pick-db": "ag-pick", "ship-api": "ag-api", "done-live": "ag-done", "broke-build": "ag-broke" }).map(([task, id]) => [
+    task,
+    [{ id, status: agents[id].status, archived: false, createdAt: agents[id].createdAt }],
+  ]),
+);
+const base: RenderOpts = {
+  now: new Date("2026-10-21T10:15:30Z"),
+  paseoAgentUrl: (id: string) => `http://paseo.test/agent/${id}`,
+  tickSeconds: 20,
+  labeled,
+  feed: { base: "http://127.0.0.1:1", key: "k" },
+};
 
 /** Many finished tasks, each with notes of its own, so there is something to hold and to drop. */
 function crowd(n = 12): ProjectModel {
   const m = structuredClone(model);
   const like = m.tasks.find((t) => t.id === "done-live")!;
-  for (let i = 0; i < n; i++) m.tasks.push({ ...structuredClone(like), id: `done-${i}`, title: `Done ${i}`, card: `Card text of done ${i}`, notes: "", asks: [], depends_on: [] });
+  for (let i = 0; i < n; i++)
+    m.tasks.push({ ...structuredClone(like), id: `done-${i}`, title: `Done ${i}`, card: `Card text of done ${i}`, notes: "", asks: [], depends_on: [] });
   return m;
 }
 
 function chromeForTesting(): string | undefined {
   const dir = join(homedir(), ".cache", "ms-playwright");
   if (!existsSync(dir)) return undefined;
-  const builds = readdirSync(dir).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
+  const builds = readdirSync(dir)
+    .filter((d) => /^chromium-\d+$/.test(d))
+    .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
   return builds.map((d) => join(dir, d, "chrome-linux64", "chrome")).find((p) => existsSync(p));
 }
 
@@ -46,22 +59,48 @@ let browser: Browser;
 before(async () => {
   const xdg = join(tmpdir(), "deck-flicker-xdg");
   mkdirSync(xdg, { recursive: true });
-  browser = await chromium.launch({ executablePath: chromeForTesting(), env: { ...process.env, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME ?? xdg } as Record<string, string> });
+  browser = await chromium.launch({
+    executablePath: chromeForTesting(),
+    env: { ...process.env, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME ?? xdg } as Record<string, string>,
+  });
 });
-after(async () => { await browser?.close(); });
+after(async () => {
+  await browser?.close();
+});
 
 /** The stand-in socket and Lavish, installed before the page's own script runs. */
 const STAND_IN = () => {
   const w = window as any;
   w.__socks = [];
   w.WebSocket = class {
-    url: string; readyState = 0; sent: any[] = []; onopen: any; onmessage: any; onclose: any; onerror: any;
-    constructor(url: string) { this.url = url; w.__socks.push(this); }
-    send(s: string) { this.sent.push(JSON.parse(s)); }
-    close() { this.readyState = 3; }
+    url: string;
+    readyState = 0;
+    sent: any[] = [];
+    onopen: any;
+    onmessage: any;
+    onclose: any;
+    onerror: any;
+    constructor(url: string) {
+      this.url = url;
+      w.__socks.push(this);
+    }
+    send(s: string) {
+      this.sent.push(JSON.parse(s));
+    }
+    close() {
+      this.readyState = 3;
+    }
   };
-  w.__queued = []; w.__sent = 0; w.__meta = [];
-  w.lavish = { queuePrompt: (p: string, o: any) => w.__queued.push([p, { ...o, element: o.element?.id }]), sendQueuedPrompts: () => { w.__sent++; }, setDocumentMeta: (m: any) => w.__meta.push(m) };
+  w.__queued = [];
+  w.__sent = 0;
+  w.__meta = [];
+  w.lavish = {
+    queuePrompt: (p: string, o: any) => w.__queued.push([p, { ...o, element: o.element?.id }]),
+    sendQueuedPrompts: () => {
+      w.__sent++;
+    },
+    setDocumentMeta: (m: any) => w.__meta.push(m),
+  };
 };
 
 type Opts = { m?: ProjectModel; ui?: UiState; name?: string; clock?: boolean; render?: Partial<RenderOpts> };
@@ -75,37 +114,89 @@ async function open(o: Opts = {}) {
   const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, timezoneId: "UTC" });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
   if (o.clock) await page.clock.install({ time: new Date("2026-10-21T10:16:00Z") });
   await page.addInitScript(STAND_IN);
-  if (o.name) await page.addInitScript((n) => { window.name = n; }, o.name);
+  if (o.name)
+    await page.addInitScript((n) => {
+      window.name = n;
+    }, o.name);
   await page.goto("file://" + join(dir, "page.html"));
   const feed = new Feed();
   let ui: UiState = o.ui ?? { o: {}, r: {} };
   let sentSeq = 0;
-  const raw = (msg: unknown) => page.evaluate((m) => { const s = (window as any).__socks.at(-1); s.onmessage({ data: JSON.stringify(m) }); }, msg);
+  const raw = (msg: unknown) =>
+    page.evaluate((m) => {
+      const s = (window as any).__socks.at(-1);
+      s.onmessage({ data: JSON.stringify(m) });
+    }, msg);
   const last = () => page.evaluate(() => (window as any).__socks.at(-1).sent as any[]);
   /** The bodies the tab says it wants, sent the way the hub sends them. */
   const answer = async () => {
     const want: string[] = [...(await last())].reverse().find((m) => m.t === "want" || m.t === "hello")?.want ?? [];
-    for (const id of want) { const b = feed.body(id); if (b) await raw({ t: "body", id, hash: b.hash, slots: b.slots, css: b.css }); }
+    for (const id of want) {
+      const b = feed.body(id);
+      if (b) await raw({ t: "body", id, hash: b.hash, slots: b.slots, css: b.css });
+    }
     return want;
   };
   const push = async (m: ProjectModel = current, more: Partial<RenderOpts> = {}, now = "2026-10-21T10:15:30Z") => {
     current = m;
     feed.update(render(m, more).view, ui, new Date(now));
     const msg = feed.since(sentSeq);
-    if (msg) { sentSeq = msg.seq; await raw(msg); }
+    if (msg) {
+      sentSeq = msg.seq;
+      await raw(msg);
+    }
     await answer();
   };
-  const connect = () => page.evaluate(() => { const s = (window as any).__socks.at(-1); s.readyState = 1; s.onopen(); });
+  const connect = () =>
+    page.evaluate(() => {
+      const s = (window as any).__socks.at(-1);
+      s.readyState = 1;
+      s.onopen();
+    });
   await connect();
-  const drop = () => page.evaluate(() => { const s = (window as any).__socks.at(-1); s.readyState = 3; s.onclose(); });
+  const drop = () =>
+    page.evaluate(() => {
+      const s = (window as any).__socks.at(-1);
+      s.readyState = 3;
+      s.onclose();
+    });
   /** Which cards carry something inside a fold. */
-  const holding = () => page.evaluate(() => [...document.querySelectorAll("#live article.task")]
-    .filter((a) => [...a.querySelectorAll("details")].some((d) => [...d.children].some((c) => c.tagName !== "SUMMARY" && c.innerHTML.length > 0))).map((a) => a.id.slice(2)));
-  const openCard = async (id: string) => { await page.evaluate((id) => { const g = document.querySelector(`#t-${id}`)!.closest("details.grp") as HTMLDetailsElement | null; if (g) g.open = true; (document.querySelector(`#t-${id} details > summary`) as HTMLElement).click(); }, id); await answer(); };
-  return { page, errors, feed, push, raw, last, answer, connect, drop, holding, openCard, setUi: (u: UiState) => { ui = u; }, model: () => current };
+  const holding = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("#live article.task")]
+        .filter((a) => [...a.querySelectorAll("details")].some((d) => [...d.children].some((c) => c.tagName !== "SUMMARY" && c.innerHTML.length > 0)))
+        .map((a) => a.id.slice(2)),
+    );
+  const openCard = async (id: string) => {
+    await page.evaluate((id) => {
+      const g = document.querySelector(`#t-${id}`)!.closest("details.grp") as HTMLDetailsElement | null;
+      if (g) g.open = true;
+      (document.querySelector(`#t-${id} details > summary`) as HTMLElement).click();
+    }, id);
+    await answer();
+  };
+  return {
+    page,
+    errors,
+    feed,
+    push,
+    raw,
+    last,
+    answer,
+    connect,
+    drop,
+    holding,
+    openCard,
+    setUi: (u: UiState) => {
+      ui = u;
+    },
+    model: () => current,
+  };
 }
 const text = (page: Page, q: string) => page.evaluate((q) => document.querySelector(q)?.textContent ?? null, q);
 
@@ -122,7 +213,10 @@ test("the first message draws the list; the socket is asked with the page's key 
   // the task that needs the captain is held without asking: its context is on the page
   assert.deepEqual(await p.holding(), ["pick-db"]);
   assert.match((await text(p.page, "#t-pick-db details.actx"))!, /Why this matters/);
-  assert.ok(await p.page.evaluate(() => !!document.querySelector('#t-pick-db [id^="k_x-pick-db-a1_"], #t-pick-db [id^="k_a-pick-db-a1_"]')), "deep elements are stamped so a comment can be placed");
+  assert.ok(
+    await p.page.evaluate(() => !!document.querySelector('#t-pick-db [id^="k_x-pick-db-a1_"], #t-pick-db [id^="k_a-pick-db-a1_"]')),
+    "deep elements are stamped so a comment can be placed",
+  );
   assert.deepEqual(p.errors, []);
   await p.page.close();
 });
@@ -134,28 +228,68 @@ test("a change patches only what changed: scroll, folds, focus, selection, frame
   await p.page.evaluate(() => {
     const w = window as any;
     // a frame inside a held card's canvas, as a saved "Final canvas" can carry
-    const probe = document.createElement("iframe"); probe.id = "probe"; probe.srcdoc = "<p>x</p>"; document.querySelector("#t-done-live")!.appendChild(probe);
-    w.__probe = probe; w.__loads = 0; probe.addEventListener("load", () => w.__loads++);
+    const probe = document.createElement("iframe");
+    probe.id = "probe";
+    probe.srcdoc = "<p>x</p>";
+    document.querySelector("#t-done-live")!.appendChild(probe);
+    w.__probe = probe;
+    w.__loads = 0;
+    probe.addEventListener("load", () => w.__loads++);
     (document.getElementById("g-done") as HTMLDetailsElement).open = true;
-    document.body.style.minHeight = "6000px"; window.scrollTo(0, 400);
+    document.body.style.minHeight = "6000px";
+    window.scrollTo(0, 400);
     (document.querySelector("#g-done > summary") as HTMLElement).focus();
-    const r = document.createRange(); r.selectNodeContents(document.querySelector("#t-pick-db .ttl")!); getSelection()!.removeAllRanges(); getSelection()!.addRange(r);
+    const r = document.createRange();
+    r.selectNodeContents(document.querySelector("#t-pick-db .ttl")!);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
   });
   await p.page.waitForTimeout(300);
   await p.page.evaluate(() => {
-    const w = window as any; w.__loads = 0; w.__sel = getSelection()!.toString(); w.__scroll = window.scrollY; w.__focus = document.activeElement; w.__cards = new Map([...document.querySelectorAll("#live article.task")].map((a) => [a.id, a]));
-    w.__touched = new Set(); new MutationObserver((rs) => { for (const r of rs) { const t = (r.target.nodeType === 1 ? r.target : r.target.parentElement) as Element; const c = t.closest("article.task"); if (c) w.__touched.add(c.id); } })
-      .observe(document.getElementById("live")!, { subtree: true, childList: true, attributes: true, characterData: true });
+    const w = window as any;
+    w.__loads = 0;
+    w.__sel = getSelection()!.toString();
+    w.__scroll = window.scrollY;
+    w.__focus = document.activeElement;
+    w.__cards = new Map([...document.querySelectorAll("#live article.task")].map((a) => [a.id, a]));
+    w.__touched = new Set();
+    new MutationObserver((rs) => {
+      for (const r of rs) {
+        const t = (r.target.nodeType === 1 ? r.target : r.target.parentElement) as Element;
+        const c = t.closest("article.task");
+        if (c) w.__touched.add(c.id);
+      }
+    }).observe(document.getElementById("live")!, { subtree: true, childList: true, attributes: true, characterData: true });
   });
   const m = structuredClone(p.model());
   m.tasks.find((t) => t.id === "ship-api")!.title = "Ship the API today";
   // the two cards that name it ("after", "then") change with it; the other seven are not touched
   await p.push(m, {}, "2026-10-21T10:16:05Z");
-  const s = await p.page.evaluate(() => { const w = window as any; return {
-    title: document.querySelector("#t-ship-api .ttl")!.textContent, touched: [...w.__touched], same: [...w.__cards].every(([id, a]: any) => document.getElementById(id) === a),
-    loads: w.__loads, probe: w.__probe.isConnected, sel: getSelection()!.toString() === w.__sel && !!w.__sel, scroll: window.scrollY === w.__scroll, focus: document.activeElement === w.__focus,
-    open: (document.getElementById("g-done") as HTMLDetailsElement).open && (document.getElementById("lz-done-live") as HTMLDetailsElement).open }; });
-  assert.deepEqual(s, { title: "Ship the API today", touched: ["t-pick-db", "t-ship-api", "t-write-docs"], same: true, loads: 0, probe: true, sel: true, scroll: true, focus: true, open: true });
+  const s = await p.page.evaluate(() => {
+    const w = window as any;
+    return {
+      title: document.querySelector("#t-ship-api .ttl")!.textContent,
+      touched: [...w.__touched],
+      same: [...w.__cards].every(([id, a]: any) => document.getElementById(id) === a),
+      loads: w.__loads,
+      probe: w.__probe.isConnected,
+      sel: getSelection()!.toString() === w.__sel && !!w.__sel,
+      scroll: window.scrollY === w.__scroll,
+      focus: document.activeElement === w.__focus,
+      open: (document.getElementById("g-done") as HTMLDetailsElement).open && (document.getElementById("lz-done-live") as HTMLDetailsElement).open,
+    };
+  });
+  assert.deepEqual(s, {
+    title: "Ship the API today",
+    touched: ["t-pick-db", "t-ship-api", "t-write-docs"],
+    same: true,
+    loads: 0,
+    probe: true,
+    sel: true,
+    scroll: true,
+    focus: true,
+    open: true,
+  });
   assert.deepEqual(p.errors, []);
   await p.page.close();
 });
@@ -163,13 +297,20 @@ test("a change patches only what changed: scroll, folds, focus, selection, frame
 test("a task that moves group keeps its card; one that leaves is removed; headings and counts follow", async () => {
   const p = await open();
   await p.push();
-  await p.page.evaluate(() => { (window as any).__card = document.getElementById("t-write-docs"); });
+  await p.page.evaluate(() => {
+    (window as any).__card = document.getElementById("t-write-docs");
+  });
   const m = structuredClone(p.model());
   m.tasks.find((t) => t.id === "write-docs")!.state = "parked";
   m.tasks = m.tasks.filter((t) => t.id !== "await-key");
   await p.push(m);
-  const s = await p.page.evaluate(() => ({ same: document.getElementById("t-write-docs") === (window as any).__card, in: document.getElementById("t-write-docs")!.closest(".grp")!.id, gone: !document.getElementById("t-await-key"),
-    parked: document.querySelector("#g-parked h3")!.textContent, groups: [...document.querySelectorAll("#live .grp")].map((g) => g.id) }));
+  const s = await p.page.evaluate(() => ({
+    same: document.getElementById("t-write-docs") === (window as any).__card,
+    in: document.getElementById("t-write-docs")!.closest(".grp")!.id,
+    gone: !document.getElementById("t-await-key"),
+    parked: document.querySelector("#g-parked h3")!.textContent,
+    groups: [...document.querySelectorAll("#live .grp")].map((g) => g.id),
+  }));
   assert.equal(s.same, true);
   assert.equal(s.in, "g-parked");
   assert.equal(s.gone, true);
@@ -204,7 +345,9 @@ test("a tab holds the six tasks last opened, the oldest is emptied, and the deck
 test("a task taken in before its inside arrives says it is loading", async () => {
   const p = await open({ m: crowd() });
   await p.push();
-  await p.page.evaluate(() => { (document.querySelector("#t-done-3 details > summary") as HTMLElement).click(); });
+  await p.page.evaluate(() => {
+    (document.querySelector("#t-done-3 details > summary") as HTMLElement).click();
+  });
   assert.equal(await text(p.page, "#lz-done-3 .lzb"), "Loading…");
   await p.answer();
   assert.match((await text(p.page, "#lz-done-3 .lzb"))!, /Card text of done 3/);
@@ -214,13 +357,18 @@ test("a task taken in before its inside arrives says it is loading", async () =>
 test("focus view holds the selected task and opens it; a sidebar click takes a task in", async () => {
   const p = await open({ m: crowd() });
   await p.push();
-  await p.page.evaluate(() => { (document.querySelector('#tn-fl .tn-a[data-t="t-done-4"]') as HTMLElement).click(); });
+  await p.page.evaluate(() => {
+    (document.querySelector('#tn-fl .tn-a[data-t="t-done-4"]') as HTMLElement).click();
+  });
   await p.answer();
   assert.ok((await p.holding()).includes("done-4"));
   await p.page.evaluate(() => (document.querySelector(".tn-fx") as HTMLElement).click());
   await p.answer();
-  const s = await p.page.evaluate(() => ({ focus: document.body.classList.contains("tn-focus"), shown: [...document.querySelectorAll("#live article.task")].filter((a) => a.getClientRects().length).map((a) => a.id),
-    open: (document.getElementById("lz-done-4") as HTMLDetailsElement).open }));
+  const s = await p.page.evaluate(() => ({
+    focus: document.body.classList.contains("tn-focus"),
+    shown: [...document.querySelectorAll("#live article.task")].filter((a) => a.getClientRects().length).map((a) => a.id),
+    open: (document.getElementById("lz-done-4") as HTMLDetailsElement).open,
+  }));
   assert.deepEqual(s, { focus: true, shown: ["t-done-4"], open: true });
   // six other tasks opened elsewhere do not drop the focused one
   for (let i = 5; i < 12; i++) await p.openCard(`done-${i}`);
@@ -258,13 +406,16 @@ test("silence is told apart from quiet: a beat keeps the page current, 70 s with
   const p = await open({ clock: true });
   await p.push();
   const stale = () => p.page.evaluate(() => (document.getElementById("fd-stale") as HTMLElement).hidden);
-  for (let i = 0; i < 6; i++) { await p.page.clock.runFor(20_000); await p.raw({ t: "beat", seq: p.feed.seq }); }
+  for (let i = 0; i < 6; i++) {
+    await p.page.clock.runFor(20_000);
+    await p.raw({ t: "beat", seq: p.feed.seq });
+  }
   assert.equal(await stale(), true);
   assert.equal(await p.page.evaluate(() => (window as any).__socks.length), 1);
   await p.page.clock.runFor(76_000);
   assert.equal(await stale(), false);
   assert.equal(await text(p.page, "#fd-stale"), STALE_TEXT);
-  assert.ok(await p.page.evaluate(() => (window as any).__socks.length) > 1, "a silent socket is replaced");
+  assert.ok((await p.page.evaluate(() => (window as any).__socks.length)) > 1, "a silent socket is replaced");
   assert.match((await p.page.evaluate(() => (window as any).__meta.at(-1).title))!, /^⚠ /);
   await p.page.close();
 });
@@ -306,22 +457,43 @@ test("read marks: marking moves the card, is sent to the deck, and holds through
 test("a pick shows as sending, goes through Lavish, survives an update; outside Lavish it says so", async () => {
   const p = await open();
   await p.push();
-  const options = () => p.page.evaluate(() => { const box = document.querySelector(".opts")!; return { buttons: [...box.querySelectorAll("button.opt")].map((b) => [(b as HTMLButtonElement).disabled, b.getAttribute("aria-pressed")]), line: box.querySelector(".pickline")!.textContent }; });
+  const options = () =>
+    p.page.evaluate(() => {
+      const box = document.querySelector(".opts")!;
+      return {
+        buttons: [...box.querySelectorAll("button.opt")].map((b) => [(b as HTMLButtonElement).disabled, b.getAttribute("aria-pressed")]),
+        line: box.querySelector(".pickline")!.textContent,
+      };
+    });
   const m = structuredClone(p.model());
   const t = m.tasks.find((x) => x.id === "pick-db")!;
   t.asks[0].options = ["A", "B"];
   await p.push(m);
   await p.page.evaluate(() => (document.querySelectorAll("#t-pick-db button.opt")[1] as HTMLElement).click());
-  const picked = { buttons: [[true, "false"], [false, "true"]], line: "You picked B · sending…" };
+  const picked = {
+    buttons: [
+      [true, "false"],
+      [false, "true"],
+    ],
+    line: "You picked B · sending…",
+  };
   assert.deepEqual(await options(), picked);
   const q = await p.page.evaluate(() => ({ queued: (window as any).__queued, sent: (window as any).__sent }));
   assert.equal(q.sent, 1);
-  assert.deepEqual(q.queued[0][1], { tag: "choice", text: `${t.title}: B`, element: "t-pick-db", queueKey: `ask-pick-db-${t.asks[0].id}`, data: { kind: "ask-choice", task: "pick-db", ask: t.asks[0].id, option: "B" } });
+  assert.deepEqual(q.queued[0][1], {
+    tag: "choice",
+    text: `${t.title}: B`,
+    element: "t-pick-db",
+    queueKey: `ask-pick-db-${t.asks[0].id}`,
+    data: { kind: "ask-choice", task: "pick-db", ask: t.asks[0].id, option: "B" },
+  });
   const m2 = structuredClone(m);
   m2.tasks.find((x) => x.id === "pick-db")!.title = "Pick, moved";
   await p.push(m2);
   assert.deepEqual(await options(), picked);
-  await p.page.evaluate(() => { delete (window as any).lavish; });
+  await p.page.evaluate(() => {
+    delete (window as any).lavish;
+  });
   const m3 = structuredClone(m2);
   const t3 = m3.tasks.find((x) => x.id === "pick-db")!;
   t3.asks[0] = { ...t3.asks[0], id: "a9", options: ["C", "D"] };
@@ -375,7 +547,12 @@ test("a navigator choice and the held tasks survive Lavish reloading the page", 
 });
 
 test("a fold the captain never touched follows the card: shut when it leaves Needs you, open again when it returns; a choice is kept", async () => {
-  const canvas: CanvasData = { status: "ok", css: ".acv{}", cards: { "ag-pick": `<div class="acv"><article class="canvas"><p>THE CREW CANVAS</p></article></div>` }, summaries: { "ag-pick": summary("ag-pick", { bluf: "Which one?" }) } };
+  const canvas: CanvasData = {
+    status: "ok",
+    css: ".acv{}",
+    cards: { "ag-pick": `<div class="acv"><article class="canvas"><p>THE CREW CANVAS</p></article></div>` },
+    summaries: { "ag-pick": summary("ag-pick", { bluf: "Which one?" }) },
+  };
   const p = await open({ render: { canvas } });
   const fold = () => p.page.evaluate(() => (document.getElementById("cvd-ag-pick") as HTMLDetailsElement).open);
   await p.push();
@@ -412,7 +589,13 @@ test("after a reload, a fold left open on a task no longer held stays shut and e
   const first = await open({ m: crowd() });
   await first.push();
   for (let i = 0; i < 8; i++) await first.openCard(`done-${i}`);
-  const shut = (page: Page) => page.evaluate(() => [...document.querySelectorAll("#live article.task details")].filter((d) => (d as HTMLDetailsElement).open).map((d) => d.id).sort());
+  const shut = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("#live article.task details")]
+        .filter((d) => (d as HTMLDetailsElement).open)
+        .map((d) => d.id)
+        .sort(),
+    );
   const before = await shut(first.page);
   assert.ok(!before.includes("lz-done-0"));
   const name = await first.page.evaluate(() => window.name);

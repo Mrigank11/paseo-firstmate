@@ -30,7 +30,11 @@ test("trail: sending (fresh), sending (late, amber), first mate has it, answered
 
 test("trail: latest wins, count shown, text cut at 100, other targets ignored, 24 h rule", () => {
   const long = "w".repeat(300);
-  const h = trailHtml([c({ id: "1", at: "2026-10-21T09:00:00Z", text: "old" }), c({ id: "2", text: long }), c({ target: "t-y", text: "elsewhere" })], "t-x", NOW);
+  const h = trailHtml(
+    [c({ id: "1", at: "2026-10-21T09:00:00Z", text: "old" }), c({ id: "2", text: long }), c({ target: "t-y", text: "elsewhere" })],
+    "t-x",
+    NOW,
+  );
   assert.ok(!h.includes("old") && !h.includes("elsewhere"));
   assert.match(h, /2 comments/);
   assert.ok(h.includes("w".repeat(90)) && !h.includes("w".repeat(101)));
@@ -41,11 +45,14 @@ test("trail: latest wins, count shown, text cut at 100, other targets ignored, 2
 });
 
 test("trail renders on the card, and sections/page via slots filled by the script", () => {
-  const m: ProjectModel = { ...structuredClone(base), comments: [
-    { id: "1", at: "2026-10-21T10:10:00Z", target: "t-ship-api", text: "card note", delivered: true, answered: false },
-    { id: "2", at: "2026-10-21T10:11:00Z", target: "endpoints", text: "section note", delivered: false, answered: false },
-    { id: "3", at: "2026-10-21T10:12:00Z", target: "page", text: "page note", delivered: true, answered: true },
-  ] };
+  const m: ProjectModel = {
+    ...structuredClone(base),
+    comments: [
+      { id: "1", at: "2026-10-21T10:10:00Z", target: "t-ship-api", text: "card note", delivered: true, answered: false },
+      { id: "2", at: "2026-10-21T10:11:00Z", target: "endpoints", text: "section note", delivered: false, answered: false },
+      { id: "3", at: "2026-10-21T10:12:00Z", target: "page", text: "page note", delivered: true, answered: true },
+    ],
+  };
   const r = renderProject(m, {}, opts);
   const card = drawn(r).slice(drawn(r).indexOf('id="t-ship-api"'));
   assert.match(card.slice(0, 600), /card note/);
@@ -58,7 +65,11 @@ test("trail renders on the card, and sections/page via slots filled by the scrip
 
 test("comments do not move the page signature (no page reload per comment)", () => {
   const a = renderProject(base, {}, opts).signature;
-  const b = renderProject({ ...structuredClone(base), comments: [{ id: "z", at: "2026-10-21T10:00:00Z", target: "page", text: "x", delivered: false, answered: false }] }, {}, opts).signature;
+  const b = renderProject(
+    { ...structuredClone(base), comments: [{ id: "z", at: "2026-10-21T10:00:00Z", target: "page", text: "x", delivered: false, answered: false }] },
+    {},
+    opts,
+  ).signature;
   assert.equal(a, b);
 });
 
@@ -81,7 +92,10 @@ test("options render as real buttons with a hint; picked card shows the choice",
   assert.match(fm, /<button type="button" class="opt" id="o-ask-fm-a1-1"[^>]*aria-pressed="false" disabled>/);
   assert.ok(!/class="opt on"[^>]*disabled/.test(fm), "the picked button is not disabled (stays focusable)");
   assert.ok(fm.indexOf('id="a-ask-fm-a1"') < fm.indexOf("You picked"), "the pick line sits in the ask's own block");
-  assert.ok(!/class="trail"/.test(fm.slice(fm.indexOf('id="t-ask-fm"'), fm.indexOf('id="a-ask-fm-a1"'))), "no card-level trail repeats the pick above the question");
+  assert.ok(
+    !/class="trail"/.test(fm.slice(fm.indexOf('id="t-ask-fm"'), fm.indexOf('id="a-ask-fm-a1"'))),
+    "no card-level trail repeats the pick above the question",
+  );
 });
 
 test("page script: a websocket, lavish guard, queuePrompt + send", () => {
@@ -99,7 +113,9 @@ test("ask-choice parsed from a realistic poll prompt (lavish folds data into the
   const parsed = parseChoice(o.prompts[0])!;
   assert.deepEqual(parsed.choice, { task: "pick-db", ask: "a1", option: "B live console" });
   assert.equal(parsed.text, "Picked: B live console");
-  const [e] = newEntries("deck-demo", o.prompts, { tasks: ["pick-db"] }, new Date("2026-10-21T10:00:00Z"), (t, a) => (t === "pick-db" && a === "a1" ? { text: "Postgres or SQLite?", options: ["A live", "B live console"] } : undefined));
+  const [e] = newEntries("deck-demo", o.prompts, { tasks: ["pick-db"] }, new Date("2026-10-21T10:00:00Z"), (t, a) =>
+    t === "pick-db" && a === "a1" ? { text: "Postgres or SQLite?", options: ["A live", "B live console"] } : undefined,
+  );
   assert.equal(e.target, "t-pick-db#a1");
   assert.equal(e.text, "Picked: B live console");
   assert.deepEqual(e.choice, { task: "pick-db", ask: "a1", option: "B live console", askText: "Postgres or SQLite?" });
@@ -112,23 +128,39 @@ test("choice parsing rejects malformed data and also reads a separate data field
   assert.equal(parseChoice({ prompt: "x", data: { kind: "ask-choice", task: "../evil", ask: 1, option: "A" } }), null);
   assert.equal(parseChoice({ prompt: "x", data: { kind: "ask-choice", task: "ok", ask: 0, option: "A" } }), null);
   assert.equal(parseChoice({ prompt: "x", data: { kind: "ask-choice", task: "ok", ask: "second", option: "A" } }), null);
-  assert.deepEqual(parseChoice({ prompt: "x", data: { kind: "ask-choice", task: "ok", ask: "a2", option: "A" } })!.choice, { task: "ok", ask: "a2", option: "A" });
+  assert.deepEqual(parseChoice({ prompt: "x", data: { kind: "ask-choice", task: "ok", ask: "a2", option: "A" } })!.choice, {
+    task: "ok",
+    ask: "a2",
+    option: "A",
+  });
   // a page loaded before ids existed sends the index: it reads as "a<n>"
   assert.deepEqual(parseChoice({ prompt: "x", data: { kind: "ask-choice", task: "ok", ask: 2, option: "A" } })!.choice, { task: "ok", ask: "a2", option: "A" });
 });
 
 test("relay message names the choice, marks a stale click as ignored, and says picks are applied on reply", () => {
-  const msg = formatMessage("deck-demo", [
-    { id: "c-1", target: "endpoints", text: "a note", choice: undefined },
-    { id: "c-2", target: "t-pick-db#a1", text: "Picked: B", choice: { task: "pick-db", ask: "a1", option: "B live console", askText: "Postgres\nor SQLite?" } },
-    { id: "c-3", target: "t-pick-db#a7", text: "Picked: C", stale: true, choice: { task: "pick-db", ask: "a7", option: "C", askText: undefined } },
-  ], (t) => (t.startsWith("t-pick-db") ? { title: "Choose the database", asks: [{ id: "a1", text: "Postgres or SQLite?" }] } : undefined));
-  assert.equal(msg, [
-    "## Page comments · deck-demo",
-    '- [endpoints] (c-1) "a note"',
-    '- [t-pick-db#a1 · "Choose the database"] (c-2) picked option "B live console" for ask a1 ("Postgres or SQLite?")',
-    '- [t-pick-db#a7 · "Choose the database"] (c-3) option click on an ask that is no longer open, ignored: option "C" for ask a7',
-    'Reply with: bin/page reply deck-demo "<your reply>"',
-    "Option picks are applied automatically when you reply; use --keep-open <task>#<askId> to keep an ask open.",
-  ].join("\n"));
+  const msg = formatMessage(
+    "deck-demo",
+    [
+      { id: "c-1", target: "endpoints", text: "a note", choice: undefined },
+      {
+        id: "c-2",
+        target: "t-pick-db#a1",
+        text: "Picked: B",
+        choice: { task: "pick-db", ask: "a1", option: "B live console", askText: "Postgres\nor SQLite?" },
+      },
+      { id: "c-3", target: "t-pick-db#a7", text: "Picked: C", stale: true, choice: { task: "pick-db", ask: "a7", option: "C", askText: undefined } },
+    ],
+    (t) => (t.startsWith("t-pick-db") ? { title: "Choose the database", asks: [{ id: "a1", text: "Postgres or SQLite?" }] } : undefined),
+  );
+  assert.equal(
+    msg,
+    [
+      "## Page comments · deck-demo",
+      '- [endpoints] (c-1) "a note"',
+      '- [t-pick-db#a1 · "Choose the database"] (c-2) picked option "B live console" for ask a1 ("Postgres or SQLite?")',
+      '- [t-pick-db#a7 · "Choose the database"] (c-3) option click on an ask that is no longer open, ignored: option "C" for ask a7',
+      'Reply with: bin/page reply deck-demo "<your reply>"',
+      "Option picks are applied automatically when you reply; use --keep-open <task>#<askId> to keep an ask open.",
+    ].join("\n"),
+  );
 });

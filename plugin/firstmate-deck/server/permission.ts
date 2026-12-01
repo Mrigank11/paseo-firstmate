@@ -69,7 +69,9 @@ export class Permission {
     this.rules = new RulesFile(() => join(o.root(), "state", "decisions.md"));
   }
 
-  private logPath(): string { return join(this.o.root(), "state", "permission-log.jsonl"); }
+  private logPath(): string {
+    return join(this.o.root(), "state", "permission-log.jsonl");
+  }
 
   /** Why the rules cannot be used right now (the deck banner), or null. */
   problem(): string | null {
@@ -84,14 +86,22 @@ export class Permission {
     try {
       for (const l of readFileSync(this.logPath(), "utf8").split("\n")) {
         if (!l.trim()) continue;
-        try { const e = JSON.parse(l) as PermissionEntry; seen.add(`${e.agentId}|${e.requestId}`); } catch {}
+        try {
+          const e = JSON.parse(l) as PermissionEntry;
+          seen.add(`${e.agentId}|${e.requestId}`);
+        } catch {}
       }
     } catch {}
     return (this.seen = seen);
   }
 
   private append(e: Omit<PermissionEntry, "at">): void {
-    const entry: PermissionEntry = { at: new Date((this.o.now ?? Date.now)()).toISOString(), ...e, rule: redact(e.rule), ...(e.note ? { note: redact(e.note) } : {}) };
+    const entry: PermissionEntry = {
+      at: new Date((this.o.now ?? Date.now)()).toISOString(),
+      ...e,
+      rule: redact(e.rule),
+      ...(e.note ? { note: redact(e.note) } : {}),
+    };
     this.load().add(`${e.agentId}|${e.requestId}`);
     try {
       mkdirSync(join(this.o.root(), "state"), { recursive: true });
@@ -104,9 +114,19 @@ export class Permission {
   /** The agent as the port knows it. A remote one whose host cannot be asked is taken from what its event carried. */
   private async info(agent: PermissionEvent["agent"]): Promise<AgentInfo | null> {
     const sdk = this.o.ports.sdkPort();
-    const carried: AgentInfo | null = agent.serverId && agent.labels
-      ? { id: agent.id, status: agent.status ?? "running", labels: agent.labels, archived: false, updatedAt: null, cwd: null, serverId: agent.serverId, host: agent.hostLabel }
-      : null;
+    const carried: AgentInfo | null =
+      agent.serverId && agent.labels
+        ? {
+            id: agent.id,
+            status: agent.status ?? "running",
+            labels: agent.labels,
+            archived: false,
+            updatedAt: null,
+            cwd: null,
+            serverId: agent.serverId,
+            host: agent.hostLabel,
+          }
+        : null;
     try {
       return (sdk ? await sdk.agentInfo(agent.id) : null) ?? carried;
     } catch (e) {
@@ -118,7 +138,9 @@ export class Permission {
   /** `agent.permission_requested`. Serialised per host, so two requests never interleave their log lines and responses. */
   onRequested(ev: PermissionEvent): Promise<void> {
     const host = ev.agent.serverId ?? "";
-    const run = (this.chains.get(host) ?? Promise.resolve()).then(() => this.handle(ev)).catch((e) => this.o.log(`permission hook failed: ${(e as Error)?.stack ?? e}`));
+    const run = (this.chains.get(host) ?? Promise.resolve())
+      .then(() => this.handle(ev))
+      .catch((e) => this.o.log(`permission hook failed: ${(e as Error)?.stack ?? e}`));
     this.chains.set(host, run);
     return run as Promise<void>;
   }
@@ -158,7 +180,13 @@ export class Permission {
 
     // escalate: wake the first mate of a plugin-notified crew; anyone else is reached by Paseo's own permission notification
     if (info.labels["fm.notify"] !== "plugin" || !notifySwitchOn(root)) {
-      return this.append({ ...base, decision: "escalate", acted: false, result: "no-wake", note: info.labels["fm.notify"] === "plugin" ? "switch off (decisions.md notify: plugin)" : "no fm.notify=plugin label" });
+      return this.append({
+        ...base,
+        decision: "escalate",
+        acted: false,
+        result: "no-wake",
+        note: info.labels["fm.notify"] === "plugin" ? "switch off (decisions.md notify: plugin)" : "no fm.notify=plugin label",
+      });
     }
     const message = [
       `## Crew PERMISSION · ${task}`,
@@ -166,7 +194,11 @@ export class Permission {
       `escalated by rule: ${redact(c.rule)}${mode === "shadow" ? " (shadow mode)" : ""}`,
       `agent ${ev.agent.id} · ${info.labels["fm.shape"] ?? "?"} · project ${info.labels["fm.project"] ?? "-"}${serverId ? ` · on ${info.host ?? ev.agent.hostLabel ?? serverId}` : ""} · request ${req.id}`,
       // Paseo's permission tools take no server id, so another host's request is answered with the command line
-      ...(serverId ? [`respond_to_permission reaches only this machine. Answer with: paseo permit allow ${ev.agent.id} ${req.id} --host "$(bin/page host-target ${ev.agent.id})" (or permit deny)`] : []),
+      ...(serverId
+        ? [
+            `respond_to_permission reaches only this machine. Answer with: paseo permit allow ${ev.agent.id} ${req.id} --host "$(bin/page host-target ${ev.agent.id})" (or permit deny)`,
+          ]
+        : []),
       requestJson(req),
     ].join("\n");
     let lastErr = "";

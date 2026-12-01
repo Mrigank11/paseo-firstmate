@@ -16,15 +16,20 @@ const LOCAL = crew("local-1", "lh", "2026-11-27T08:00:00Z", { status: "idle" });
 const REMOTE = crew("mac-1", "lh", "2026-11-27T12:00:00Z", { labels: { "fm.task": "lh", "fm.notify": "plugin" }, pending: 1 });
 const world = (): World => ({ local: [LOCAL], hosts: [mac([REMOTE])] });
 const root = () => mkdtempSync(join(tmpdir(), "deck-clip-"));
-const offline = (w: World) => { w.hosts[0].status = "offline"; };
+const offline = (w: World) => {
+  w.hosts[0].status = "offline";
+};
 
 test("listAgents: crews of online hosts come with their host; local ones are aged so the newest can be told", async () => {
   const f = fakeExec(world());
   const list = await new CliPort(f.exec, { root: root() }).listAgents({ label: "fm.task=lh" });
-  assert.deepEqual(list.map((a) => [a.id, a.host, a.serverId, a.status, a.createdAt]), [
-    ["local-1", undefined, undefined, "idle", "2026-11-27T08:00:00Z"],
-    ["mac-1", "mac", "srv_mac", "running", "2026-11-27T12:00:00Z"],
-  ]);
+  assert.deepEqual(
+    list.map((a) => [a.id, a.host, a.serverId, a.status, a.createdAt]),
+    [
+      ["local-1", undefined, undefined, "idle", "2026-11-27T08:00:00Z"],
+      ["mac-1", "mac", "srv_mac", "running", "2026-11-27T12:00:00Z"],
+    ],
+  );
   assert.equal(list[1].pendingPermissions, 1);
   assert.equal(list[1].labels["fm.task"], "lh");
 });
@@ -35,14 +40,26 @@ test("listAgents: every host's agents match the label, crews or not, unless `loc
   const f = fakeExec(w);
   const dir = root();
   const port = new CliPort(f.exec, { root: dir });
-  assert.deepEqual((await port.listAgents({ label: "fm.notify=plugin" })).map((a) => a.id), ["mac-1"]);
-  assert.deepEqual((await port.listAgents({ label: "firstmate=true" })).map((a) => [a.id, a.host]), [["mac-fm", "mac"]]);
+  assert.deepEqual(
+    (await port.listAgents({ label: "fm.notify=plugin" })).map((a) => a.id),
+    ["mac-1"],
+  );
+  assert.deepEqual(
+    (await port.listAgents({ label: "firstmate=true" })).map((a) => [a.id, a.host]),
+    [["mac-fm", "mac"]],
+  );
   assert.deepEqual((await port.listAgents()).map((a) => a.id).sort(), ["local-1", "mac-1", "mac-fm"]);
   assert.doesNotMatch(readFileSync(join(dir, "state", "remote-agents.json"), "utf8"), /mac-fm/, "only crews are remembered");
   f.calls.length = 0;
   const here = new CliPort(f.exec);
-  assert.deepEqual((await here.listAgents({ local: true })).map((a) => a.id), ["local-1"]);
-  assert.deepEqual((await here.listAgents({ label: "firstmate=true", local: true })).map((a) => a.id), []);
+  assert.deepEqual(
+    (await here.listAgents({ local: true })).map((a) => a.id),
+    ["local-1"],
+  );
+  assert.deepEqual(
+    (await here.listAgents({ label: "firstmate=true", local: true })).map((a) => a.id),
+    [],
+  );
   assert.ok(!f.calls.some((c) => c[0] === "host" || c.includes("--host")), "a local listing asks no host");
 });
 
@@ -62,7 +79,10 @@ test("listAgents: an offline host's crews are unknown (from the store); a failin
   const away = (await new CliPort(fakeExec(w).exec, { root: dir }).listAgents()).find((a) => a.id === "mac-1")!;
   assert.deepEqual([away.status, away.host, away.hostOffline?.label], ["unknown", "mac", "mac"]);
   w.hostLsFails = true;
-  assert.deepEqual((await new CliPort(fakeExec(w).exec).listAgents()).map((a) => a.id), ["local-1"]);
+  assert.deepEqual(
+    (await new CliPort(fakeExec(w).exec).listAgents()).map((a) => a.id),
+    ["local-1"],
+  );
 });
 
 test("send, agentView and sweepInfo reach a remote crew through --host, and a local one without it", async () => {
@@ -86,11 +106,18 @@ test("ownership is learnt from the store after a restart, or from a listing when
   await new CliPort(fakeExec(world()).exec, { root: dir }).listAgents();
   const stored = fakeExec(world());
   await new CliPort(stored.exec, { root: dir }).send("mac-1", "x");
-  assert.deepEqual(stored.calls.filter((c) => c[0] === "send").map((c) => c.includes("--host")), [true], "no wasted local try");
+  assert.deepEqual(
+    stored.calls.filter((c) => c[0] === "send").map((c) => c.includes("--host")),
+    [true],
+    "no wasted local try",
+  );
   const cold = fakeExec(world());
   const port = new CliPort(cold.exec);
   await port.send("mac-1", "x");
-  assert.deepEqual(cold.calls.filter((c) => c[0] === "send").map((c) => c.includes("--host")), [false, true]);
+  assert.deepEqual(
+    cold.calls.filter((c) => c[0] === "send").map((c) => c.includes("--host")),
+    [false, true],
+  );
   assert.equal((await new CliPort(fakeExec(world()).exec).sweepInfo("mac-1")).finalLine, "DONE: from mac");
   assert.equal((await new CliPort(fakeExec(world()).exec).agentView("mac-1")).status, "running");
 });
@@ -114,10 +141,22 @@ test("cold start: labelled agents include other hosts' crews, offline ones from 
   writeFileSync(join(agents, "s", "local-1.json"), JSON.stringify({ id: "local-1", labels: LOCAL.labels, createdAt: LOCAL.createdAt }));
   const w = world();
   const on = await coldLabelled(agents, "fm.task", fakeExec(w).exec, dir);
-  assert.deepEqual(on.map((a) => [a.id, a.host]), [["local-1", undefined], ["mac-1", "mac"]]);
+  assert.deepEqual(
+    on.map((a) => [a.id, a.host]),
+    [
+      ["local-1", undefined],
+      ["mac-1", "mac"],
+    ],
+  );
   offline(w);
   const off = await coldLabelled(agents, "fm.task", fakeExec(w).exec, dir);
-  assert.deepEqual(off.map((a) => [a.id, a.status]), [["local-1", "idle"], ["mac-1", "unknown"]]);
+  assert.deepEqual(
+    off.map((a) => [a.id, a.status]),
+    [
+      ["local-1", "idle"],
+      ["mac-1", "unknown"],
+    ],
+  );
 });
 
 test("makeExec: --home names the local daemon, and is left off a call for another host", async () => {
@@ -132,7 +171,8 @@ test("makeExec: --home names the local daemon, and is left off a call for anothe
     assert.equal((await exec(["ls"])).trim(), "ls --home /some/home");
     assert.equal((await exec(["ls", "--host", MAC])).trim(), `ls --host ${MAC}`);
   } finally {
-    if (was === undefined) delete process.env.PASEO_BIN; else process.env.PASEO_BIN = was;
+    if (was === undefined) delete process.env.PASEO_BIN;
+    else process.env.PASEO_BIN = was;
   }
 });
 

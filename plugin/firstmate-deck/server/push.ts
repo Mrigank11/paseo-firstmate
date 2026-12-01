@@ -23,7 +23,10 @@ const PUSH_HOSTS = /(^|\.)(push\.services\.mozilla\.com|notify\.windows\.com|web
 const CONTACT = "mailto:deck@localhost.invalid";
 const TTL_SECONDS = 86_400; // how long the push service holds a message for a browser that is not running
 const RETRY_MS = [30_000, 300_000];
-const MAX_SUBSCRIPTIONS = 10, TITLE_MAX = 120, LINE_MAX = 220, LOG_MAX = 128 * 1024;
+const MAX_SUBSCRIPTIONS = 10,
+  TITLE_MAX = 120,
+  LINE_MAX = 220,
+  LOG_MAX = 128 * 1024;
 
 const b64 = (b: Buffer) => b.toString("base64url");
 const unb64 = (s: string) => Buffer.from(s, "base64url");
@@ -33,10 +36,17 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 /** One message in the aes128gcm form of RFC 8291. `fixed` sets what is otherwise random (the published test vector). */
 export function encryptPush(payload: Buffer, to: Subscription["keys"], fixed?: { salt: Buffer; privateKey: Buffer }): Buffer {
   const ours = createECDH("prime256v1");
-  if (fixed) ours.setPrivateKey(fixed.privateKey); else ours.generateKeys();
-  const mine = ours.getPublicKey(), theirs = unb64(to.p256dh), salt = fixed?.salt ?? randomBytes(16);
+  if (fixed) ours.setPrivateKey(fixed.privateKey);
+  else ours.generateKeys();
+  const mine = ours.getPublicKey(),
+    theirs = unb64(to.p256dh),
+    salt = fixed?.salt ?? randomBytes(16);
   const ikm = hkdf(ours.computeSecret(theirs), unb64(to.auth), Buffer.concat([Buffer.from("WebPush: info\0"), theirs, mine]), 32);
-  const cipher = createCipheriv("aes-128-gcm", hkdf(ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16), hkdf(ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12));
+  const cipher = createCipheriv(
+    "aes-128-gcm",
+    hkdf(ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16),
+    hkdf(ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12),
+  );
   const data = Buffer.concat([cipher.update(Buffer.concat([payload, Buffer.from([2])])), cipher.final(), cipher.getAuthTag()]);
   const head = Buffer.alloc(5);
   head.writeUInt32BE(4096, 0);
@@ -55,7 +65,10 @@ function vapid(endpoint: string, keys: Keys): string {
 
 function validSubscription(v: any): Subscription | null {
   try {
-    const { endpoint, keys: { p256dh, auth } } = v;
+    const {
+      endpoint,
+      keys: { p256dh, auth },
+    } = v;
     const url = new URL(endpoint);
     if (url.protocol !== "https:" || url.port || !PUSH_HOSTS.test(url.hostname)) return null;
     if (unb64(p256dh).length !== 65 || unb64(auth).length !== 16) return null;
@@ -63,7 +76,9 @@ function validSubscription(v: any): Subscription | null {
     probe.generateKeys();
     probe.computeSecret(unb64(p256dh)); // throws unless it is a point on the curve
     return { endpoint: url.href, keys: { p256dh, auth } };
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 /** Short name of a browser in the log; the address itself is a secret. */
@@ -113,7 +128,9 @@ export class WebPush {
   }
 
   /** What the "Notify me" link carries: only its holder may subscribe a browser. */
-  get linkKey(): string { return this.keys.key; }
+  get linkKey(): string {
+    return this.keys.key;
+  }
 
   /** The waiting tasks of one project as the deck sees them now. Sends what is newly waiting to every browser. */
   see(project: string, id: string, needs: Needs, pageUrl: string | null): void {
@@ -139,7 +156,9 @@ export class WebPush {
 
   private send(sub: Subscription, what: { project: string; id: string; item: NeedsItem; pageUrl: string | null }, tried: number): void {
     const { project, id, item, pageUrl } = what;
-    const task = `${project}/${item.id}`, who = nameOf(sub), m = randomBytes(12).toString("hex");
+    const task = `${project}/${item.id}`,
+      who = nameOf(sub),
+      m = randomBytes(12).toString("hex");
     this.messages.set(m, { who, task });
     if (this.messages.size > 500) this.messages.delete(this.messages.keys().next().value!);
     const said = (reply: string) => this.note(`deck: sent ${task} "${cut(item.title, 60)}" to browser ${who}; ${reply}`);
@@ -157,11 +176,25 @@ export class WebPush {
       this.retries.add(timer);
     };
     const job = (async () => {
-      const body = encryptPush(Buffer.from(JSON.stringify({ m, title: cut(item.title, TITLE_MAX), body: item.reason, tag: `fm:${project}:${item.id}`, url: pageUrl })), sub.keys);
+      const body = encryptPush(
+        Buffer.from(JSON.stringify({ m, title: cut(item.title, TITLE_MAX), body: item.reason, tag: `fm:${project}:${item.id}`, url: pageUrl })),
+        sub.keys,
+      );
       let res: Response;
       try {
-        res = await this.fetch(sub.endpoint, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000), body: new Uint8Array(body),
-          headers: { Authorization: vapid(sub.endpoint, this.keys), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: String(TTL_SECONDS), Urgency: "high" } });
+        res = await this.fetch(sub.endpoint, {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(15_000),
+          body: new Uint8Array(body),
+          headers: {
+            Authorization: vapid(sub.endpoint, this.keys),
+            "Content-Encoding": "aes128gcm",
+            "Content-Type": "application/octet-stream",
+            TTL: String(TTL_SECONDS),
+            Urgency: "high",
+          },
+        });
       } catch (e) {
         if (!this.stopped) again("could not reach the push service", (e as Error).message);
         return;
@@ -170,7 +203,10 @@ export class WebPush {
       const text = res.ok ? "" : (await res.text().catch(() => "")).slice(0, 100);
       const replied = `push service replied ${res.status}`;
       if (res.status === 404 || res.status === 410) {
-        this.write("subscriptions.json", this.subscriptions().filter((s) => s.endpoint !== sub.endpoint));
+        this.write(
+          "subscriptions.json",
+          this.subscriptions().filter((s) => s.endpoint !== sub.endpoint),
+        );
         said(`${replied}, this browser's subscription is gone and forgotten: ${text}`);
       } else if (res.status === 429 || res.status >= 500) again(replied, text);
       else said(text ? `${replied}: ${text}` : replied);
@@ -192,8 +228,13 @@ export class WebPush {
     if (method === "GET" && path === "/_push/sw.js") return done(200, serviceWorkerScript(), "text/javascript; charset=utf-8");
     if (method !== "POST" || (path !== "/_push/subscribe" && path !== "/_push/report")) return done(404);
     let v: any;
-    try { v = JSON.parse(body); } catch { return done(400); }
-    const given = Buffer.from(String(v?.k ?? "")), key = Buffer.from(this.keys.key);
+    try {
+      v = JSON.parse(body);
+    } catch {
+      return done(400);
+    }
+    const given = Buffer.from(String(v?.k ?? "")),
+      key = Buffer.from(this.keys.key);
     const keyed = given.length === key.length && timingSafeEqual(given, key);
     const message = this.messages.get(String(v?.m ?? ""));
     if (!keyed && !(message && path === "/_push/report")) {
@@ -201,25 +242,37 @@ export class WebPush {
       return done(403);
     }
     if (path === "/_push/report") {
-      const e = String(v.e), d = String(v.d ?? "");
+      const e = String(v.e),
+        d = String(v.d ?? "");
       const table: object = keyed ? PAGE_REPORTS : WORKER_REPORTS;
       if (!Object.hasOwn(table, e)) return done(400);
       this.note(keyed ? PAGE_REPORTS[e](d) : WORKER_REPORTS[e](message!.who, message!.task, d));
       return done(204);
     }
     const sub = validSubscription(v.sub);
-    if (!sub) { this.note("deck: refused a subscription that is not a push service address with valid keys"); return done(400); }
+    if (!sub) {
+      this.note("deck: refused a subscription that is not a push service address with valid keys");
+      return done(400);
+    }
     this.write("subscriptions.json", [...this.subscriptions().filter((s) => s.endpoint !== sub.endpoint), sub].slice(-MAX_SUBSCRIPTIONS));
     this.note(`deck: browser ${nameOf(sub)} subscribed (from ${from.ip}, ${from.agent})`);
     return done(204);
   }
 
-  private subscriptions(): Subscription[] { return this.read("subscriptions.json", []); }
+  private subscriptions(): Subscription[] {
+    return this.read("subscriptions.json", []);
+  }
 
-  private file(name: string): string { return join(this.dir, name); }
+  private file(name: string): string {
+    return join(this.dir, name);
+  }
 
   private read<T>(name: string, otherwise: T): T {
-    try { return JSON.parse(readFileSync(this.file(name), "utf8")); } catch { return otherwise; }
+    try {
+      return JSON.parse(readFileSync(this.file(name), "utf8"));
+    } catch {
+      return otherwise;
+    }
   }
 
   private write(name: string, value: unknown): void {
@@ -232,8 +285,11 @@ export class WebPush {
   private note(line: string): void {
     try {
       const file = this.file("push.log");
-      // oxlint-disable-next-line eslint/no-control-regex -- control characters are the point: they are stripped
-      const text = line.replace(/[\x00-\x1f\x7f\u2028\u2029]+/g, " ").trim().slice(0, LINE_MAX);
+      const text = line
+        // oxlint-disable-next-line eslint/no-control-regex -- control characters are the point: they are stripped
+        .replace(/[\x00-\x1f\x7f\u2028\u2029]+/g, " ")
+        .trim()
+        .slice(0, LINE_MAX);
       appendFileSync(file, `${new Date().toLocaleString("sv-SE")} ${text}\n`, { mode: 0o600 });
       if (statSync(file).size <= LOG_MAX) return;
       const tail = readFileSync(file, "utf8").slice(-LOG_MAX / 2);

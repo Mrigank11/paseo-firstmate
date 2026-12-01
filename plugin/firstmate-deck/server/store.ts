@@ -103,7 +103,9 @@ export function withLock<T>(file: string, fn: () => T): T {
   try {
     return fn();
   } finally {
-    try { rmdirSync(lock); } catch {}
+    try {
+      rmdirSync(lock);
+    } catch {}
   }
 }
 
@@ -120,7 +122,9 @@ export function readInbox(path: string): InboxEntry[] {
   const out: InboxEntry[] = [];
   for (const line of readFileSync(path, "utf8").split("\n")) {
     if (!line.trim()) continue;
-    try { out.push(JSON.parse(line)); } catch {}
+    try {
+      out.push(JSON.parse(line));
+    } catch {}
   }
   return out;
 }

@@ -1,7 +1,7 @@
 {
   "name": "firstmate-deck",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
@@ -13,11 +13,17 @@
     "server/",
     "shared/"
   ],
+  "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "oxlint .",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "pretest": "oxlint .",
     "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@toon-format/toon": "^4.4.0"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.17.4",
@@ -32,9 +38,5 @@
     "react-native": "0.81.5",
     "typescript": "^5.9.3",
     "zod": "^4.4.3"
-  },
-  "dependencies": {
-    "@toon-format/toon": "^4.4.0"
-  },
-  "type": "module"
+  }
 }
