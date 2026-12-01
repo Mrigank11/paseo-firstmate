@@ -28,7 +28,7 @@ const result: Record<string, any> = { run: RUN, budget: BUDGET, checks: {} };
 const verdict = (name: string, ok: boolean, detail: string) => { result.checks[name] = { ok, detail }; log(ok ? "PASS" : "FAIL", name, detail); };
 const MB = (b: number) => (b / 1e6).toFixed(3) + " MB", KB = (b: number) => Math.round(b / 1000) + " KB";
 
-let browser: any, page: any, ctx: any, url = "", docs = 0;
+let browser: any, page: any, url = "", docs = 0;
 /** The page's frame, once the list is in it. */
 const frame = async (): Promise<any> => { await pass(page); return frameWith(page, "#live article.task", CAP); };
 const until = async (ok: () => Promise<boolean>, ms: number, step = 200): Promise<boolean> => { for (const end = Date.now() + ms; ; ) { if (await ok().catch(() => false)) return true; if (Date.now() > end) return false; await sleep(step); } };
@@ -227,7 +227,7 @@ try {
   browser = await launch();
   setChurn("on"); await sleep(3000);
   const o = await openCold(browser, url, CAP, () => { document.addEventListener("DOMContentLoaded", () => { if (document.getElementById("live")) console.log("PGDOC"); }); });
-  ({ page, ctx } = o);
+  ({ page } = o);
   page.on("console", (m: any) => { if (m.text() === "PGDOC") docs++; });
   page.on("pageerror", (e: Error) => log("PAGEERROR", e.message.slice(0, 200)));
   result.load = { cardMs: o.cardMs, sidebarMs: o.sidebarMs, bytes: o.bytes };

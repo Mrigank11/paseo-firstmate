@@ -1,0 +1,20 @@
+{
+  // oxlint's defaults (correctness) plus these decisions. Run: npm run lint
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["server/generated/**", "node_modules/**"],
+  "rules": {
+    // `[...map.values()]` before a loop is a deliberate snapshot: the loop body can add or delete entries
+    "unicorn/no-useless-spread": "off",
+    // a test helper keeps `this` for a callback that is not an arrow function
+    "typescript/no-this-alias": "off",
+    // a destructure that drops a field (`{ live: _, ...rest }`) is how we omit it
+    "eslint/no-unused-vars": ["warn", { "ignoreRestSiblings": true, "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }]
+  },
+  "overrides": [
+    {
+      // the markdown pass parks code spans between NUL markers on purpose
+      "files": ["server/markdown.ts"],
+      "rules": { "eslint/no-control-regex": "off" }
+    }
+  ]
+}

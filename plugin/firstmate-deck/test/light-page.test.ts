@@ -1,7 +1,7 @@
 // The page stays light: screenshots are links to the deck's own server, not base64 in what the deck sends.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ASSET_MARK, assetDir, externalizeImages, resolveAssets, saveAsset } from "../server/asset-store.ts";

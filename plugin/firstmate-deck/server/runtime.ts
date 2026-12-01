@@ -1,7 +1,7 @@
 // The deck's daemon-side brain: watches the first mate's state, renders each project page, owns each page's
 // Lavish poll, and relays page comments to the first mate.
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, watch, type FSWatcher } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { closeSync, existsSync, openSync, readdirSync, readSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, watch, type FSWatcher } from "node:fs";
+import { join, relative } from "node:path";
 import { randomBytes } from "node:crypto";
 import { execFile, type ChildProcess } from "node:child_process";
 import { ASSET_MARK, assetDir, resolveAssets } from "./asset-store.ts";
@@ -17,7 +17,7 @@ import { crewStateOf } from "./direct.ts";
 import { deliverCanvasPick, deliverToCrew, planEntry, relayKeyFile, type LaneDeps } from "./direct-lane.ts";
 import { Relay, newEntries, parseTarget, type AskLookup, type TargetInfo } from "./relay.ts";
 import type { Known } from "./target.ts";
-import { CanvasPort, type FmSummary } from "./canvas-port.ts";
+import { CanvasPort } from "./canvas-port.ts";
 import { offlineText, pageSigOf, renderProject, stageOf, stagesOf, type AgentView, type Banner } from "./render.ts";
 import { FeedHub } from "./feed-server.ts";
 import type { ProjectView } from "./view.ts";
@@ -1168,7 +1168,6 @@ export class Deck {
     // a click is checked against the ask as it is NOW: the ask must still be open and the option one of its own
     const lookup: AskLookup = (task, ask) => {
       if (ask.startsWith("c-")) { // a question on the crew's canvas: its live text and option values
-        const t = model?.tasks.find((x) => x.id === task);
         const aid = currentAgent(this.labeled.get(task) ?? [])?.id;
         const c = aid ? this.canvas.summary(aid)?.openAsks.find((x) => x.id === ask.slice(2)) : undefined;
         return c && { text: c.question, options: c.options.map((o) => o.value) };

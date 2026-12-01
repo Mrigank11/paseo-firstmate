@@ -46,7 +46,7 @@ function assertNoMarkup(html: string, label: string) {
   assert.ok(!/<img/i.test(html), `${label}: <img survived`);
   // attribute-aware: look at attribute NAMES only, so escaped text inside a quoted value is not a false alarm
   for (const tag of html.match(/<[a-z][^>"']*(?:"[^"]*"|'[^']*'|[^>"'])*>/gi) ?? []) {
-    const names = tag.replace(/"[^"]*"|'[^']*'/g, "").match(/\s[^\s=>\/]+/g) ?? [];
+    const names = tag.replace(/"[^"]*"|'[^']*'/g, "").match(/\s[^\s=>/]+/g) ?? [];
     assert.ok(!names.some((n) => /^\s*on/i.test(n)), `${label}: event-handler attribute in ${tag.slice(0, 120)}`);
   }
   assert.ok(!/href="\s*javascript:/i.test(html), `${label}: a javascript: href survived`);

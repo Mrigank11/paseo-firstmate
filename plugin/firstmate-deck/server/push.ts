@@ -232,6 +232,7 @@ export class WebPush {
   private note(line: string): void {
     try {
       const file = this.file("push.log");
+      // oxlint-disable-next-line eslint/no-control-regex -- control characters are the point: they are stripped
       const text = line.replace(/[\x00-\x1f\x7f\u2028\u2029]+/g, " ").trim().slice(0, LINE_MAX);
       appendFileSync(file, `${new Date().toLocaleString("sv-SE")} ${text}\n`, { mode: 0o600 });
       if (statSync(file).size <= LOG_MAX) return;

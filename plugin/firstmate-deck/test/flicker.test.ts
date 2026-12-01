@@ -204,7 +204,7 @@ test("a tab holds the six tasks last opened, the oldest is emptied, and the deck
 test("a task taken in before its inside arrives says it is loading", async () => {
   const p = await open({ m: crowd() });
   await p.push();
-  await p.page.evaluate(() => { (document.getElementById("g-done") ?? document.getElementById("g-doneu"))!; (document.querySelector("#t-done-3 details > summary") as HTMLElement).click(); });
+  await p.page.evaluate(() => { (document.querySelector("#t-done-3 details > summary") as HTMLElement).click(); });
   assert.equal(await text(p.page, "#lz-done-3 .lzb"), "Loading…");
   await p.answer();
   assert.match((await text(p.page, "#lz-done-3 .lzb"))!, /Card text of done 3/);

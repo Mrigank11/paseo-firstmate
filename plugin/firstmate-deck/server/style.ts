@@ -222,5 +222,5 @@ export const CSS = scaleText(BASE);
 export function scaleText(css: string): string {
   return css
     .replace(/(font-size:\s*)(\d*\.?\d+)px/g, (_, k: string, n: string) => `${k}calc(${n}px*var(--ts,1))`)
-    .replace(/(font:\s*(?:[a-z0-9-]+\s+)*?)(\d*\.?\d+)px(?=[\s\/;}])/g, (_, k: string, n: string) => `${k}calc(${n}px*var(--ts,1))`);
+    .replace(/(font:\s*(?:[a-z0-9-]+\s+)*?)(\d*\.?\d+)px(?=[\s/;}])/g, (_, k: string, n: string) => `${k}calc(${n}px*var(--ts,1))`);
 }

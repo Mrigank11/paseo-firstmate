@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { crewMessage, crewStateOf, decideRoute, parseRoutePrefix, type CrewState, type Kind } from "./direct.ts";
+import { crewMessage, decideRoute, parseRoutePrefix, type CrewState, type Kind } from "./direct.ts";
 import { parseTarget } from "./relay.ts";
 import type { InboxEntry } from "./store.ts";
 

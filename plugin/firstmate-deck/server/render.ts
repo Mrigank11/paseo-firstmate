@@ -13,7 +13,7 @@ import { pageScript } from "./page-script.ts";
 import { IDIOMORPH_SOURCE } from "./morph-source.ts";
 import { CSS, scaleText } from "./style.ts";
 import type { ProjectModel, Task, TrailComment } from "./state.ts";
-import { activeSinceOf, applyStalled, computeStage, currentAgent, stageAgentsFor, type GroupKey, type LabeledAgent, type Stage, type StageFlag } from "./stage.ts";
+import { activeSinceOf, applyStalled, computeStage, currentAgent, stageAgentsFor, type GroupKey, type LabeledAgent, type Stage } from "./stage.ts";
 import { attentionOf, type Attention } from "./attention.ts";
 import { notifyPageSide } from "./notify.ts";
 import { canvasInput, clickedPick, SAFE_ASK } from "./canvas-view.ts";
@@ -260,7 +260,7 @@ export const trailHtml = (all: TrailComment[], target: string, now: Date, also?:
  * captain commented after the crew last wrote, the strip shows that comment and says it is not acted on yet instead of pairing
  * an old answer with a new request. Nothing when the crew wrote no recap.
  */
-export function recapStrip(t: Task, group: GroupKey, recap: Recap | null | undefined, crewAt: number | null | undefined, comments: TrailComment[], now: Date): { strip?: RecapStrip; consumes?: string } {
+export function recapStrip(t: Task, group: GroupKey, recap: Recap | null | undefined, crewAt: number | null | undefined, comments: TrailComment[], _now: Date): { strip?: RecapStrip; consumes?: string } {
   if (!recap || (group !== "you" && group !== "fm" && group !== "done")) return {};
   const mine = comments.filter((c) => (c.target === `t-${t.id}` || c.target.startsWith(`t-${t.id}#`)) && !c.stale && !(c.choice && !c.choice.option));
   const last = mine.reduce<TrailComment | undefined>((a, b) => (!a || Date.parse(b.at) >= Date.parse(a.at) ? b : a), undefined);
@@ -460,6 +460,8 @@ function row(t: Task, group: GroupKey, ctx: Ctx, attn: string | undefined): { ca
   const dep = t.depends_on.filter((d) => ctx.byId.has(d)).map(link);
   const unb = (ctx.unblocks.get(t.id) ?? []).map(link);
   if (dep.length) card.after = dep;
+  // `then` is the card's own field (the asks it waits on), not a promise hook
+  // oxlint-disable-next-line unicorn/no-thenable
   if (unb.length) card.then = unb;
   const sheet = [...css].map(scaleText).join("\n").replace(/<\/style/gi, "<\\/style");
   // Done and parked cards are one line until opened: LH has hundreds of them. Only a card that still asks something stays whole.

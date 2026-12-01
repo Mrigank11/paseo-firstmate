@@ -11,7 +11,7 @@
 // PG_SERVER runs another checkout's server directory (to see a gate fail on an older build).
 // Both servers listen on loopback only; slowlink.ts listens on PG_PUBLIC (default 127.0.0.2) at the same ports in front of them.
 // usage: PG_DIR=<scratch dir> node serve.ts   (env: PG_RUN name of this copy, PG_LPORT, PG_MPORT, PG_CPORT, PG_PUBLIC, KEEP)
-import { readFileSync, writeFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync, appendFileSync, renameSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync, cpSync, rmSync, appendFileSync, renameSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";

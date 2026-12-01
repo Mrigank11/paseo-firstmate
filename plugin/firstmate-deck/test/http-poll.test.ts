@@ -25,7 +25,6 @@ async function fakeLavish(handler: Handler) {
 }
 const page = (() => { const d = mkdtempSync(join(tmpdir(), "deck-http-")); const f = join(d, "p.html"); writeFileSync(f, "<p>x"); return f; })();
 const ac = () => new AbortController();
-const json = (res: ServerResponse, code: number, body: unknown) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
 
 test("a comment arrives as the same document the CLI would print, and classifies as feedback", async () => {
   const lv = await fakeLavish((_q, res) => { res.writeHead(200, { "content-type": "application/json" }); res.write(" "); res.write(" "); res.end(JSON.stringify({ status: "feedback", prompts: [{ uid: "", prompt: "hi", selector: "#a", tag: "p", text: "t" }], dom_snapshot: "", delivery_seq: 3 })); });

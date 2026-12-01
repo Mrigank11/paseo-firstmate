@@ -10,7 +10,7 @@ import { human, parseStep } from "./humanize.ts";
 import { daemonServerId } from "./ownership.ts";
 import { redact } from "./redact.ts";
 import type { AgentView } from "./render.ts";
-import type { CommentRowData, ListOptions, PaseoPort, PortAgent } from "./paseo-port.ts";
+import type { ListOptions, PaseoPort, PortAgent } from "./paseo-port.ts";
 import { readRemoteStore, remoteRecords } from "./remote-store.ts";
 
 const redacted = (line: string | undefined): string | undefined => (line === undefined ? undefined : redact(line));
@@ -203,7 +203,7 @@ export class CliPort implements PaseoPort {
       const log = host.length > 0 && status === "closed" ? [] : (await this.exec(["logs", id, "--tail", "40", ...host])).split("\n");
       let from = 0;
       log.forEach((l, i) => { if (l.startsWith("[")) from = i + 1; });
-      const finalLine = [...log.slice(from)].reverse().find((l) => l.startsWith("DONE:") || l.startsWith("BLOCKED:")) ?? null;
+      const finalLine = log.slice(from).reverse().find((l) => l.startsWith("DONE:") || l.startsWith("BLOCKED:")) ?? null;
       return { status, updatedAt: meta.UpdatedAt ?? null, parentAgentId: meta.ParentAgentId ?? null, finalLine: redacted(finalLine ?? undefined) ?? null };
     });
   }

@@ -1,7 +1,7 @@
 // A crew canvas's pictures arrive in the card as `<img src=".../asset/<hash>">`: host-less for a Markdown image, and the
 // daemon's own public address for an <Image>. Neither loads in the page the captain reads (the page is another origin, and
 // a snapshot outlives the daemon's asset cache), so the deck swaps each for the bytes themselves as a data: URI.
-const IMG = /(<img\b[^>]*?\ssrc=")(?:https?:\/\/[^"\/]+)?\/asset\/([0-9a-f]{32})(")/g;
+const IMG = /(<img\b[^>]*?\ssrc=")(?:https?:\/\/[^"/]+)?\/asset\/([0-9a-f]{32})(")/g;
 
 export type LoadedImage = { mime: string; bytes: Uint8Array };
 

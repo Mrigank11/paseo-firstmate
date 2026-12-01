@@ -36,7 +36,6 @@ const CARD =
   `<details class="fold"><summary>Evidence</summary><div class="md"><ol><li><div><p>one <em>two</em></p></div></li></ol><pre><code>npm test</code></pre></div></details>` +
   `</div></article></div>`;
 
-let n = 0;
 function render(asks: { id: string; question: string }[] = []) {
   const root = mkdtempSync(join(tmpdir(), "deck-anc-"));
   const pdir = join(root, "state", "projects", "demo");
@@ -50,7 +49,6 @@ function render(asks: { id: string; question: string }[] = []) {
     { now: new Date("2026-10-24T12:00:00Z"), paseoAgentUrl: (id: string) => `http://paseo.test/${id}`, tickSeconds: 20,
       labeled: { [TASK]: [{ id: "ag-1", status: "running", archived: false, createdAt: "2026-10-24T11:00:00Z" }] },
       canvas: { status: "ok", css: "", summaries: { "ag-1": s }, cards: { "ag-1": CARD } } } as any);
-  n++;
   return drawn(r);
 }
 

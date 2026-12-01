@@ -72,7 +72,7 @@ export function messageVerdict(items: readonly GateItem[]): { verdict: "DONE" | 
   const first = lines.findIndex((l) => l.trim() !== "");
   if (first < 0) return { verdict: "NARRATION", line: "" };
   const line = lines[first].trimStart();
-  const v = /^DONE:/.test(line) ? "DONE" : /^BLOCKED:/.test(line) ? "BLOCKED" : "NARRATION";
+  const v = line.startsWith('DONE:') ? "DONE" : line.startsWith('BLOCKED:') ? "BLOCKED" : "NARRATION";
   if (v !== "NARRATION") return { verdict: v, line };
   const late = lines.slice(first + 1).find((l) => /^(DONE|BLOCKED):/.test(l));
   return { verdict: "NARRATION", line, ...(late ? { nearMiss: late } : {}) };

@@ -74,7 +74,7 @@ function scaffold(root: string, project: string, args: string[]): void {
   mkdirSync(join(dir, "sections"), { recursive: true });
   let cfg: any;
   if (existsSync(cfgFile)) {
-    try { cfg = JSON.parse(readFileSync(cfgFile, "utf8")); } catch (e) { die(`${cfgFile}: invalid JSON`); }
+    try { cfg = JSON.parse(readFileSync(cfgFile, "utf8")); } catch  { die(`${cfgFile}: invalid JSON`); }
   } else {
     cfg = { title: project, sections: Object.keys(SECTIONS) };
     for (const [name, line] of Object.entries(SECTIONS)) {

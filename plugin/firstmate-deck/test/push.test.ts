@@ -137,7 +137,7 @@ async function rig(tasks: T[], o: { cfg?: Record<string, unknown>; deck?: Partia
 /** agent-canvas as the deck sees it: unanswered, failing, or answering with these open questions per agent. */
 function fakeCanvas() {
   const c = { mode: "ok" as "hang" | "down" | "ok", asks: {} as Record<string, string>, rev: 0 };
-  const fetch = (async (url: string) => {
+  const fetch = (async (_url: string) => {
     if (c.mode === "hang") return new Promise(() => {});
     if (c.mode === "down") throw new Error("down");
     const agents = Object.entries(c.asks).map(([agentId, question]) => ({ agentId, rev: c.rev, archived: false, title: "", verdict: { label: "Needs you", flags: [], needsYou: true }, bluf: "",
