@@ -27,9 +27,18 @@ async function rig() {
   const root = mkdtempSync(join(tmpdir(), "feed-"));
   mkdirSync(join(root, "state", "projects", "demo"), { recursive: true });
   writeFileSync(join(root, "state", "projects", "demo", "project.json"), "{}");
-  const hub = new FeedHub({ key: (p) => (p === "demo" ? "k1" : null), marks: (p, inc) => { updateUi(root, p, inc); hub.publish(p, current, readUi(root, p)); } });
+  const hub = new FeedHub({
+    key: (p) => (p === "demo" ? "k1" : null),
+    marks: (p, inc) => {
+      updateUi(root, p, inc);
+      hub.publish(p, current, readUi(root, p));
+    },
+  });
   let current = view(10);
-  const publish = (v: ProjectView) => { current = v; hub.publish("demo", v, readUi(root, "demo")); };
+  const publish = (v: ProjectView) => {
+    current = v;
+    hub.publish("demo", v, readUi(root, "demo"));
+  };
   const server = new MarksServer(() => root);
   server.upgrade = (req, socket, head) => hub.upgrade(req, socket, head);
   await server.listen(["127.0.0.1"], 0);
@@ -38,13 +47,34 @@ async function rig() {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/${project}/feed?k=${key}`);
     const got: any[] = [];
     ws.addEventListener("message", (e) => got.push(JSON.parse(String(e.data))));
-    const state = await new Promise<string>((r) => { ws.addEventListener("open", () => r("open")); ws.addEventListener("error", () => r("error")); });
+    const state = await new Promise<string>((r) => {
+      ws.addEventListener("open", () => r("open"));
+      ws.addEventListener("error", () => r("error"));
+    });
     const send = (m: unknown) => ws.send(JSON.stringify(m));
-    const next = async (t: string, ms = 2000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(5)) { const i = got.findIndex((m) => m.t === t); if (i >= 0) return got.splice(i, 1)[0]; } throw new Error(`no ${t} message; got ${got.map((m) => m.t)}`); };
+    const next = async (t: string, ms = 2000) => {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(5)) {
+        const i = got.findIndex((m) => m.t === t);
+        if (i >= 0) return got.splice(i, 1)[0];
+      }
+      throw new Error(`no ${t} message; got ${got.map((m) => m.t)}`);
+    };
     return { ws, got, send, next, state };
   };
   const hello = (epoch = "", seq = 0, want: string[] = [], have: Record<string, string> = {}) => ({ t: "hello", epoch, seq, want, have });
-  return { root, hub, server, port, publish, open, hello, stop: async () => { hub.stop(); await server.close(); } };
+  return {
+    root,
+    hub,
+    server,
+    port,
+    publish,
+    open,
+    hello,
+    stop: async () => {
+      hub.stop();
+      await server.close();
+    },
+  };
 }
 
 test("hello gets the index, then the insides asked for (six at most), compressed", async () => {
@@ -62,16 +92,22 @@ test("hello gets the index, then the insides asked for (six at most), compressed
     await sleep(100);
     assert.equal(t.got.filter((m) => m.t === "body").length, 0, "never more than six");
     t.ws.close();
-  } finally { await r.stop(); }
+  } finally {
+    await r.stop();
+  }
 });
 
 test("an update pushes the moved task only, and an inside only to the tab that holds it", async () => {
   const r = await rig();
   try {
     r.publish(view(10));
-    const a = await r.open(), b = await r.open();
-    a.send(r.hello("", 0, ["t1"])); b.send(r.hello());
-    await a.next("snap"); await b.next("snap"); await a.next("body");
+    const a = await r.open(),
+      b = await r.open();
+    a.send(r.hello("", 0, ["t1"]));
+    b.send(r.hello());
+    await a.next("snap");
+    await b.next("snap");
+    await a.next("body");
     r.publish(view(10, { t2: "Two moved", "b:t1": "new inside", "b:t3": "also new" }));
     for (const tab of [a, b]) assert.deepEqual(Object.keys((await tab.next("delta")).cards), ["t2"]);
     const body = await a.next("body");
@@ -79,8 +115,11 @@ test("an update pushes the moved task only, and an inside only to the tab that h
     await sleep(100);
     assert.equal(a.got.filter((m) => m.t === "body").length, 0);
     assert.equal(b.got.filter((m) => m.t === "body").length, 0);
-    a.ws.close(); b.ws.close();
-  } finally { await r.stop(); }
+    a.ws.close();
+    b.ws.close();
+  } finally {
+    await r.stop();
+  }
 });
 
 test("asking for a task later sends its inside; one already held at that hash is not sent again", async () => {
@@ -98,7 +137,9 @@ test("asking for a task later sends its inside; one already held at that hash is
     await sleep(100);
     assert.equal(t.got.length, 0);
     t.ws.close();
-  } finally { await r.stop(); }
+  } finally {
+    await r.stop();
+  }
 });
 
 test("a tab that comes back with its number gets just what it missed; another epoch gets the index again", async () => {
@@ -107,8 +148,10 @@ test("a tab that comes back with its number gets just what it missed; another ep
     r.publish(view(10));
     const a = await r.open();
     a.send(r.hello("", 0, ["t1"]));
-    const snap = await a.next("snap"), body = await a.next("body");
-    a.ws.close(); await sleep(50);
+    const snap = await a.next("snap"),
+      body = await a.next("body");
+    a.ws.close();
+    await sleep(50);
     for (let i = 0; i < 50; i++) r.publish(view(10, { ["t" + (i % 3)]: "moved " + i }));
     const b = await r.open();
     b.send(r.hello(snap.epoch, snap.seq, ["t1"], { t1: body.hash }));
@@ -120,8 +163,11 @@ test("a tab that comes back with its number gets just what it missed; another ep
     const c = await r.open();
     c.send(r.hello("other-epoch", snap.seq));
     await c.next("snap");
-    b.ws.close(); c.ws.close();
-  } finally { await r.stop(); }
+    b.ws.close();
+    c.ws.close();
+  } finally {
+    await r.stop();
+  }
 });
 
 test("a tab that connects before the first publish waits and then gets the index", async () => {
@@ -134,21 +180,29 @@ test("a tab that connects before the first publish waits and then gets the index
     r.publish(view(2));
     await t.next("snap");
     t.ws.close();
-  } finally { await r.stop(); }
+  } finally {
+    await r.stop();
+  }
 });
 
 test("read marks sent over the socket are stored and reach the other tab", async () => {
   const r = await rig();
   try {
     r.publish(view(2));
-    const a = await r.open(), b = await r.open();
-    a.send(r.hello()); b.send(r.hello());
-    await a.next("snap"); await b.next("snap");
+    const a = await r.open(),
+      b = await r.open();
+    a.send(r.hello());
+    b.send(r.hello());
+    await a.next("snap");
+    await b.next("snap");
     a.send({ t: "marks", o: { "g-done": 1 }, r: { "t-t0": "abcd1234" } });
     assert.deepEqual((await b.next("delta")).ui.r, { "t-t0": "abcd1234" });
     assert.equal(readUi(r.root, "demo").o["g-done"], 1);
-    a.ws.close(); b.ws.close();
-  } finally { await r.stop(); }
+    a.ws.close();
+    b.ws.close();
+  } finally {
+    await r.stop();
+  }
 });
 
 test("a beat goes out while nothing moves", async () => {
@@ -162,7 +216,9 @@ test("a beat goes out while nothing moves", async () => {
     r.publish(view(2));
     assert.equal((await t.next("beat")).t, "beat");
     t.ws.close();
-  } finally { await r.stop(); }
+  } finally {
+    await r.stop();
+  }
 });
 
 test("a wrong key, an unknown project and junk are refused; the server keeps serving", async () => {
@@ -174,15 +230,29 @@ test("a wrong key, an unknown project and junk are refused; the server keeps ser
     assert.equal((await r.open("k1", "ghost")).state, "error");
     const junk = await r.open();
     junk.ws.send("{ not json");
-    await new Promise<void>((res) => { junk.ws.addEventListener("close", () => res()); setTimeout(res, 1000); });
+    await new Promise<void>((res) => {
+      junk.ws.addEventListener("close", () => res());
+      setTimeout(res, 1000);
+    });
     assert.notEqual(junk.ws.readyState, WebSocket.OPEN);
     // raw bytes that are not websocket frames
-    await new Promise<void>((res) => { const s = connect(r.port, "127.0.0.1", () => s.end("GET /demo/feed?k=k1 HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n\xff\xff\xff\xff\xff\xff")); s.on("error", () => res()); s.on("close", () => res()); s.on("data", () => {}); });
+    await new Promise<void>((res) => {
+      const s = connect(r.port, "127.0.0.1", () =>
+        s.end(
+          "GET /demo/feed?k=k1 HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n\xff\xff\xff\xff\xff\xff",
+        ),
+      );
+      s.on("error", () => res());
+      s.on("close", () => res());
+      s.on("data", () => {});
+    });
     const ok = await r.open();
     ok.send(r.hello());
     await ok.next("snap");
     const res = await fetch(`http://127.0.0.1:${r.port}/demo/state`);
     assert.equal(res.status, 200);
     ok.ws.close();
-  } finally { await r.stop(); }
+  } finally {
+    await r.stop();
+  }
 });

@@ -7,11 +7,8 @@ import { createHash } from "node:crypto";
 /** The hash a card carries in `data-h`: the first 8 hex digits of the sha1 of the card text, as the hand-run page did. */
 export const cardHash = (card: string): string => createHash("sha1").update(card).digest("hex").slice(0, 8);
 
-/** What the endpoint stores per project (and live.py's ui-state.json format): `o` = open/closed sections, `r` = read marks. */
-export type UiState = { o: Record<string, number>; r: Record<string, string>; s?: Seen };
-
-/** What the captain had in front of them when they last looked at the page: attention key per task ("t-<id>", "page"), stamped with the browser's time. */
-export type Seen = { at: string; keys: Record<string, string> };
+import type { Seen, UiState } from "../shared/card-types.ts";
+export type { Seen, UiState };
 
 export function emptyUi(): UiState {
   return { o: {}, r: {} };

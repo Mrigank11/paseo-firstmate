@@ -34,15 +34,17 @@ export function extractTarget(selector: string | undefined, known: Known = {}): 
     m = /^[ax]-(.+)$/.exec(id) ?? /^o-(.+)-[1-9][0-9]*$/.exec(id);
     if (m) {
       for (let i = m[1].lastIndexOf("-c-"); i > 0; i = m[1].lastIndexOf("-c-", i - 1)) {
-        const task = m[1].slice(0, i), askId = m[1].slice(i + 1);
+        const task = m[1].slice(0, i),
+          askId = m[1].slice(i + 1);
         if (CANVAS_ASK_ID.test(askId) && (!tasks || tasks.has(task))) return `t-${task}#${askId}`;
       }
     }
     m = /^o-(.+)-(a[1-9][0-9]*)-[1-9][0-9]*$/.exec(id);
     if (m && (!tasks || tasks.has(m[1]))) return `t-${m[1]}#${m[2]}`;
-    if (agents) for (const [aid, task] of Object.entries(agents)) {
-      if (id === `cvd-${aid}` || id.startsWith(`cv-${aid}-`)) return !tasks || tasks.has(task) ? "t-" + task : null;
-    }
+    if (agents)
+      for (const [aid, task] of Object.entries(agents)) {
+        if (id === `cvd-${aid}` || id.startsWith(`cv-${aid}-`)) return !tasks || tasks.has(task) ? "t-" + task : null;
+      }
     m = /^[ax]-(.+)-(a?[1-9][0-9]*)$/.exec(id);
     if (m && (!tasks || tasks.has(m[1]))) return `t-${m[1]}#${m[2].startsWith("a") ? m[2] : "a" + m[2]}`;
     return null;

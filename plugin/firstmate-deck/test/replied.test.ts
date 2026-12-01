@@ -13,10 +13,16 @@ function world(opts: { pendingSince?: string; otherStatus?: string; comments?: o
   mkdirSync(join(r, "state/projects/p"), { recursive: true });
   writeFileSync(join(r, "state/projects/p/project.json"), JSON.stringify({ title: "p", sections: [] }));
   const ask = { text: "A or B?", since: SINCE, ...(opts.pendingSince ? { pendingSince: opts.pendingSince } : {}) };
-  writeFileSync(join(r, "state/fleet.json"), JSON.stringify({ version: 2, tasks: [
-    { id: "pick", project: "p", state: "active", asks: opts.asks ?? [ask] },
-    { id: "mockups", project: "p", status: opts.otherStatus ?? "queued" },
-  ] }));
+  writeFileSync(
+    join(r, "state/fleet.json"),
+    JSON.stringify({
+      version: 2,
+      tasks: [
+        { id: "pick", project: "p", state: "active", asks: opts.asks ?? [ask] },
+        { id: "mockups", project: "p", status: opts.otherStatus ?? "queued" },
+      ],
+    }),
+  );
   writeFileSync(join(r, "state/projects/p/inbox.jsonl"), (opts.comments ?? []).map((e) => JSON.stringify(e) + "\n").join(""));
   return r;
 }
@@ -43,10 +49,16 @@ test("T6: a comment on the card body counts against the ask when it is the card'
 });
 
 test("T6: with two asks a card-body comment cannot pick one: it moves neither and flags the card", () => {
-  const two = [{ text: "A or B?", since: SINCE }, { text: "C or D?", since: SINCE }];
+  const two = [
+    { text: "A or B?", since: SINCE },
+    { text: "C or D?", since: SINCE },
+  ];
   const r = world({ asks: two, comments: [c({ target: "t-pick" })] });
   const t = loadProject(r, "p").tasks.find((x) => x.id === "pick")!;
-  assert.deepEqual(t.asks.map((a) => a.repliedAt), [undefined, undefined]);
+  assert.deepEqual(
+    t.asks.map((a) => a.repliedAt),
+    [undefined, undefined],
+  );
   assert.equal(t.commentWaiting, "2026-10-21T09:05:00Z");
   const done = world({ asks: two, comments: [c({ target: "t-pick", answered: true })] });
   assert.equal(loadProject(done, "p").tasks.find((x) => x.id === "pick")!.commentWaiting, undefined, "an answered card comment is not waiting");

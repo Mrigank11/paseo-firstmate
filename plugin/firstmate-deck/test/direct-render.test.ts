@@ -24,10 +24,21 @@ function project(tasks: object[], inbox: object[] = []) {
 }
 const T = { id: "t1", intent: "build the api", title: "Build the API", state: "active", since: "2026-10-24T10:00:00Z", project: "demo", shape: "ship" };
 const live = [{ id: "ag-1", status: "running", archived: false, createdAt: "2026-10-24T11:00:00Z" }];
-const ask = { question: "Which plan?", blocking: true, options: [{ value: "A", label: "Plan A" }, { value: "B", label: "Plan B" }] };
+const ask = {
+  question: "Which plan?",
+  blocking: true,
+  options: [
+    { value: "A", label: "Plan A" },
+    { value: "B", label: "Plan B" },
+  ],
+};
 const canvas = (): CanvasData => ({ status: "ok", css: "", summaries: { "ag-1": summary("ag-1", { openAsks: [{ id: "q1", ...ask }] }) }, cards: {} });
 const html = (m: ReturnType<typeof project>, o: { labeled?: any; canvas?: CanvasData } = {}) => {
-  const r = renderProject(m, { "ag-1": agent }, { now: NOW, paseoAgentUrl: (id) => `http://paseo.test/agent/${id}`, tickSeconds: 20, labeled: { t1: o.labeled ?? live }, canvas: o.canvas });
+  const r = renderProject(
+    m,
+    { "ag-1": agent },
+    { now: NOW, paseoAgentUrl: (id) => `http://paseo.test/agent/${id}`, tickSeconds: 20, labeled: { t1: o.labeled ?? live }, canvas: o.canvas },
+  );
   return drawn(r);
 };
 
@@ -54,7 +65,10 @@ test("crew gone or permission pending: first mate, the reason in words, nothing 
 
 test("the line under the card says where a comment goes and how to flip it", () => {
   const out = html(project([T]), { canvas: canvas() });
-  assert.match(out, /<div class="cm">Comments here → <span class="rt rt-fm"><span class="rt-n">first mate<\/span><\/span> · start with <b>@crew<\/b> to send to the crew<\/div>/);
+  assert.match(
+    out,
+    /<div class="cm">Comments here → <span class="rt rt-fm"><span class="rt-n">first mate<\/span><\/span> · start with <b>@crew<\/b> to send to the crew<\/div>/,
+  );
   const gone = html(project([T]), { canvas: canvas(), labeled: [{ ...live[0], archived: true }] });
   assert.match(gone, /<div class="cm">Comments here → .*first mate.* · crew gone<\/div>/);
 });
@@ -68,7 +82,15 @@ test("the chip: crew has it for a comment that went straight to the crew", () =>
 });
 
 test("a pick that went straight to the crew is not a pick waiting for the first mate", () => {
-  const base = { id: "c-1", at: "2026-10-24T11:30:00Z", target: "t-t1#c-q1", text: "Picked: A", choice: { ask: "c-q1", option: "A" }, delivered: true, answered: false };
+  const base = {
+    id: "c-1",
+    at: "2026-10-24T11:30:00Z",
+    target: "t-t1#c-q1",
+    text: "Picked: A",
+    choice: { ask: "c-q1", option: "A" },
+    delivered: true,
+    answered: false,
+  };
   assert.equal(clickedPick("t1", "q1", [base]), "A");
   assert.equal(clickedPick("t1", "q1", [{ ...base, route: "crew" }]), undefined);
 });

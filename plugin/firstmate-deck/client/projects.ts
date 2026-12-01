@@ -10,9 +10,7 @@ export function isActiveProject(p: ProjectSummary): boolean {
 /** Needs-you count descending, then running, then name. */
 export function sortProjects(projects: readonly ProjectSummary[]): ProjectSummary[] {
   const needs = (p: ProjectSummary) => Math.max(p.counts.needsYou, p.needsYou.length);
-  return [...projects].sort(
-    (a, b) => needs(b) - needs(a) || b.counts.running - a.counts.running || a.title.localeCompare(b.title),
-  );
+  return [...projects].sort((a, b) => needs(b) - needs(a) || b.counts.running - a.counts.running || a.title.localeCompare(b.title));
 }
 
 /** The cards to show: active projects only, unless `showAll`. */
@@ -23,7 +21,10 @@ export function visibleProjects(projects: readonly ProjectSummary[], showAll: bo
 export function emptyState(hidden: number): { title: string; hint: string } {
   return {
     title: "No project pages yet",
-    hint: hidden > 0 ? `${hidden} ended or stopped, hidden. Use "Show all" to see them.` : "Run `bin/page start <project>` in the first mate's checkout to create one.",
+    hint:
+      hidden > 0
+        ? `${hidden} ended or stopped, hidden. Use "Show all" to see them.`
+        : "Run `bin/page start <project>` in the first mate's checkout to create one.",
   };
 }
 

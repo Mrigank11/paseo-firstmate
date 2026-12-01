@@ -19,20 +19,20 @@ function ProjectPagesRow({ theme, openScreen, currentScreen }: PluginSidebarItem
       onPress={() => openScreen({ screenId: NEEDS_YOU_SCREEN })}
       trailing={
         !hot ? undefined : (
-        <View
-          style={{
-            minWidth: 22,
-            height: 22,
-            marginRight: 8,
-            paddingHorizontal: 6,
-            borderRadius: 11,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: theme.colors.accent,
-          }}
-        >
-          <Text style={{ fontSize: 12, fontWeight: "700", color: theme.colors.accentForeground }}>{n}</Text>
-        </View>
+          <View
+            style={{
+              minWidth: 22,
+              height: 22,
+              marginRight: 8,
+              paddingHorizontal: 6,
+              borderRadius: 11,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: theme.colors.accent,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: "700", color: theme.colors.accentForeground }}>{n}</Text>
+          </View>
         )
       }
     />

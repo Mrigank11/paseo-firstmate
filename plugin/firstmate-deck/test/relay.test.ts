@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { Relay, formatMessage, newEntries, BATCH_MS, RETRY_EVERY_MS, RETRY_MS } from "../server/relay.ts";
 import type { InboxEntry } from "../server/store.ts";
 
-const flush = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
+const flush = async () => {
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+};
 
 function rig(opts: { failTimes?: number } = {}) {
   mock.timers.enable({ apis: ["setTimeout"] });
@@ -15,33 +17,60 @@ function rig(opts: { failTimes?: number } = {}) {
   let clock = 0;
   const relay = new Relay({
     send: async (project, msg) => {
-      if (fails > 0) { fails--; throw new Error("first mate down"); }
+      if (fails > 0) {
+        fails--;
+        throw new Error("first mate down");
+      }
       sent.push({ project, msg, at: clock });
       return "fm-1";
     },
-    markDelivered: (_p, ids) => { delivered.push(ids); },
-    onQueue: (_p, n, failing) => { queue.push([n, failing]); },
-    afterSend: async (_p, entries) => { rows.push("pc-" + entries[0].id); },
+    markDelivered: (_p, ids) => {
+      delivered.push(ids);
+    },
+    onQueue: (_p, n, failing) => {
+      queue.push([n, failing]);
+    },
+    afterSend: async (_p, entries) => {
+      rows.push("pc-" + entries[0].id);
+    },
   });
-  const tick = async (ms: number) => { clock += ms; mock.timers.tick(ms); await flush(); };
+  const tick = async (ms: number) => {
+    clock += ms;
+    mock.timers.tick(ms);
+    await flush();
+  };
   return { relay, sent, delivered, queue, rows, tick };
 }
 
 const mk = (project: string, ...texts: string[]): InboxEntry[] =>
-  newEntries(project, texts.map((t) => ({ prompt: t, selector: "body" })), {});
+  newEntries(
+    project,
+    texts.map((t) => ({ prompt: t, selector: "body" })),
+    {},
+  );
 
 test("message format is exact: id, target, task title and open asks on every line", () => {
   const info: Record<string, { title: string; asks: { id: string; text: string }[] }> = {
-    "t-pick-db": { title: "Choose the database", asks: [{ id: "a1", text: "Postgres or SQLite?" }, { id: "a2", text: "Add the DATABASE_URL flag?" }] },
+    "t-pick-db": {
+      title: "Choose the database",
+      asks: [
+        { id: "a1", text: "Postgres or SQLite?" },
+        { id: "a2", text: "Add the DATABASE_URL flag?" },
+      ],
+    },
   };
   const describe = (t: string) => info[t.replace(/#a\d+$/, "")];
   assert.equal(
-    formatMessage("deck", [
-      { id: "c-abc123", target: "t-pick-db", text: "Is this right?" },
-      { id: "c-def456", target: "t-pick-db#a2", text: "which env?\nstaging?" },
-      { id: "c-ghi789", target: "endpoints", text: "two\nlines" },
-      { id: "c-jkl000", target: "t-gone", text: "no such task" },
-    ], describe),
+    formatMessage(
+      "deck",
+      [
+        { id: "c-abc123", target: "t-pick-db", text: "Is this right?" },
+        { id: "c-def456", target: "t-pick-db#a2", text: "which env?\nstaging?" },
+        { id: "c-ghi789", target: "endpoints", text: "two\nlines" },
+        { id: "c-jkl000", target: "t-gone", text: "no such task" },
+      ],
+      describe,
+    ),
     [
       "## Page comments · deck",
       '- [t-pick-db · "Choose the database" · ask a1: "Postgres or SQLite?" · ask a2: "Add the DATABASE_URL flag?"] (c-abc123) "Is this right?"',
@@ -52,7 +81,10 @@ test("message format is exact: id, target, task title and open asks on every lin
     ].join("\n"),
   );
   // without a describer or ids the line degrades to the bare target
-  assert.equal(formatMessage("deck", [{ target: "page", text: "hi" }]), '## Page comments · deck\n- [page] "hi"\nReply with: bin/page reply deck "<your reply>"');
+  assert.equal(
+    formatMessage("deck", [{ target: "page", text: "hi" }]),
+    '## Page comments · deck\n- [page] "hi"\nReply with: bin/page reply deck "<your reply>"',
+  );
 });
 
 test("newEntries: stable shape, target from the selector", () => {
@@ -86,7 +118,8 @@ test("a send failure keeps entries queued and retries at 2 s, 10 s, 30 s, then e
   await r.tick(BATCH_MS); // attempt 1 fails
   assert.equal(r.relay.queued("p"), 1);
   assert.deepEqual(r.queue.at(-1), [1, true]);
-  await r.tick(RETRY_MS[0] - 1); assert.equal(r.sent.length, 0);
+  await r.tick(RETRY_MS[0] - 1);
+  assert.equal(r.sent.length, 0);
   await r.tick(1); // attempt 2 fails
   await r.tick(RETRY_MS[1]); // attempt 3 fails
   await r.tick(RETRY_MS[2]); // attempt 4 fails
@@ -137,8 +170,12 @@ test("a failing timeline row does not undo the delivery", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   const delivered: string[][] = [];
   const relay = new Relay({
-    send: async () => "fm", markDelivered: (_p, ids) => delivered.push(ids), onQueue: () => {},
-    afterSend: async () => { throw new Error("no handle"); },
+    send: async () => "fm",
+    markDelivered: (_p, ids) => delivered.push(ids),
+    onQueue: () => {},
+    afterSend: async () => {
+      throw new Error("no handle");
+    },
   });
   relay.enqueue("p", mk("p", "x"));
   mock.timers.tick(BATCH_MS);
@@ -149,7 +186,14 @@ test("a failing timeline row does not undo the delivery", async () => {
 });
 
 test("the line lists the task's open canvas asks; a canvas-ask target names only its own; a bare 'page' quotes the clicked text", () => {
-  const info = { title: "Explainer", asks: [], canvasAsks: [{ id: "env1", text: "Which change?" }, { id: "env2", text: "Ship it?" }] };
+  const info = {
+    title: "Explainer",
+    asks: [],
+    canvasAsks: [
+      { id: "env1", text: "Which change?" },
+      { id: "env2", text: "Ship it?" },
+    ],
+  };
   const describe = () => info;
   const both = formatMessage("p", [{ id: "c-1", target: "t-x", text: "hm" }], describe);
   assert.match(both, /\[t-x · "Explainer" · canvas ask env1: "Which change\?" · canvas ask env2: "Ship it\?"\] \(c-1\) "hm"/);
@@ -167,18 +211,24 @@ test("the line lists the task's open canvas asks; a canvas-ask target names only
 });
 
 test("direct lane: a fallback line says why it came to the first mate; crew deliveries ride along as an FYI block", () => {
-  const msg = formatMessage("deck", [
-    { id: "c-1", target: "t-x", text: "also cover iPad", routeNote: "crew gone" },
-  ], undefined, [{ id: "c-0", target: "t-x", text: "use staging", route: "crew" }]);
-  assert.equal(msg, [
-    "## Page comments · deck",
-    "Already delivered straight to the crew, for your information (nothing to do unless a rule was missed):",
-    '- [t-x] (c-0) "use staging"',
-    '- [t-x] (c-1) "also cover iPad" (meant for the crew, sent to you: crew gone)',
-    'Reply with: bin/page reply deck "<your reply>"',
-  ].join("\n"));
+  const msg = formatMessage("deck", [{ id: "c-1", target: "t-x", text: "also cover iPad", routeNote: "crew gone" }], undefined, [
+    { id: "c-0", target: "t-x", text: "use staging", route: "crew" },
+  ]);
+  assert.equal(
+    msg,
+    [
+      "## Page comments · deck",
+      "Already delivered straight to the crew, for your information (nothing to do unless a rule was missed):",
+      '- [t-x] (c-0) "use staging"',
+      '- [t-x] (c-1) "also cover iPad" (meant for the crew, sent to you: crew gone)',
+      'Reply with: bin/page reply deck "<your reply>"',
+    ].join("\n"),
+  );
   // no fyi, no note: unchanged
-  assert.equal(formatMessage("deck", [{ target: "page", text: "hi" }]), '## Page comments · deck\n- [page] "hi"\nReply with: bin/page reply deck "<your reply>"');
+  assert.equal(
+    formatMessage("deck", [{ target: "page", text: "hi" }]),
+    '## Page comments · deck\n- [page] "hi"\nReply with: bin/page reply deck "<your reply>"',
+  );
 });
 
 test("direct lane: the relay asks for the FYI block at flush time and reports it sent", async () => {
@@ -186,13 +236,20 @@ test("direct lane: the relay asks for the FYI block at flush time and reports it
   const sent: string[] = [];
   const fyiDone: string[][] = [];
   const relay = new Relay({
-    send: async (_p, msg) => { sent.push(msg); return "fm-1"; },
-    markDelivered: () => {}, onQueue: () => {},
+    send: async (_p, msg) => {
+      sent.push(msg);
+      return "fm-1";
+    },
+    markDelivered: () => {},
+    onQueue: () => {},
     fyi: () => [{ id: "c-0", target: "t-x", text: "use staging", route: "crew" }],
-    fyiSent: (_p, ids) => { fyiDone.push(ids); },
+    fyiSent: (_p, ids) => {
+      fyiDone.push(ids);
+    },
   });
   relay.enqueue("deck", mk("deck", "hello"));
-  mock.timers.tick(BATCH_MS); await flush();
+  mock.timers.tick(BATCH_MS);
+  await flush();
   assert.match(sent[0], /Already delivered straight to the crew/);
   assert.deepEqual(fyiDone, [["c-0"]]);
 });

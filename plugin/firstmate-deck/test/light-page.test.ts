@@ -1,15 +1,19 @@
 // The page stays light: screenshots are links to the deck's own server, not base64 in what the deck sends.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ASSET_MARK, assetDir, externalizeImages, resolveAssets, saveAsset } from "../server/asset-store.ts";
 import { MarksServer } from "../server/marks-server.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-const root = () => { const r = mkdtempSync(join(tmpdir(), "light-")); mkdirSync(join(r, "state", "projects", "demo"), { recursive: true });
-  writeFileSync(join(r, "state", "projects", "demo", "project.json"), "{}"); return r; };
+const root = () => {
+  const r = mkdtempSync(join(tmpdir(), "light-"));
+  mkdirSync(join(r, "state", "projects", "demo"), { recursive: true });
+  writeFileSync(join(r, "state", "projects", "demo", "project.json"), "{}");
+  return r;
+};
 
 test("a data: picture in a saved snapshot becomes a link, and its bytes are kept on disk by hash", () => {
   const r = root();
@@ -39,7 +43,9 @@ test("the deck's web server serves a saved picture by hash, cacheable forever, a
     assert.deepEqual(Buffer.from(await res.arrayBuffer()), PNG);
     assert.equal((await fetch(`http://127.0.0.1:${bound}/asset/${"b".repeat(32)}`)).status, 404);
     assert.equal((await fetch(`http://127.0.0.1:${bound}/asset/..%2F..%2Fproject`)).status, 404);
-  } finally { await s.close(); }
+  } finally {
+    await s.close();
+  }
 });
 
 test("in the data the deck sends (JSON), a picture mark resolves to a link, or to the bytes with no server", () => {
@@ -58,7 +64,8 @@ import { FakeCanvas, summary } from "./fake-canvas.ts";
 test("with an asset dir, a crew card links its screenshots instead of embedding them, and the bytes are stored", async () => {
   const r = root();
   const fc = await new FakeCanvas().start();
-  const H1 = "a".repeat(32), H3 = "c".repeat(32);
+  const H1 = "a".repeat(32),
+    H3 = "c".repeat(32);
   fc.assets.set(H1, { mime: "image/png", bytes: PNG });
   fc.set(summary("ag-1"));
   fc.cardHtml.set("ag-1", `<img src="/asset/${H1}" alt="md"><img src="/asset/${H3}" alt="gone">`);
@@ -69,5 +76,6 @@ test("with an asset dir, a crew card links its screenshots instead of embedding 
   assert.ok(card.includes(`src="${ASSET_MARK}/asset/${H1}"`) && !card.includes("base64"), card);
   assert.ok(card.includes(`src="/asset/${H3}"`), "a picture the canvas no longer has keeps its link");
   assert.deepEqual(readAsset(assetDir(r), H1)?.bytes, PNG);
-  port.stop(); await fc.stop();
+  port.stop();
+  await fc.stop();
 });

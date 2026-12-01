@@ -17,14 +17,22 @@ const CREW = { "fm.task": "t1", "fm.project": "p", "fm.shape": "ship", "fm.notif
 
 async function until(cond: () => boolean, ms = 3000) {
   const t0 = Date.now();
-  while (!cond()) { if (Date.now() - t0 > ms) throw new Error("timeout"); await new Promise((r) => setTimeout(r, 10)); }
+  while (!cond()) {
+    if (Date.now() - t0 > ms) throw new Error("timeout");
+    await new Promise((r) => setTimeout(r, 10));
+  }
 }
 
 test("a Mac crew's turn and permission requests reach the finish gate and the permission hook; nothing there is auto-allowed", async () => {
   const root = mkdtempSync(join(tmp(), "dispatch-"));
   mkdirSync(join(root, "state"));
   writeFileSync(join(root, "state", "firstmate.json"), JSON.stringify({ agentId: "fm" }));
-  writeFileSync(join(root, "state", "decisions.md"), "```json fm-permission-rules\n" + JSON.stringify({ mode: "enforce", allowKinds: ["tool"], read: true, writeWithin: ["$WORKTREE"], worktreeRoots: [root] }) + "\n```\n");
+  writeFileSync(
+    join(root, "state", "decisions.md"),
+    "```json fm-permission-rules\n" +
+      JSON.stringify({ mode: "enforce", allowKinds: ["tool"], read: true, writeWithin: ["$WORKTREE"], worktreeRoots: [root] }) +
+      "\n```\n",
+  );
   const cwd = join(root, "wt");
   const base: FakeAgent = { id: "far", labels: CREW, status: "idle", cwd, updatedAt: "2026-10-22T09:00:00Z" };
   const mac: FakeHost = { serverId: "srv_mac", label: "mac", world: new FakeWorld().add(base) };
@@ -34,11 +42,20 @@ test("a Mac crew's turn and permission requests reach the finish gate and the pe
   ports.root = () => root;
 
   const deckCalls: unknown[][] = [];
-  const deck = { onTurnStarted: (...a: unknown[]) => { deckCalls.push(["started", ...a]); }, onAgentEvent: (...a: unknown[]) => { deckCalls.push(["event", ...a]); } };
+  const deck = {
+    onTurnStarted: (...a: unknown[]) => {
+      deckCalls.push(["started", ...a]);
+    },
+    onAgentEvent: (...a: unknown[]) => {
+      deckCalls.push(["event", ...a]);
+    },
+  };
   const gate = new Gate({ ports, root: () => root, firstmateLabel: () => "firstmate=true", log: () => {}, retryDelayMs: 1 });
   const enforced: string[] = [];
   const enforcer = new Enforcer({ ports, root: () => root, snapshot: () => null, log: () => {}, onChange: () => {} });
-  enforcer.onTurnEnded = (id) => { enforced.push(id); };
+  enforcer.onTurnEnded = (id) => {
+    enforced.push(id);
+  };
   const permission = new Permission({ ports, root: () => root, paseoHome: null, log: () => {}, retryDelayMs: 1 });
   const remote = followRemoteEvents(ports, { emit: dispatcher({ deck, gate, enforcer, permission }), log: () => {}, store: fileStore(() => root) });
 
@@ -47,10 +64,19 @@ test("a Mac crew's turn and permission requests reach the finish gate and the pe
   await until(() => mac.world.observers.size === 1);
   await remote.flush();
 
-  const push = async (over: Partial<FakeAgent>, at: string) => { mac.world.upsert({ ...base, ...over, updatedAt: at }); await remote.flush(); };
+  const push = async (over: Partial<FakeAgent>, at: string) => {
+    mac.world.upsert({ ...base, ...over, updatedAt: at });
+    await remote.flush();
+  };
   await push({ status: "running", activeTurn: { turnId: "turn-1", startedAt: "2026-10-22T09:01:00Z" } }, "2026-10-22T09:01:00Z");
-  assert.deepEqual(deckCalls.filter((c) => c[0] === "started"), [["started", "far", "2026-10-22T09:01:00Z"]]);
-  assert.deepEqual(deckCalls.find((c) => c[0] === "event"), ["event", "far", "srv_mac"]);
+  assert.deepEqual(
+    deckCalls.filter((c) => c[0] === "started"),
+    [["started", "far", "2026-10-22T09:01:00Z"]],
+  );
+  assert.deepEqual(
+    deckCalls.find((c) => c[0] === "event"),
+    ["event", "far", "srv_mac"],
+  );
 
   const write = { id: "w1", provider: "claude", name: "Write", kind: "tool", detail: { type: "write", filePath: join(cwd, "a.txt") } };
   await push({ status: "running", activeTurn: { turnId: "turn-1", startedAt: "2026-10-22T09:01:00Z" }, pendingPermissions: [write] }, "2026-10-22T09:02:00Z");
@@ -60,7 +86,10 @@ test("a Mac crew's turn and permission requests reach the finish gate and the pe
   await push({ status: "idle", activeTurn: null, turnId: "turn-1", items: [assistant("DONE: mac @ abc")] }, "2026-10-22T09:03:00Z");
   await until(() => local.sent.length === 2);
   assert.match(local.sent[1].text, /^## Crew DONE · t1\nDONE: mac @ abc\n/);
-  assert.deepEqual(local.sent.map((m) => m.id), ["fm", "fm"]);
+  assert.deepEqual(
+    local.sent.map((m) => m.id),
+    ["fm", "fm"],
+  );
   assert.deepEqual(enforced, ["far"]);
   assert.equal(mac.world.responded.length, 0, "a write on another host is never auto-allowed");
   assert.equal(mac.world.sent.length, 0);

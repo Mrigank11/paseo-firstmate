@@ -25,7 +25,11 @@ export function parseChoice(p: Prompt): { choice: Choice; text: string; shift?: 
   let text = p.prompt;
   const at = text.indexOf(CONTEXT_MARK);
   if (at >= 0) {
-    if (data === undefined) { try { data = JSON.parse(text.slice(at + CONTEXT_MARK.length)); } catch {} }
+    if (data === undefined) {
+      try {
+        data = JSON.parse(text.slice(at + CONTEXT_MARK.length));
+      } catch {}
+    }
     text = text.slice(0, at);
   }
   if (!data || typeof data !== "object" || data.kind !== "ask-choice") return null;
@@ -59,7 +63,10 @@ export function keepAttachments(p: Prompt, dir: string, id: string): Prompt {
   const kept = (p as any).attachments.map((a: any, i: number) => {
     if (!list.includes(a)) return a;
     try {
-      if (!made) { mkdirSync(dir, { recursive: true }); made = true; }
+      if (!made) {
+        mkdirSync(dir, { recursive: true });
+        made = true;
+      }
       const dest = join(dir, `${id}-${i + 1}-${basename(a.path).replace(/[^A-Za-z0-9._-]/g, "_")}`);
       copyFileSync(a.path, dest);
       return { ...a, path: dest, original: a.path };
@@ -90,7 +97,9 @@ export function newEntries(project: string, prompts: Prompt[], known: Known, now
       // (the captain did make it) but marked stale, and the first mate is told it is not to be applied.
       const stale = lookup ? !a || (!!a.options && !a.options.includes(choice.option)) : false;
       return {
-        ...base, target: `t-${choice.task}#${choice.ask}`, text: picked.text,
+        ...base,
+        target: `t-${choice.task}#${choice.ask}`,
+        text: picked.text,
         choice: a ? { ...choice, askText: a.text } : choice,
         ...(picked.shift ? { shift: true } : {}),
         ...(stale ? { stale: true } : {}),
@@ -101,10 +110,17 @@ export function newEntries(project: string, prompts: Prompt[], known: Known, now
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
-const brief = (s: string, n = 100) => { const t = oneLine(s).replace(/"/g, "'"); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+const brief = (s: string, n = 100) => {
+  const t = oneLine(s).replace(/"/g, "'");
+  return t.length > n ? t.slice(0, n - 1) + "…" : t;
+};
 
 /** What the first mate needs to know about a comment's target without looking anything up. */
-export type TargetInfo = { title: string; asks: { id: string; text: string }[]; /** Questions open on the crew's own canvas (ids without the "c-"). */ canvasAsks?: { id: string; text: string }[] };
+export type TargetInfo = {
+  title: string;
+  asks: { id: string; text: string }[];
+  /** Questions open on the crew's own canvas (ids without the "c-"). */ canvasAsks?: { id: string; text: string }[];
+};
 export type Describe = (target: string) => TargetInfo | undefined;
 
 /** `t-<task>` or `t-<task>#<askId>` -> the task id and, for an ask target, the ask id ("a2"). */
@@ -231,7 +247,10 @@ export class Relay {
 
   async flush(project: string): Promise<void> {
     const q = this.get(project);
-    if (q.timer) { clearTimeout(q.timer); q.timer = null; }
+    if (q.timer) {
+      clearTimeout(q.timer);
+      q.timer = null;
+    }
     if (q.sending || !q.pending.length) return;
     q.sending = true;
     const batch = q.pending.splice(0);
@@ -252,10 +271,20 @@ export class Relay {
     }
     q.failures = 0;
     q.sending = false;
-    if (fyi.length) { try { this.d.fyiSent?.(project, fyi.map((f) => f.id!).filter(Boolean)); } catch (e) { log(`could not mark the FYI sent: ${e}`); } }
+    if (fyi.length) {
+      try {
+        this.d.fyiSent?.(project, fyi.map((f) => f.id!).filter(Boolean));
+      } catch (e) {
+        log(`could not mark the FYI sent: ${e}`);
+      }
+    }
     const at = (this.d.now?.() ?? new Date()).toISOString();
     try {
-      this.d.markDelivered(project, batch.map((e) => e.id), at);
+      this.d.markDelivered(
+        project,
+        batch.map((e) => e.id),
+        at,
+      );
     } catch (e) {
       log(`could not mark delivered: ${e}`);
     }
@@ -269,6 +298,10 @@ export class Relay {
   }
 
   stop(): void {
-    for (const q of this.q.values()) if (q.timer) { clearTimeout(q.timer); q.timer = null; }
+    for (const q of this.q.values())
+      if (q.timer) {
+        clearTimeout(q.timer);
+        q.timer = null;
+      }
   }
 }

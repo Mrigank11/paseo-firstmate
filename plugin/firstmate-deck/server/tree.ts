@@ -12,7 +12,15 @@ export type RollGroup = "you" | "fm" | "running" | "blocked" | "next" | "parked"
 
 /** Most urgent first: a group takes the first of these that any open leaf is in. */
 const URGENCY: RollGroup[] = ["you", "fm", "running", "blocked", "next", "parked"];
-const LABEL: Record<RollGroup, string> = { you: "Needs you", fm: "With the first mate", running: "Running", blocked: "Blocked", next: "Next up", parked: "Parked", done: "Done" };
+const LABEL: Record<RollGroup, string> = {
+  you: "Needs you",
+  fm: "With the first mate",
+  running: "Running",
+  blocked: "Blocked",
+  next: "Next up",
+  parked: "Parked",
+  done: "Done",
+};
 
 export const isGroup = (n: NodeLike | undefined): boolean => n?.kind === "group";
 
@@ -50,7 +58,9 @@ export function subtreeOf(nodes: readonly NodeLike[], id: string): string[] {
 /** Descendants that are not groups: the tasks that actually run. A group's stage rolls up from these. */
 export function leavesUnder(nodes: readonly NodeLike[], id: string): NodeLike[] {
   const by = new Map(nodes.map((n) => [n.id, n]));
-  return subtreeOf(nodes, id).map((x) => by.get(x)!).filter((n) => !isGroup(n));
+  return subtreeOf(nodes, id)
+    .map((x) => by.get(x)!)
+    .filter((n) => !isGroup(n));
 }
 
 /** Why `parent` cannot be the parent of `id`, or null when it can. `nodes` holds the live tasks (the new node need not be among them). */
@@ -94,9 +104,21 @@ export function rollup(nodes: readonly NodeLike[], id: string, stageOf: (leafId:
   const total = leaves.length;
   const open = total - counts.done;
   const part = (g: RollGroup) => `${counts[g]} ${g === "you" ? "needs you" : LABEL[g].toLowerCase()}`;
-  const detail = [...URGENCY, "done" as const].filter((g) => counts[g]).map(part).join(", ");
+  const detail = [...URGENCY, "done" as const]
+    .filter((g) => counts[g])
+    .map(part)
+    .join(", ");
   if (!total) return { group: "next", stage: LABEL.next, counts, total, done: 0, failed: false, reason: "no tasks in this group yet" };
-  if (!open) return { group: "done", stage: failed ? "Done (some failed)" : LABEL.done, counts, total, done: counts.done, failed: failed > 0, reason: `all ${total} done${failed ? `, ${failed} failed` : ""}` };
+  if (!open)
+    return {
+      group: "done",
+      stage: failed ? "Done (some failed)" : LABEL.done,
+      counts,
+      total,
+      done: counts.done,
+      failed: failed > 0,
+      reason: `all ${total} done${failed ? `, ${failed} failed` : ""}`,
+    };
   const group = URGENCY.find((g) => counts[g]) ?? "next";
   return { group, stage: LABEL[group], counts, total, done: counts.done, failed: false, reason: detail };
 }
@@ -108,9 +130,16 @@ export type OwnerHop = { id: string; via: string };
  * node), then the project and checkout first mates (`via: "project"`). An agent appears once, at its nearest hop. `claimOf` and
  * `projectClaims` are already filtered to live agents by the caller.
  */
-export function ownerChain(nodes: readonly NodeLike[], id: string, claimOf: (nodeId: string) => string | null, projectClaims: readonly (string | null)[]): OwnerHop[] {
+export function ownerChain(
+  nodes: readonly NodeLike[],
+  id: string,
+  claimOf: (nodeId: string) => string | null,
+  projectClaims: readonly (string | null)[],
+): OwnerHop[] {
   const out: OwnerHop[] = [];
-  const add = (agent: string | null, via: string) => { if (agent && !out.some((o) => o.id === agent)) out.push({ id: agent, via }); };
+  const add = (agent: string | null, via: string) => {
+    if (agent && !out.some((o) => o.id === agent)) out.push({ id: agent, via });
+  };
   for (const n of [id, ...ancestorsOf(nodes, id)]) add(claimOf(n), n);
   for (const c of projectClaims) add(c, "project");
   return out;
@@ -134,7 +163,15 @@ export type RowLike = {
   rollup?: { counts: Record<RollGroup, number>; total: number; done: number; failed: boolean };
 };
 
-const OWNER_OF: Record<RollGroup, string> = { you: "captain", fm: "firstmate", running: "crew", blocked: "outside", next: "nobody", parked: "nobody", done: "nobody" };
+const OWNER_OF: Record<RollGroup, string> = {
+  you: "captain",
+  fm: "firstmate",
+  running: "crew",
+  blocked: "outside",
+  next: "nobody",
+  parked: "nobody",
+  done: "nobody",
+};
 
 /**
  * Give every group row the stage its leaves roll up to. `archived` are finished children no longer in the live index (they count as
@@ -154,19 +191,37 @@ export function withRollups<R extends RowLike>(rows: readonly R[], archived: rea
     const own = r.group === "you" || r.state === "done" || r.state === "failed" || (r.state === "parked" && r.group === "parked");
     if (own) return { ...r, rollup: info };
     const group = ro.group;
-    return { ...r, stage: ro.stage, group, owner: OWNER_OF[group], reason: ro.reason, clears: group === "fm" ? "the tasks under it say how" : "", flags: [], fp: `${ro.stage}|${ro.reason}|${r.id}`, rollup: info };
+    return {
+      ...r,
+      stage: ro.stage,
+      group,
+      owner: OWNER_OF[group],
+      reason: ro.reason,
+      clears: group === "fm" ? "the tasks under it say how" : "",
+      flags: [],
+      fp: `${ro.stage}|${ro.reason}|${r.id}`,
+      rollup: info,
+    };
   });
 }
 
 /** The group's card: counts in one line, then each leaf's stage. Rebuilt from the rows, so it is never stale. */
-export function cardMarkdown(g: RowLike, rows: readonly RowLike[], nameOf: (id: string) => string, archived: readonly (NodeLike & { failed?: boolean })[] = []): string {
+export function cardMarkdown(
+  g: RowLike,
+  rows: readonly RowLike[],
+  nameOf: (id: string) => string,
+  archived: readonly (NodeLike & { failed?: boolean })[] = [],
+): string {
   const ro = g.rollup;
   const nodes: NodeLike[] = [...rows.map((r) => ({ id: r.id, parent: r.parent, kind: r.kind })), ...archived];
   const leaves = leavesUnder(nodes, g.id);
   const by = new Map(rows.map((r) => [r.id, r]));
-  const head = ro && ro.total ? `**${nameOf(g.id)}** · ${g.stage}\n\n${ro.done} of ${ro.total} done · ${g.reason}` : `**${nameOf(g.id)}** · ${g.stage}\n\n${g.reason}`;
+  const head =
+    ro && ro.total ? `**${nameOf(g.id)}** · ${g.stage}\n\n${ro.done} of ${ro.total} done · ${g.reason}` : `**${nameOf(g.id)}** · ${g.stage}\n\n${g.reason}`;
   if (!leaves.length) return head;
   const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s+/g, " ");
-  const lines = leaves.map((l) => `| ${cell(nameOf(l.id))} | ${cell(by.get(l.id)?.stage ?? (archived.find((a) => a.id === l.id)?.failed ? "Failed" : "Done"))} |`);
+  const lines = leaves.map(
+    (l) => `| ${cell(nameOf(l.id))} | ${cell(by.get(l.id)?.stage ?? (archived.find((a) => a.id === l.id)?.failed ? "Failed" : "Done"))} |`,
+  );
   return [head, "", "| Task | Stage |", "|---|---|", ...lines].join("\n");
 }

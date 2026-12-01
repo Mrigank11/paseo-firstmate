@@ -18,7 +18,9 @@ const ID = "11111111-2222-4333-8444-555555555555";
 
 type Launch = Record<string, unknown>;
 
-function setup(o: { daemon?: unknown; rawConfig?: string | null; snapshot?: Profile[] | null; decisions?: string; check?: { log?: (m: string) => void } } = {}) {
+function setup(
+  o: { daemon?: unknown; rawConfig?: string | null; snapshot?: Profile[] | null; decisions?: string; check?: { log?: (m: string) => void } } = {},
+) {
   const base = mkdtempSync(join(tmpdir(), "profcheck-"));
   const home = join(base, "home");
   const root = join(base, "fm");
@@ -37,12 +39,25 @@ function setup(o: { daemon?: unknown; rawConfig?: string | null; snapshot?: Prof
     const created = check.onCreate({ config: { cwd: "/w", ...config } });
     open(labels, created.metadata, reason);
   };
-  const entries = (): any[] => { try { return readFileSync(join(root, "state", "profile-log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)); } catch { return []; } };
+  const entries = (): any[] => {
+    try {
+      return readFileSync(join(root, "state", "profile-log.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l));
+    } catch {
+      return [];
+    }
+  };
   return { home, root, check, open, launch, logs, entries };
 }
 
 const refusal = (fn: () => void): string => {
-  try { fn(); } catch (e) { return (e as Error).message; }
+  try {
+    fn();
+  } catch (e) {
+    return (e as Error).message;
+  }
   assert.fail("the launch was allowed");
 };
 
@@ -77,7 +92,10 @@ test("any setting that differs from every profile is refused, and the message na
     assert.match(m, /fm-contributor: provider "claude\/claude-sonnet-5-5", settings \{"modeId":"bypassPermissions","thinkingOptionId":"medium"\}/);
     assert.match(m, /fm-planning \(planning scouts only\): provider "claude\/claude-opus-5-5"/);
   }
-  assert.match(refusal(() => s.launch(OPUS_HIGH, SCOUT)), /claude\/claude-opus-5-5, thinking high, mode bypassPermissions/);
+  assert.match(
+    refusal(() => s.launch(OPUS_HIGH, SCOUT)),
+    /claude\/claude-opus-5-5, thinking high, mode bypassPermissions/,
+  );
   assert.ok(!refusal(() => s.launch(OPUS_HIGH, SHIP)).includes("fm-planning (planning scouts only)"), "a ship is never offered the planning profile");
 });
 
@@ -87,17 +105,30 @@ test("a refused ship is never offered fm-planning, even when the contributor pro
   const m = refusal(() => setup({ daemon: [planning, extra] }).launch(OPUS_HIGH, SHIP));
   assert.match(m, /Relaunch with fm-extra: provider "claude\/claude-sonnet-5-5"/);
   assert.ok(!m.includes("fm-planning:"));
-  assert.match(refusal(() => setup({ daemon: [planning] }).launch(OPUS, SHIP)), /No firstmate profile may run this: add fm-contributor in Paseo\./);
+  assert.match(
+    refusal(() => setup({ daemon: [planning] }).launch(OPUS, SHIP)),
+    /No firstmate profile may run this: add fm-contributor in Paseo\./,
+  );
 });
 
 test("scope: a parent label alone makes it a crew; captain agents and first mates are exempt", () => {
   const s = setup();
-  assert.match(refusal(() => s.launch(OPUS_HIGH, { "paseo.parent-agent-id": "x" })), /Launch refused/);
-  assert.match(refusal(() => s.launch(OPUS_HIGH, { "fm.task": "t1" })), /Launch refused/);
+  assert.match(
+    refusal(() => s.launch(OPUS_HIGH, { "paseo.parent-agent-id": "x" })),
+    /Launch refused/,
+  );
+  assert.match(
+    refusal(() => s.launch(OPUS_HIGH, { "fm.task": "t1" })),
+    /Launch refused/,
+  );
   s.launch(OPUS_HIGH, {});
   s.launch(OPUS_HIGH, { canvas: "on" });
   s.launch(OPUS_HIGH, { firstmate: "true", "paseo.parent-agent-id": "x" });
-  assert.match(refusal(() => s.launch(OPUS_HIGH, { firstmate: "true", "fm.task": "t1" })), /Launch refused/, "a task label wins over firstmate=true");
+  assert.match(
+    refusal(() => s.launch(OPUS_HIGH, { firstmate: "true", "fm.task": "t1" })),
+    /Launch refused/,
+    "a task label wins over firstmate=true",
+  );
 });
 
 test("only a first session is checked: resume, refresh, import and a relaunch of a stored agent pass", () => {
@@ -113,13 +144,19 @@ test("every fm-* daemon profile counts (a captain's own one too); other profiles
   const extra = { id: "fm-extra", name: "x", ...OPUS_HIGH };
   setup({ daemon: [...SHIPPED, extra] }).launch(OPUS_HIGH, SHIP);
   const s = setup({ daemon: [...SHIPPED, { ...extra, id: "my-opus" }] });
-  assert.match(refusal(() => s.launch(OPUS_HIGH, SHIP)), /Launch refused/);
+  assert.match(
+    refusal(() => s.launch(OPUS_HIGH, SHIP)),
+    /Launch refused/,
+  );
 });
 
 test("the daemon's profile wins over the repo snapshot", () => {
   const s = setup({ daemon: SHIPPED.map((p) => (p.id === "fm-planning" ? { ...p, thinkingOptionId: "high" } : p)) });
   s.launch(OPUS_HIGH, SCOUT);
-  assert.match(refusal(() => s.launch(OPUS, SCOUT)), /Launch refused/);
+  assert.match(
+    refusal(() => s.launch(OPUS, SCOUT)),
+    /Launch refused/,
+  );
 });
 
 test("a ship passes when a non-planning profile has the same settings as fm-planning", () => {
@@ -132,18 +169,33 @@ test("a profile's options must be set on the launch; extra launch options are fi
   const base = { provider: "opencode", model: "opencode-go/muse", modeId: "build" };
   s.launch({ ...base, providerOptions: { auto_accept: true, other: 1 } }, SHIP);
   s.launch({ ...base, featureValues: { auto_accept: true } }, SHIP);
-  assert.match(refusal(() => s.launch(base, SHIP)), /settings \{"modeId":"build","features":\{"auto_accept":true\}\}/);
-  assert.match(refusal(() => s.launch({ ...base, providerOptions: { auto_accept: false } }, SHIP)), /Launch refused/);
+  assert.match(
+    refusal(() => s.launch(base, SHIP)),
+    /settings \{"modeId":"build","features":\{"auto_accept":true\}\}/,
+  );
+  assert.match(
+    refusal(() => s.launch({ ...base, providerOptions: { auto_accept: false } }, SHIP)),
+    /Launch refused/,
+  );
   const o = setup({ daemon: [{ ...opencode, featureValues: undefined, options: { auto_accept: true } }] });
-  assert.match(refusal(() => o.launch(base, SHIP)), /Launch refused/);
+  assert.match(
+    refusal(() => o.launch(base, SHIP)),
+    /Launch refused/,
+  );
 });
 
 test("a daemon with no fm profiles (a remote host) matches provider, model and thinking against the repo snapshot", () => {
   for (const daemon of [[], [{ id: "mine", name: "m", provider: "codex" }]]) {
     const s = setup({ daemon });
     s.launch({ ...SONNET, modeId: "default" }, SHIP);
-    assert.match(refusal(() => s.launch(OPUS_HIGH, SCOUT)), /Launch refused/);
-    assert.match(refusal(() => s.launch({ ...OPUS, modeId: "default" }, SHIP)), /fm-planning is only for planning scouts/);
+    assert.match(
+      refusal(() => s.launch(OPUS_HIGH, SCOUT)),
+      /Launch refused/,
+    );
+    assert.match(
+      refusal(() => s.launch({ ...OPUS, modeId: "default" }, SHIP)),
+      /fm-planning is only for planning scouts/,
+    );
   }
   const s = setup({ rawConfig: JSON.stringify({ daemon: {} }) });
   s.launch({ ...SONNET, modeId: undefined }, SHIP);
@@ -153,7 +205,11 @@ test("fail open: unreadable profiles or a missing stamp let the launch through a
   for (const rawConfig of [null, "{ half"]) {
     const s = setup({ rawConfig });
     s.launch(OPUS_HIGH, SHIP);
-    assert.deepEqual(s.entries().map((e) => [e.decision, e.agentId, e.task]), [["unchecked", ID, "t1"]], String(rawConfig));
+    assert.deepEqual(
+      s.entries().map((e) => [e.decision, e.agentId, e.task]),
+      [["unchecked", ID, "t1"]],
+      String(rawConfig),
+    );
     assert.match(s.entries()[0].reason, /could not read/);
   }
   const noSnapshot = setup({ daemon: [], snapshot: null });
@@ -172,7 +228,10 @@ test("fail open: a bug inside the check does not block the launch", () => {
 
 test("`profile-check: off` in decisions.md switches the check off", () => {
   setup({ decisions: "- profile-check: off\n" }).launch(OPUS_HIGH, SHIP);
-  assert.match(refusal(() => setup({ decisions: "- profile-check: on\n" }).launch(OPUS_HIGH, SHIP)), /Launch refused/);
+  assert.match(
+    refusal(() => setup({ decisions: "- profile-check: on\n" }).launch(OPUS_HIGH, SHIP)),
+    /Launch refused/,
+  );
 });
 
 test("the create hook only adds its stamp: config, env and other metadata are kept", () => {
@@ -200,7 +259,16 @@ test("registration: both before-hooks are added, the open hook rejects, and an o
   const s = setup();
   const hooks = new Map<string, (p: any) => Promise<any>>();
   const logs: string[] = [];
-  registerProfileCheck({ addHook: ((name: string, h: any) => { hooks.set(name, h); return () => {}; }) as never }, s.check, (m) => logs.push(m));
+  registerProfileCheck(
+    {
+      addHook: ((name: string, h: any) => {
+        hooks.set(name, h);
+        return () => {};
+      }) as never,
+    },
+    s.check,
+    (m) => logs.push(m),
+  );
   assert.deepEqual([...hooks.keys()], ["agent.create.before", "agent.open.before"]);
   const created = await hooks.get("agent.create.before")!({ request: { config: { cwd: "/w", ...OPUS_HIGH } } });
   const request = { agentId: ID, reason: "create", labels: SHIP, metadata: created.metadata };

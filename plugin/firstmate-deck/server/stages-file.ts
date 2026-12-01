@@ -47,10 +47,20 @@ export const snapshotPath = (root: string): string => join(root, "state", "stage
 /** Newest mtime across the files a stage depends on that the plugin sees by watching: the registry and every project inbox. */
 export function inputsMtimeMs(root: string): number {
   let newest = 0;
-  const touch = (p: string) => { try { newest = Math.max(newest, statSync(p).mtimeMs); } catch { /* absent */ } };
+  const touch = (p: string) => {
+    try {
+      newest = Math.max(newest, statSync(p).mtimeMs);
+    } catch {
+      /* absent */
+    }
+  };
   touch(join(root, "state", "fleet.json"));
   let projects: string[] = [];
-  try { projects = readdirSync(join(root, "state", "projects")); } catch { /* none */ }
+  try {
+    projects = readdirSync(join(root, "state", "projects"));
+  } catch {
+    /* none */
+  }
   for (const p of projects) touch(join(root, "state", "projects", p, "inbox.jsonl"));
   return newest;
 }

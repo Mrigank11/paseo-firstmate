@@ -63,5 +63,6 @@ test("a stamped anchor (k_<owner>_<path>) resolves like its owner; the real unan
     "div > div:nth-of-type(2) > div > ul > li",
     "section > div.cv-f > div > p > strong",
     "div:nth-of-type(2) > table > tbody > tr:nth-of-type(2) > td",
-  ]) assert.equal(extractTarget(sel, known), "page", sel);
+  ])
+    assert.equal(extractTarget(sel, known), "page", sel);
 });

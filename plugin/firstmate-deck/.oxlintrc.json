@@ -1,0 +1,41 @@
+{
+  // oxlint's defaults (correctness) plus type-aware rules (oxlint-tsgolint, uses tsconfig.json) and these decisions. Run: npm run lint
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "options": { "typeAware": true },
+  "ignorePatterns": ["server/generated/**", "node_modules/**"],
+  "rules": {
+    // `[...map.values()]` before a loop is a deliberate snapshot: the loop body can add or delete entries
+    "unicorn/no-useless-spread": "off",
+    // a test helper keeps `this` for a callback that is not an arrow function
+    "typescript/no-this-alias": "off",
+    // a destructure that drops a field (`{ live: _, ...rest }`) is how we omit it
+    "eslint/no-unused-vars": ["warn", { "ignoreRestSiblings": true, "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    // ids, counts and `unknown` errors go straight into log and message lines; the style rule would force String() on every one
+    "typescript/restrict-template-expressions": "off",
+    // the same lines: `${err}` of a caught value is wanted
+    "typescript/no-base-to-string": "off",
+    // arrays of plain strings, sorted by code unit on purpose
+    "typescript/require-array-sort-compare": "off",
+    // `[...text]` counts characters for cutting a title, which is the point
+    "typescript/no-misused-spread": "off",
+    // methods handed to a callback are bound or `this`-free here; the rule cannot tell
+    "typescript/unbound-method": "off"
+  },
+  "overrides": [
+    {
+      // the markdown pass parks code spans between NUL markers on purpose
+      "files": ["server/markdown.ts"],
+      "rules": { "eslint/no-control-regex": "off" }
+    },
+    {
+      // `test(...)` of node:test returns a promise nobody awaits; the runner collects it
+      "files": ["test/**"],
+      "rules": { "typescript/no-floating-promises": "off", "typescript/no-implied-eval": "off", "typescript/no-redundant-type-constituents": "off" }
+    },
+    {
+      // browser/tsconfig.json is not strict (the scripts are translated as written), and this rule needs strictNullChecks
+      "files": ["browser/**"],
+      "rules": { "typescript/no-useless-default-assignment": "off" }
+    }
+  ]
+}

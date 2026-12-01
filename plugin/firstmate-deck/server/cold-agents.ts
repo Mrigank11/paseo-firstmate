@@ -26,18 +26,36 @@ export async function coldLabelled(agentsDir: string, key: string, exec: Exec, r
 async function localLabelled(agentsDir: string, key: string, exec: Exec): Promise<PortAgent[]> {
   if (!existsSync(agentsDir)) return [];
   let status = new Map<string, string>();
-  try { status = new Map((JSON.parse((await exec(["ls", "-g", "--background", "--json"])) || "[]") as any[]).map((a) => [String(a.id), String(a.status)])); } catch {}
+  try {
+    status = new Map((JSON.parse((await exec(["ls", "-g", "--background", "--json"])) || "[]") as any[]).map((a) => [String(a.id), String(a.status)]));
+  } catch {}
   const out: PortAgent[] = [];
   for (const sub of readdirSync(agentsDir)) {
     let files: string[] = [];
-    try { files = readdirSync(join(agentsDir, sub)).filter((f) => f.endsWith(".json")); } catch { continue; }
+    try {
+      files = readdirSync(join(agentsDir, sub)).filter((f) => f.endsWith(".json"));
+    } catch {
+      continue;
+    }
     for (const f of files) {
       let a: any;
-      try { a = JSON.parse(readFileSync(join(agentsDir, sub, f), "utf8")); } catch { continue; }
+      try {
+        a = JSON.parse(readFileSync(join(agentsDir, sub, f), "utf8"));
+      } catch {
+        continue;
+      }
       if (typeof a?.id !== "string" || !a.labels || typeof a.labels[key] !== "string") continue;
       out.push({
-        id: a.id, status: status.get(a.id) ?? a.lastStatus ?? "unknown", labels: a.labels, createdAt: a.createdAt ?? null, updatedAt: a.updatedAt ?? null,
-        model: null, thinking: null, title: a.title ?? null, archived: !!a.archivedAt, lastActivityAt: a.lastActivityAt ?? a.updatedAt ?? null,
+        id: a.id,
+        status: status.get(a.id) ?? a.lastStatus ?? "unknown",
+        labels: a.labels,
+        createdAt: a.createdAt ?? null,
+        updatedAt: a.updatedAt ?? null,
+        model: null,
+        thinking: null,
+        title: a.title ?? null,
+        archived: !!a.archivedAt,
+        lastActivityAt: a.lastActivityAt ?? a.updatedAt ?? null,
         pendingPermissions: a.requiresAttention && a.attentionReason === "permission" ? 1 : 0,
       });
     }

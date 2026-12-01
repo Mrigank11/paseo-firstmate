@@ -19,8 +19,11 @@ const repliesOn = (comments: readonly TrailComment[], target: string) =>
 
 export function taskKey(t: Task, stage: Stage | undefined, comments: readonly TrailComment[], canvas?: CanvasData): string {
   const agent = stage?.agentId ?? "";
-  const canvasAsks = ((canvas?.summaries[agent]?.openAsks ?? []).map((a) => a.id)).sort();
-  const asks = t.asks.filter((a) => !a.repliedAt).map((a) => a.id).sort();
+  const canvasAsks = (canvas?.summaries[agent]?.openAsks ?? []).map((a) => a.id).sort();
+  const asks = t.asks
+    .filter((a) => !a.repliedAt)
+    .map((a) => a.id)
+    .sort();
   return short([stage?.group ?? t.state, !!stage?.failed, asks, canvasAsks, cardHash(t.card), repliesOn(comments, `t-${t.id}`)]);
 }
 
@@ -28,7 +31,11 @@ export function taskKey(t: Task, stage: Stage | undefined, comments: readonly Tr
 export function attentionOf(model: ProjectModel, tasks: readonly Task[], stages: ReadonlyMap<string, Stage>, canvas?: CanvasData): Attention {
   const keys: Record<string, string> = {};
   for (const t of tasks) keys[`t-${t.id}`] = taskKey(t, stages.get(t.id), model.comments, canvas);
-  keys.page = short([repliesOn(model.comments, "page"), model.sections.map((s) => [s.name, createHash("sha1").update(s.content).digest("hex").slice(0, 8)]), model.comments.filter((c) => c.answered && model.sections.some((s) => s.name === c.target)).length]);
+  keys.page = short([
+    repliesOn(model.comments, "page"),
+    model.sections.map((s) => [s.name, createHash("sha1").update(s.content).digest("hex").slice(0, 8)]),
+    model.comments.filter((c) => c.answered && model.sections.some((s) => s.name === c.target)).length,
+  ]);
   const needsYou = model.tasks.filter((t) => stages.get(t.id)?.group === "you").length;
   return { needsYou, keys };
 }

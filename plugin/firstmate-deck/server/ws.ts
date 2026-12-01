@@ -20,8 +20,13 @@ function frame(op: number, payload: Buffer, compressed = false): Buffer {
   const head = Buffer.alloc(n < 126 ? 2 : n < 65536 ? 4 : 10);
   head[0] = 0x80 | (compressed ? 0x40 : 0) | op;
   if (n < 126) head[1] = n;
-  else if (n < 65536) { head[1] = 126; head.writeUInt16BE(n, 2); }
-  else { head[1] = 127; head.writeBigUInt64BE(BigInt(n), 2); }
+  else if (n < 65536) {
+    head[1] = 126;
+    head.writeUInt16BE(n, 2);
+  } else {
+    head[1] = 127;
+    head.writeBigUInt64BE(BigInt(n), 2);
+  }
   return Buffer.concat([head, payload]);
 }
 
@@ -50,7 +55,9 @@ export class WebSock {
   }
 
   /** Bytes written but still waiting to leave. */
-  get pending(): number { return this.socket.writableLength; }
+  get pending(): number {
+    return this.socket.writableLength;
+  }
 
   send(text: string): void {
     if (this.done) return;
@@ -60,7 +67,9 @@ export class WebSock {
     this.socket.write(frame(Op.Text, z.subarray(0, z.length - TAIL.length), true));
   }
 
-  ping(): void { if (!this.done) this.socket.write(frame(Op.Ping, Buffer.alloc(0))); }
+  ping(): void {
+    if (!this.done) this.socket.write(frame(Op.Ping, Buffer.alloc(0)));
+  }
 
   drop(): void {
     if (this.done) return;
@@ -75,12 +84,23 @@ export class WebSock {
     this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk;
     try {
       while (!this.done && this.buf.length >= 2) {
-        const b0 = this.buf[0], b1 = this.buf[1];
-        const fin = !!(b0 & 0x80), rsv1 = !!(b0 & 0x40), op = b0 & 0x0f;
+        const b0 = this.buf[0],
+          b1 = this.buf[1];
+        const fin = !!(b0 & 0x80),
+          rsv1 = !!(b0 & 0x40),
+          op = b0 & 0x0f;
         if (b0 & 0x30 || !(b1 & 0x80)) return this.drop();
-        let n = b1 & 0x7f, at = 2;
-        if (n === 126) { if (this.buf.length < 4) return; n = this.buf.readUInt16BE(2); at = 4; }
-        else if (n === 127) { if (this.buf.length < 10) return; n = Number(this.buf.readBigUInt64BE(2)); at = 10; }
+        let n = b1 & 0x7f,
+          at = 2;
+        if (n === 126) {
+          if (this.buf.length < 4) return;
+          n = this.buf.readUInt16BE(2);
+          at = 4;
+        } else if (n === 127) {
+          if (this.buf.length < 10) return;
+          n = Number(this.buf.readBigUInt64BE(2));
+          at = 10;
+        }
         if (n > MAX_IN || this.size + n > MAX_IN) return this.drop();
         if (this.buf.length < at + 4 + n) return;
         const mask = this.buf.subarray(at, at + 4);
@@ -91,8 +111,10 @@ export class WebSock {
         if (op >= 8) {
           if (!fin || rsv1 || n > 125) return this.drop();
           if (op === Op.Ping) this.socket.write(frame(Op.Pong, data));
-          else if (op === Op.Close) { this.socket.write(frame(Op.Close, data.subarray(0, 2))); return this.drop(); }
-          else if (op !== Op.Pong) return this.drop();
+          else if (op === Op.Close) {
+            this.socket.write(frame(Op.Close, data.subarray(0, 2)));
+            return this.drop();
+          } else if (op !== Op.Pong) return this.drop();
           continue;
         }
         const first = this.parts.length === 0;
@@ -108,7 +130,9 @@ export class WebSock {
         if (this.packed) whole = inflateRawSync(Buffer.concat([whole, TAIL]), { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: MAX_IN });
         this.onText(whole.toString("utf8"));
       }
-    } catch { this.drop(); }
+    } catch {
+      this.drop();
+    }
   }
 }
 
@@ -119,10 +143,22 @@ export function acceptSocket(req: IncomingMessage, socket: Duplex, head: Buffer)
     refuse(socket, 400);
     return null;
   }
-  const deflate = String(req.headers["sec-websocket-extensions"] ?? "").split(",").some((e) => e.split(";")[0].trim() === "permessage-deflate");
-  socket.write(["HTTP/1.1 101 Switching Protocols", "Upgrade: websocket", "Connection: Upgrade",
-    `Sec-WebSocket-Accept: ${createHash("sha1").update(key + GUID).digest("base64")}`,
-    ...(deflate ? ["Sec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover"] : []), "", ""].join("\r\n"));
+  const deflate = String(req.headers["sec-websocket-extensions"] ?? "")
+    .split(",")
+    .some((e) => e.split(";")[0].trim() === "permessage-deflate");
+  socket.write(
+    [
+      "HTTP/1.1 101 Switching Protocols",
+      "Upgrade: websocket",
+      "Connection: Upgrade",
+      `Sec-WebSocket-Accept: ${createHash("sha1")
+        .update(key + GUID)
+        .digest("base64")}`,
+      ...(deflate ? ["Sec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover"] : []),
+      "",
+      "",
+    ].join("\r\n"),
+  );
   const ws = new WebSock(socket, deflate);
   if (head.length) queueMicrotask(() => ws.read(head));
   return ws;

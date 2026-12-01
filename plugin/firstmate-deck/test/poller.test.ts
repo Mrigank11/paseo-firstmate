@@ -7,7 +7,18 @@ import { fileURLToPath } from "node:url";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { POLL_WRAPPER_MARKER, POLL_WRAPPER_SOURCE } from "../server/poll-wrapper-source.ts";
-import { PagePoller, BACKOFF_MS, LISTENER_RETRY_MS, OWN_LISTENER_RETRY_MS, hasLivePoll, killStalePoll, scanNpxCache, spawnPoll, killAllPolls, type PollRun } from "../server/lavish.ts";
+import {
+  PagePoller,
+  BACKOFF_MS,
+  LISTENER_RETRY_MS,
+  OWN_LISTENER_RETRY_MS,
+  hasLivePoll,
+  killStalePoll,
+  scanNpxCache,
+  spawnPoll,
+  killAllPolls,
+  type PollRun,
+} from "../server/lavish.ts";
 import { decodePoll } from "../server/toon.ts";
 
 const fx = (n: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", n), "utf8");
@@ -24,15 +35,29 @@ function rig(script: (PollRun | (() => Promise<PollRun>))[], ownAlive?: () => bo
       runningPolls++;
       events.push("poll-start");
       const step = script[i++];
-      if (!step) { poller.stop(); return { code: 0, stdout: WAITING }; }
+      if (!step) {
+        poller.stop();
+        return { code: 0, stdout: WAITING };
+      }
       return typeof step === "function" ? step() : step;
     },
     decode: (s) => decodePoll(s),
-    onBatch: async (prompts) => { events.push(`batch:${prompts.length}`); await new Promise((r) => setImmediate(r)); events.push("batch-done"); },
-    onEnded: () => { events.push("ended"); },
-    onListener: (st, detail) => { events.push(`listener:${st}`); if (detail) events.push(`detail:${detail}`); },
+    onBatch: async (prompts) => {
+      events.push(`batch:${prompts.length}`);
+      await new Promise((r) => setImmediate(r));
+      events.push("batch-done");
+    },
+    onEnded: () => {
+      events.push("ended");
+    },
+    onListener: (st, detail) => {
+      events.push(`listener:${st}`);
+      if (detail) events.push(`detail:${detail}`);
+    },
     ownAlive,
-    sleep: async (ms) => { sleeps.push(ms); },
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
   });
   return { poller, sleeps, events, polls: () => runningPolls };
 }
@@ -48,7 +73,10 @@ test("the next poll starts before the batch has been handled", async () => {
 });
 
 test("browser_disconnected re-polls immediately", async () => {
-  const r = rig([{ code: 0, stdout: WAITING }, { code: 0, stdout: fx("feedback.toon") }]);
+  const r = rig([
+    { code: 0, stdout: WAITING },
+    { code: 0, stdout: fx("feedback.toon") },
+  ]);
   r.poller.start();
   await r.poller.done;
   assert.equal(r.polls(), 3);
@@ -70,7 +98,10 @@ test("failures back off 1 s, 2, 4 ... capped at 30 s, and reset after a good pol
 });
 
 test("LISTENER_ACTIVE: marked, retried every 30 s, never taken over", async () => {
-  const r = rig([{ code: 1, stdout: fx("listener_active.toon") }, { code: 1, stdout: fx("listener_active.toon") }]);
+  const r = rig([
+    { code: 1, stdout: fx("listener_active.toon") },
+    { code: 1, stdout: fx("listener_active.toon") },
+  ]);
   r.poller.start();
   await r.poller.done;
   assert.deepEqual(r.sleeps.slice(0, 2), [LISTENER_RETRY_MS, LISTENER_RETRY_MS]);
@@ -97,16 +128,25 @@ test("LISTENER_ACTIVE while one of our own earlier polls is alive retries fast a
 
 test("own-poll fast retries are capped, then it counts as held elsewhere", async () => {
   const la = { code: 1, stdout: fx("listener_active.toon") };
-  const r = rig(Array.from({ length: 11 }, () => la), () => true);
+  const r = rig(
+    Array.from({ length: 11 }, () => la),
+    () => true,
+  );
   r.poller.start();
   await r.poller.done;
-  assert.equal(r.sleeps.slice(0, 10).every((x) => x === OWN_LISTENER_RETRY_MS), true);
+  assert.equal(
+    r.sleeps.slice(0, 10).every((x) => x === OWN_LISTENER_RETRY_MS),
+    true,
+  );
   assert.equal(r.sleeps[10], LISTENER_RETRY_MS);
   assert.ok(r.events.includes("listener:active-elsewhere"));
 });
 
 test("session end: final prompts delivered, then ended, then polling stops", async () => {
-  const r = rig([{ code: 0, stdout: fx("ended_with_prompt.toon") }, { code: 0, stdout: WAITING }]);
+  const r = rig([
+    { code: 0, stdout: fx("ended_with_prompt.toon") },
+    { code: 0, stdout: WAITING },
+  ]);
   r.poller.start();
   await r.poller.done;
   assert.equal(r.polls(), 1);
@@ -118,7 +158,10 @@ test("an ended session without prompts also stops", async () => {
   const r = rig([{ code: 0, stdout: fx("ended_plain.toon") }]);
   r.poller.start();
   await r.poller.done;
-  assert.deepEqual(r.events.filter((x) => x !== "listener:ok"), ["poll-start", "ended"]);
+  assert.deepEqual(
+    r.events.filter((x) => x !== "listener:ok"),
+    ["poll-start", "ended"],
+  );
 });
 
 test("stop() ends the loop even while a poll is running", async () => {
@@ -140,10 +183,13 @@ test("spawnPoll resolves when the document is complete, not when the lingering p
   const dir = mkdtempSync(join(tmpdir(), "deck-spawn-"));
   const bin = join(dir, "fake-lavish.mjs");
   // prints a feedback document in two chunks, then lingers for 5 s like the real CLI does for ~1 s
-  writeFileSync(bin, `process.stdout.write("[lavish-axi] hello\\n");
+  writeFileSync(
+    bin,
+    `process.stdout.write("[lavish-axi] hello\\n");
 process.stdout.write("session:\\n  status: feedback\\nprompts[1]{prompt}:\\n  hi");
 setTimeout(() => process.stdout.write("\\nnext_step: \\"go on\\"\\n"), 50);
-setTimeout(() => {}, 5000);`);
+setTimeout(() => {}, 5000);`,
+  );
   const t0 = Date.now();
   const sp = spawnPoll(bin, "/x/page.html", process.env, "o");
   const r = await sp.result;
@@ -166,10 +212,20 @@ test("spawnPoll on an error document resolves on exit", async () => {
 
 // ---- the poll wrapper: a poll child must die with its parent ----
 
-const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 async function gone(pid: number, ms = 4000) {
   const t0 = Date.now();
-  while (alive(pid)) { if (Date.now() - t0 > ms) return false; await new Promise((r) => setTimeout(r, 25)); }
+  while (alive(pid)) {
+    if (Date.now() - t0 > ms) return false;
+    await new Promise((r) => setTimeout(r, 25));
+  }
   return true;
 }
 /** A fake lavish whose poll child writes its pid to a file, prints a document and then hangs for a minute. */
@@ -178,15 +234,21 @@ function hangingLavish() {
   const bin = join(dir, "lavish-axi", "cli.mjs");
   mkdirSync(join(dir, "lavish-axi"));
   const pidFile = join(dir, "child.pid");
-  writeFileSync(bin, `import { writeFileSync } from "node:fs";
+  writeFileSync(
+    bin,
+    `import { writeFileSync } from "node:fs";
 writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
 process.stdout.write("session:\\n  status: browser_disconnected\\nnext_step: \\"x\\"\\n");
-setTimeout(() => {}, 60000);`);
+setTimeout(() => {}, 60000);`,
+  );
   return { bin, pidFile, dir };
 }
 async function readPid(f: string) {
   const t0 = Date.now();
-  while (!existsSync(f) || !readFileSync(f, "utf8")) { if (Date.now() - t0 > 4000) throw new Error("child never started"); await new Promise((r) => setTimeout(r, 25)); }
+  while (!existsSync(f) || !readFileSync(f, "utf8")) {
+    if (Date.now() - t0 > 4000) throw new Error("child never started");
+    await new Promise((r) => setTimeout(r, 25));
+  }
   return Number(readFileSync(f, "utf8"));
 }
 
@@ -247,7 +309,10 @@ test("wrapper: runs from `node -e` with a marker argument, never from a file in 
   assert.deepEqual(argv.slice(3, 5), ["--", POLL_WRAPPER_MARKER], "marker argument follows the separator");
   assert.ok(argv.includes(page) && argv.includes("poll"));
   assert.ok(!argv.some((a) => /poll-wrapper.*\.mjs$/.test(a)), "no wrapper file on the command line");
-  assert.ok(!/tmpdir|pollWrapperPath/.test(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "server", "lavish.ts"), "utf8")), "lavish.ts no longer writes a wrapper file");
+  assert.ok(
+    !/tmpdir|pollWrapperPath/.test(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "server", "lavish.ts"), "utf8")),
+    "lavish.ts no longer writes a wrapper file",
+  );
   killAllPolls();
 });
 

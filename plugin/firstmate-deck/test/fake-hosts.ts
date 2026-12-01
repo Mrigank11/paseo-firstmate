@@ -39,19 +39,49 @@ export type World = { local: FakeAgent[]; hosts: FakeHost[]; hostLsFails?: boole
 /** The local daemon's server id, as `$PASEO_HOME/server-id` holds it. */
 export const SELF = "srv_local";
 
-export const mac = (agents: FakeAgent[], over: Partial<FakeHost> = {}): FakeHost => ({ serverId: "srv_mac", label: "mac", target: MAC, status: "online", lastOnlineAt: "2026-11-27T12:22:45.386Z", agents, ...over });
-export const crew = (id: string, task: string, createdAt: string, over: Partial<FakeAgent> = {}): FakeAgent => ({ id, createdAt, status: "running", labels: { "fm.task": task }, ...over });
+export const mac = (agents: FakeAgent[], over: Partial<FakeHost> = {}): FakeHost => ({
+  serverId: "srv_mac",
+  label: "mac",
+  target: MAC,
+  status: "online",
+  lastOnlineAt: "2026-11-27T12:22:45.386Z",
+  agents,
+  ...over,
+});
+export const crew = (id: string, task: string, createdAt: string, over: Partial<FakeAgent> = {}): FakeAgent => ({
+  id,
+  createdAt,
+  status: "running",
+  labels: { "fm.task": task },
+  ...over,
+});
 
-const fail = (code: string, message: string): never => { throw new Error(JSON.stringify({ error: { code, message } })); };
+const fail = (code: string, message: string): never => {
+  throw new Error(JSON.stringify({ error: { code, message } }));
+};
 
 /** One call: the stdout the real CLI would print, or a throw. `"hang"` for a host that never answers. */
 export function answer(w: World, args: string[]): string | "hang" {
-  const flag = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
+  const flag = (name: string) => {
+    const i = args.indexOf(name);
+    return i < 0 ? undefined : args[i + 1];
+  };
   const target = flag("--host");
   if (target !== undefined && args.includes("--home")) fail("TARGET_AMBIGUOUS", "Choose either --home or --host, not both.");
   if (args[0] === "host") {
     if (w.hostLsFails) fail("UNKNOWN_COMMAND", "unknown command 'host'");
-    return JSON.stringify(w.hosts.map((h) => ({ registrationId: `hst_${h.label}`, serverId: h.serverId, label: h.label, enabled: h.enabled ?? true, status: h.status ?? "online", targetDescription: h.target, lastOnlineAt: h.lastOnlineAt ?? null, error: null })));
+    return JSON.stringify(
+      w.hosts.map((h) => ({
+        registrationId: `hst_${h.label}`,
+        serverId: h.serverId,
+        label: h.label,
+        enabled: h.enabled ?? true,
+        status: h.status ?? "online",
+        targetDescription: h.target,
+        lastOnlineAt: h.lastOnlineAt ?? null,
+        error: null,
+      })),
+    );
   }
   const host = target === undefined ? undefined : w.hosts.find((h) => h.target === target);
   if (target !== undefined && (!host || (host.status ?? "online") !== "online")) fail("DAEMON_UNREACHABLE", `Cannot connect to daemon at ${target}`);
@@ -62,16 +92,42 @@ export function answer(w: World, args: string[]): string | "hang" {
     if (host ? host.lsFails : w.localLsFails) fail("DAEMON_UNREACHABLE", "ls failed");
     const label = flag("--label");
     const all = args.includes("-a");
-    const rows = agents.filter((a) => all || (!a.archived && !a.unlisted)).filter((a) => !label?.includes("=") || a.labels?.[label.split("=")[0]] === label.slice(label.indexOf("=") + 1));
-    return JSON.stringify(rows.map((a) => ({ id: a.id, shortId: a.id.slice(0, 7), name: a.name ?? a.id, status: a.status ?? "idle", created: a.created ?? "1 hours ago", labels: host && !a.bare ? { "paseo.parent-server-id": SELF, ...a.labels } : a.labels ?? {} })));
+    const rows = agents
+      .filter((a) => all || (!a.archived && !a.unlisted))
+      .filter((a) => !label?.includes("=") || a.labels?.[label.split("=")[0]] === label.slice(label.indexOf("=") + 1));
+    return JSON.stringify(
+      rows.map((a) => ({
+        id: a.id,
+        shortId: a.id.slice(0, 7),
+        name: a.name ?? a.id,
+        status: a.status ?? "idle",
+        created: a.created ?? "1 hours ago",
+        labels: host && !a.bare ? { "paseo.parent-server-id": SELF, ...a.labels } : (a.labels ?? {}),
+      })),
+    );
   }
   if (args[0] === "inspect") {
     if (host?.inspectFails) fail("TIMEOUT", "inspect failed");
     const a = find(args[1]);
-    return JSON.stringify({ Id: a.id, Status: a.status ?? "idle", Archived: !!a.archived, ArchivedAt: a.archived ? a.createdAt : null, CreatedAt: a.createdAt, UpdatedAt: a.updatedAt ?? a.createdAt, PendingPermissions: Array.from({ length: a.pending ?? 0 }, (_, i) => ({ id: `p${i}` })), ParentAgentId: null });
+    return JSON.stringify({
+      Id: a.id,
+      Status: a.status ?? "idle",
+      Archived: !!a.archived,
+      ArchivedAt: a.archived ? a.createdAt : null,
+      CreatedAt: a.createdAt,
+      UpdatedAt: a.updatedAt ?? a.createdAt,
+      PendingPermissions: Array.from({ length: a.pending ?? 0 }, (_, i) => ({ id: `p${i}` })),
+      ParentAgentId: null,
+    });
   }
-  if (args[0] === "logs") { find(args[1]); return `[Shell] ls\nDONE: from ${host?.label ?? "local"}\n`; }
-  if (args[0] === "send") { find(args[1]); return ""; }
+  if (args[0] === "logs") {
+    find(args[1]);
+    return `[Shell] ls\nDONE: from ${host?.label ?? "local"}\n`;
+  }
+  if (args[0] === "send") {
+    find(args[1]);
+    return "";
+  }
   return "";
 }
 
@@ -93,7 +149,9 @@ export function fakeBin(dir: string, w: World): { bin: string; calls: string; wo
   const worldFile = join(dir, "world.json");
   const calls = join(dir, "calls.jsonl");
   const self = pathToFileURL(fileURLToPath(import.meta.url)).href;
-  writeFileSync(bin, `#!/usr/bin/env node
+  writeFileSync(
+    bin,
+    `#!/usr/bin/env node
 import { appendFileSync, readFileSync } from "node:fs";
 import { answer } from ${JSON.stringify(self)};
 const args = process.argv.slice(2);
@@ -103,7 +161,8 @@ try {
   if (r === "hang") setTimeout(() => process.exit(1), 60000);
   else process.stdout.write(r);
 } catch (e) { process.stdout.write(e.message); process.stderr.write(e.message); process.exit(1); }
-`);
+`,
+  );
   chmodSync(bin, 0o755);
   const world = (next: World) => writeFileSync(worldFile, JSON.stringify(next));
   world(w);

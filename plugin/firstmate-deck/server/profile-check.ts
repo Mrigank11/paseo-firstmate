@@ -181,9 +181,14 @@ export class ProfileCheck {
     const root = this.o.root();
     if (!root) return;
     const entry = {
-      at: new Date((this.o.now ?? Date.now)()).toISOString(), decision, agentId: r.agentId,
-      task: r.labels?.["fm.task"] ?? null, shape: r.labels?.["fm.shape"] ?? null, parent: r.labels?.[PARENT_LABEL] ?? null,
-      launch: launch ?? null, reason,
+      at: new Date((this.o.now ?? Date.now)()).toISOString(),
+      decision,
+      agentId: r.agentId,
+      task: r.labels?.["fm.task"] ?? null,
+      shape: r.labels?.["fm.shape"] ?? null,
+      parent: r.labels?.[PARENT_LABEL] ?? null,
+      launch: launch ?? null,
+      reason,
     };
     try {
       mkdirSync(join(root, "state"), { recursive: true });

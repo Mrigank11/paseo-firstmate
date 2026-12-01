@@ -74,7 +74,11 @@ function scaffold(root: string, project: string, args: string[]): void {
   mkdirSync(join(dir, "sections"), { recursive: true });
   let cfg: any;
   if (existsSync(cfgFile)) {
-    try { cfg = JSON.parse(readFileSync(cfgFile, "utf8")); } catch (e) { die(`${cfgFile}: invalid JSON`); }
+    try {
+      cfg = JSON.parse(readFileSync(cfgFile, "utf8"));
+    } catch {
+      die(`${cfgFile}: invalid JSON`);
+    }
   } else {
     cfg = { title: project, sections: Object.keys(SECTIONS) };
     for (const [name, line] of Object.entries(SECTIONS)) {
@@ -95,7 +99,13 @@ const ago = (iso: string | null | undefined): string => {
   const s = Math.max(0, Math.round((Date.now() - t) / 1000));
   return s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`;
 };
-const real = (p: string): string => { try { return realpathSync(p); } catch { return p; } };
+const real = (p: string): string => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+};
 
 /** Who this page's comments go to by claim: "<agent>" (its own), "<agent> (checkout)" (the fallback) or "-" (label fallback / nobody). */
 function claimLabel(root: string, project: string): string {
@@ -128,17 +138,42 @@ async function status(root: string, only?: string): Promise<void> {
   const plugin = process.env.PAGE_PLUGIN_STATUS || "unknown";
   const mine = real(root);
   const drift = names.length ? await driftByProject(root) : null;
-  const rows = [["PROJECT", "CLAIM", "SESSION", "LISTENER", "BANNER", "RENDERED", "PLUGIN ROOT", "UNDELIVERED", "DRIFT", "LAST DELIVERY", "PLUGIN", "URL", "LOAD ERROR"]];
+  const rows = [
+    ["PROJECT", "CLAIM", "SESSION", "LISTENER", "BANNER", "RENDERED", "PLUGIN ROOT", "UNDELIVERED", "DRIFT", "LAST DELIVERY", "PLUGIN", "URL", "LOAD ERROR"],
+  ];
   for (const n of names) {
     const pj = readPageJson(pageJsonPath(root, n));
     const und = readInbox(inboxPath(root, n)).filter((e) => !e.delivered).length;
     const banner = pj.banner ? (pj.banner.length > 48 ? pj.banner.slice(0, 47) + "…" : pj.banner) : "-";
     const pr = pj.pluginRoot ? (real(pj.pluginRoot) === mine ? pj.pluginRoot : `${pj.pluginRoot} (NOT this checkout)`) : "-";
-    rows.push([n, claimLabel(root, n), pj.session, pj.listener || "-", banner, ago(pj.lastRender), pr, String(und), drift ? String(drift.get(n) ?? 0) : "?", pj.lastDelivery ?? "-", plugin, pj.lavishUrl ?? "-", pj.loadError ? `state file problem: ${pj.loadError}` : "-"]);
+    rows.push([
+      n,
+      claimLabel(root, n),
+      pj.session,
+      pj.listener || "-",
+      banner,
+      ago(pj.lastRender),
+      pr,
+      String(und),
+      drift ? String(drift.get(n) ?? 0) : "?",
+      pj.lastDelivery ?? "-",
+      plugin,
+      pj.lavishUrl ?? "-",
+      pj.loadError ? `state file problem: ${pj.loadError}` : "-",
+    ]);
   }
-  if (rows.length === 1) { console.log(only ? `no such project '${only}'` : "no projects"); return; }
+  if (rows.length === 1) {
+    console.log(only ? `no such project '${only}'` : "no projects");
+    return;
+  }
   const w = rows[0].map((_, i) => Math.max(...rows.map((r) => r[i].length)));
-  for (const r of rows) console.log(r.map((c, i) => c.padEnd(w[i])).join("  ").trimEnd());
+  for (const r of rows)
+    console.log(
+      r
+        .map((c, i) => c.padEnd(w[i]))
+        .join("  ")
+        .trimEnd(),
+    );
   untaggedWarnings(root, names);
 }
 
@@ -147,10 +182,17 @@ async function status(root: string, only?: string): Promise<void> {
  */
 function untaggedWarnings(root: string, projects: string[]): void {
   let tasks: any[] = [];
-  try { tasks = JSON.parse(readFileSync(join(root, "state", "fleet.json"), "utf8"))?.tasks ?? []; } catch { return; }
+  try {
+    tasks = JSON.parse(readFileSync(join(root, "state", "fleet.json"), "utf8"))?.tasks ?? [];
+  } catch {
+    return;
+  }
   if (!projects.length) return;
   const rest = tasks.filter((t) => t && !t.project && t.state !== "done" && t.state !== "failed").map((t) => t.id);
-  if (rest.length) console.error(`warning: ${rest.length} live task${rest.length === 1 ? "" : "s"} ha${rest.length === 1 ? "s" : "ve"} no project while project pages exist (${rest.join(", ")}): they are invisible on every page; set project=<slug> if they belong on one`);
+  if (rest.length)
+    console.error(
+      `warning: ${rest.length} live task${rest.length === 1 ? "" : "s"} ha${rest.length === 1 ? "s" : "ve"} no project while project pages exist (${rest.join(", ")}): they are invisible on every page; set project=<slug> if they belong on one`,
+    );
 }
 
 function loadErrors(root: string): string[] {
@@ -163,7 +205,10 @@ function loadErrors(root: string): string[] {
 }
 
 const [cmd, root, ...rest] = process.argv.slice(2);
-if (!cmd || !root) die("usage: page-tool.ts <scaffold|page-path|session|answered|delivered-ids|choices|note|status|stop|section-set|configure|marks-set|claim|claimed|stalled|load-errors|lavish-cfg> <root> ...");
+if (!cmd || !root)
+  die(
+    "usage: page-tool.ts <scaffold|page-path|session|answered|delivered-ids|choices|note|status|stop|section-set|configure|marks-set|claim|claimed|stalled|load-errors|lavish-cfg> <root> ...",
+  );
 
 switch (cmd) {
   case "scaffold": {
@@ -185,7 +230,11 @@ switch (cmd) {
   case "answered": {
     const project = slug(rest[0]);
     const only = rest[1] ? new Set(rest[1].split(",").filter(Boolean)) : null; // a reply answers what was there when it started
-    console.log(updateInbox(inboxPath(root, project), (e) => { if (e.delivered && !e.answered && (!only || only.has(e.id))) e.answered = true; }));
+    console.log(
+      updateInbox(inboxPath(root, project), (e) => {
+        if (e.delivered && !e.answered && (!only || only.has(e.id))) e.answered = true;
+      }),
+    );
     break;
   }
   case "delivered-ids": {
@@ -195,7 +244,10 @@ switch (cmd) {
     const hit = readInbox(inboxPath(root, project)).filter((e) => e.delivered && !e.answered && (!tasks || tasks.includes(taskOf(e.target))));
     // without --task a reply answers every delivered comment: say which tasks that touches, so one reply cannot clear comments unseen
     const touched = [...new Set(hit.map((e) => taskOf(e.target) || "(page)"))];
-    if (!tasks && touched.length > 1) console.error(`page: note: this reply answers delivered comments on ${touched.length} targets (${touched.join(", ")}); pass --task <id> to answer only some`);
+    if (!tasks && touched.length > 1)
+      console.error(
+        `page: note: this reply answers delivered comments on ${touched.length} targets (${touched.join(", ")}); pass --task <id> to answer only some`,
+      );
     console.log(hit.map((e) => e.id).join(","));
     break;
   }
@@ -218,7 +270,11 @@ switch (cmd) {
     mkdirSync(join(projectDir(root, project), "sections"), { recursive: true });
     // the first real note replaces the scaffold's placeholder line instead of sitting under it
     const before = existsSync(f) ? readFileSync(f, "utf8") : "";
-    const kept = before.split("\n").filter((l) => !Object.values(SECTIONS).includes(l.trim())).join("\n").replace(/^\n+/, "");
+    const kept = before
+      .split("\n")
+      .filter((l) => !Object.values(SECTIONS).includes(l.trim()))
+      .join("\n")
+      .replace(/^\n+/, "");
     const line = `- ${stamp()} ${text.replace(/\s*\n\s*/g, " ")}\n`;
     writeAtomic(f, (kept && !kept.endsWith("\n") ? kept + "\n" : kept) + line);
     break;
@@ -248,10 +304,16 @@ switch (cmd) {
     const body = readFileSync((html ?? md) as string, "utf8");
     const f = join(dir, `${name}.${ext}`);
     let changed = false;
-    if (!existsSync(f) || readFileSync(f, "utf8") !== body) { writeAtomic(f, body); changed = true; }
+    if (!existsSync(f) || readFileSync(f, "utf8") !== body) {
+      writeAtomic(f, body);
+      changed = true;
+    }
     // a scaffold placeholder next to a real .html would only confuse (the .html wins, but a reader would not know)
     const other = join(dir, `${name}.${ext === "html" ? "md" : "html"}`);
-    if (ext === "html" && existsSync(other) && readFileSync(other, "utf8").trim() === (SECTIONS[name] ?? "\0")) { unlinkSync(other); changed = true; }
+    if (ext === "html" && existsSync(other) && readFileSync(other, "utf8").trim() === (SECTIONS[name] ?? "\0")) {
+      unlinkSync(other);
+      changed = true;
+    }
     console.log(changed ? "written" : "unchanged");
     break;
   }
@@ -260,12 +322,23 @@ switch (cmd) {
     const f = join(projectDir(root, project), "project.json");
     if (!existsSync(f)) die(`no such project '${project}'`);
     let patch: any;
-    try { patch = JSON.parse(rest[1] ?? ""); } catch { die("configure needs a JSON object"); }
+    try {
+      patch = JSON.parse(rest[1] ?? "");
+    } catch {
+      die("configure needs a JSON object");
+    }
     if (!patch || typeof patch !== "object" || Array.isArray(patch)) die("configure needs a JSON object");
     let cfg: any;
-    try { cfg = JSON.parse(readFileSync(f, "utf8")); } catch { die(`${f}: invalid JSON`); }
+    try {
+      cfg = JSON.parse(readFileSync(f, "utf8"));
+    } catch {
+      die(`${f}: invalid JSON`);
+    }
     const next = { ...cfg, ...patch };
-    if (JSON.stringify(next) === JSON.stringify(cfg)) { console.log("unchanged"); break; }
+    if (JSON.stringify(next) === JSON.stringify(cfg)) {
+      console.log("unchanged");
+      break;
+    }
     writeAtomic(f, JSON.stringify(next, null, 2) + "\n");
     console.log("written");
     break;
@@ -274,7 +347,11 @@ switch (cmd) {
     const project = slug(rest[0]);
     if (!existsSync(join(projectDir(root, project), "project.json"))) die(`no such project '${project}'`);
     let raw: unknown;
-    try { raw = JSON.parse(rest[1] ?? ""); } catch { die("marks-set needs a JSON object"); }
+    try {
+      raw = JSON.parse(rest[1] ?? "");
+    } catch {
+      die("marks-set needs a JSON object");
+    }
     updateUi(root, project, cleanUi(raw));
     console.log("written");
     break;

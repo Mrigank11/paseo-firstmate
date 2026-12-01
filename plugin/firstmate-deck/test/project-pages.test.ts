@@ -12,7 +12,13 @@ function mk(project: string, over: Partial<ProjectSummary> & { needs?: number; r
     repo: null,
     pageUrl: `http://lavish/${project}`,
     session: "open",
-    needsYou: Array.from({ length: needs }, (_, i) => ({ taskId: `t${i}`, askId: `a${i}`, taskTitle: `Task ${i}`, text: `Question ${i}?`, since: "2026-10-29T00:00:00Z" })),
+    needsYou: Array.from({ length: needs }, (_, i) => ({
+      taskId: `t${i}`,
+      askId: `a${i}`,
+      taskTitle: `Task ${i}`,
+      text: `Question ${i}?`,
+      since: "2026-10-29T00:00:00Z",
+    })),
     running: [],
     counts: { needsYou: needs, running: run, next: 0, parked: 0, done: 0 },
     undelivered: 0,
@@ -28,14 +34,23 @@ const hot = mk("hot", { needs: 2 });
 const alpha = mk("alpha", { run: 3 });
 
 test("sort: needs-you desc, then running desc, then name", () => {
-  assert.deepEqual(sortProjects([quiet, busy, alpha, hot]).map((p) => p.project), ["hot", "alpha", "busy", "quiet"]);
+  assert.deepEqual(
+    sortProjects([quiet, busy, alpha, hot]).map((p) => p.project),
+    ["hot", "alpha", "busy", "quiet"],
+  );
 });
 
 test("active filter hides ended projects with no live work; show all brings them back", () => {
   const all = [ended, quiet, hot];
   assert.equal(isActiveProject(ended), false);
-  assert.deepEqual(visibleProjects(all, false).map((p) => p.project), ["hot", "quiet"]);
-  assert.deepEqual(visibleProjects(all, true).map((p) => p.project), ["hot", "old", "quiet"]);
+  assert.deepEqual(
+    visibleProjects(all, false).map((p) => p.project),
+    ["hot", "quiet"],
+  );
+  assert.deepEqual(
+    visibleProjects(all, true).map((p) => p.project),
+    ["hot", "old", "quiet"],
+  );
 });
 
 test("an ended project that still has an open ask, or a stopped one that is running, stays visible", () => {

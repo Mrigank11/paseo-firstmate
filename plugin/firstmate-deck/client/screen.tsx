@@ -21,9 +21,7 @@ function ProjectPagesBody({ theme, layout }: PluginScreenProps) {
           <Text style={{ color: theme.colors.foreground, fontSize: 22, fontWeight: "700" }}>Project pages</Text>
           {toggleLabel(showAll, hidden) ? (
             <Pressable accessibilityRole="button" onPress={() => setShowAll((v) => !v)}>
-              <Text style={{ color: theme.colors.accent, fontSize: 14, fontWeight: "600" }}>
-                {toggleLabel(showAll, hidden)}
-              </Text>
+              <Text style={{ color: theme.colors.accent, fontSize: 14, fontWeight: "600" }}>{toggleLabel(showAll, hidden)}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -34,9 +32,13 @@ function ProjectPagesBody({ theme, layout }: PluginScreenProps) {
 
       {problem ? <Text style={{ color: theme.colors.statusWarning, fontSize: 14 }}>{problem}</Text> : null}
       {unavailable ? (
-        <Muted theme={theme} size={14}>Unavailable right now. The deck will retry on its own.</Muted>
+        <Muted theme={theme} size={14}>
+          Unavailable right now. The deck will retry on its own.
+        </Muted>
       ) : loading ? (
-        <Muted theme={theme} size={14}>Loading…</Muted>
+        <Muted theme={theme} size={14}>
+          Loading…
+        </Muted>
       ) : (
         <ProjectCards projects={shown} theme={theme} hidden={showAll ? 0 : hidden} />
       )}

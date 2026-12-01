@@ -3,7 +3,16 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmp } from "./tmp.ts";
-import { fileStore, startRemoteEvents, type RemoteEventsOptions, type HostClient, type HostSource, type HookName, type RemoteAgent, type RemoteApi } from "../server/remote-events.ts";
+import {
+  fileStore,
+  startRemoteEvents,
+  type RemoteEventsOptions,
+  type HostClient,
+  type HostSource,
+  type HookName,
+  type RemoteAgent,
+  type RemoteApi,
+} from "../server/remote-events.ts";
 
 // ---------- a fake remote host (the shape hosts.client(serverId) returns, as far as remote-events reads it) ----------
 
@@ -13,9 +22,20 @@ type Observer = { snapshot(s: unknown): void; update(m: unknown): void; error?(e
 let seq = 0;
 function agent(id: string, o: Partial<RemoteAgent> = {}): RemoteAgent {
   return {
-    id, provider: "claude", cwd: "/w", workspaceId: "ws", title: id, status: "idle", activeTurn: null, pendingPermissions: [],
-    archivedAt: null, updatedAt: new Date(Date.UTC(2026, 10, 27, 12, 0, seq++)).toISOString(), lastUserMessageAt: null, lastError: undefined,
-    labels: { "fm.task": "t1", "paseo.parent-agent-id": "fm" }, ...o,
+    id,
+    provider: "claude",
+    cwd: "/w",
+    workspaceId: "ws",
+    title: id,
+    status: "idle",
+    activeTurn: null,
+    pendingPermissions: [],
+    archivedAt: null,
+    updatedAt: new Date(Date.UTC(2026, 10, 27, 12, 0, seq++)).toISOString(),
+    lastUserMessageAt: null,
+    lastError: undefined,
+    labels: { "fm.task": "t1", "paseo.parent-agent-id": "fm" },
+    ...o,
   };
 }
 
@@ -57,15 +77,33 @@ class FakeHost {
             pageInfo: { hasMore: more, nextCursor: more ? String(from + size) : null },
             subscription: {
               ready: Promise.resolve({}),
-              subscribe(o: Observer) { obs = o; self.observers.push(o); return () => { self.observers = self.observers.filter((x) => x !== obs); }; },
-              async release() { self.released++; self.observers = self.observers.filter((x) => x !== obs); },
+              subscribe(o: Observer) {
+                obs = o;
+                self.observers.push(o);
+                return () => {
+                  self.observers = self.observers.filter((x) => x !== obs);
+                };
+              },
+              async release() {
+                self.released++;
+                self.observers = self.observers.filter((x) => x !== obs);
+              },
             },
           };
         },
         ref(id: string) {
           return {
-            timeline: { async refetch() { self.tails.push(id); if (self.failTail) throw self.failTail; return { entries: structuredClone(self.timelines.get(id) ?? []) }; } },
-            async refresh() { const a = id in self.refreshes ? self.refreshes[id] : self.agents.get(id) ?? null; return a ? { agent: structuredClone(a) } : null; },
+            timeline: {
+              async refetch() {
+                self.tails.push(id);
+                if (self.failTail) throw self.failTail;
+                return { entries: structuredClone(self.timelines.get(id) ?? []) };
+              },
+            },
+            async refresh() {
+              const a = id in self.refreshes ? self.refreshes[id] : (self.agents.get(id) ?? null);
+              return a ? { agent: structuredClone(a) } : null;
+            },
           };
         },
       },
@@ -80,17 +118,31 @@ class FakeHost {
     this.agents.delete(id);
     for (const o of this.observers) o.update({ type: "agent_update", payload: { kind: "remove", agentId: id } });
   }
-  fail(e: Error): void { for (const o of [...this.observers]) o.error?.(e); }
+  fail(e: Error): void {
+    for (const o of [...this.observers]) o.error?.(e);
+  }
 }
 
 class FakeSource implements HostSource {
   online = new Map<string, FakeHost>();
   private cbs = new Set<() => void>();
   dropped: string[] = [];
-  drop(serverId: string): void { this.dropped.push(serverId); this.online.get(serverId)?.rebuild(); }
-  async clients(): Promise<HostClient[]> { return [...this.online.values()].map((h) => ({ serverId: h.serverId, label: "mac", api: h.api })); }
-  onChange(cb: () => void): () => void { this.cbs.add(cb); return () => this.cbs.delete(cb); }
-  set(h: FakeHost, on: boolean): void { if (on) this.online.set(h.serverId, h); else this.online.delete(h.serverId); for (const cb of this.cbs) cb(); }
+  drop(serverId: string): void {
+    this.dropped.push(serverId);
+    this.online.get(serverId)?.rebuild();
+  }
+  async clients(): Promise<HostClient[]> {
+    return [...this.online.values()].map((h) => ({ serverId: h.serverId, label: "mac", api: h.api }));
+  }
+  onChange(cb: () => void): () => void {
+    this.cbs.add(cb);
+    return () => this.cbs.delete(cb);
+  }
+  set(h: FakeHost, on: boolean): void {
+    if (on) this.online.set(h.serverId, h);
+    else this.online.delete(h.serverId);
+    for (const cb of this.cbs) cb();
+  }
 }
 
 type Emitted = { name: HookName; event: any };
@@ -98,9 +150,37 @@ function setup(host = new FakeHost("srv_mac")) {
   const src = new FakeSource();
   const emitted: Emitted[] = [];
   const timers: { fn: () => void; ms: number; cancelled: boolean }[] = [];
-  const schedule = (fn: () => void, ms: number) => { const t = { fn, ms, cancelled: false }; timers.push(t); return () => { t.cancelled = true; }; };
-  const runTimers = (pred: (ms: number) => boolean = () => true) => { for (const t of timers.splice(0)) if (!t.cancelled && pred(t.ms)) t.fn(); else if (!t.cancelled) timers.push(t); };
-  return { host, src, emitted, timers, runTimers, start: (o: Partial<RemoteEventsOptions> = {}) => startRemoteEvents({ hosts: src, owns: async () => true, emit: (name, event) => emitted.push({ name, event }), log: () => {}, schedule, retryMs: 100, resyncMs: 600_000, syncMs: 700_000, ...o }) };
+  const schedule = (fn: () => void, ms: number) => {
+    const t = { fn, ms, cancelled: false };
+    timers.push(t);
+    return () => {
+      t.cancelled = true;
+    };
+  };
+  const runTimers = (pred: (ms: number) => boolean = () => true) => {
+    for (const t of timers.splice(0))
+      if (!t.cancelled && pred(t.ms)) t.fn();
+      else if (!t.cancelled) timers.push(t);
+  };
+  return {
+    host,
+    src,
+    emitted,
+    timers,
+    runTimers,
+    start: (o: Partial<RemoteEventsOptions> = {}) =>
+      startRemoteEvents({
+        hosts: src,
+        owns: async () => true,
+        emit: (name, event) => emitted.push({ name, event }),
+        log: () => {},
+        schedule,
+        retryMs: 100,
+        resyncMs: 600_000,
+        syncMs: 700_000,
+        ...o,
+      }),
+  };
 }
 const names = (e: Emitted[]) => e.map((x) => x.name);
 const RUN = (turnId: string) => ({ status: "running" as const, activeTurn: { turnId, startedAt: null } });
@@ -128,7 +208,10 @@ test("running -> idle emits one turn_ended with the turn id and that turn's own 
   assert.equal(ev.agent.parentAgentId, "fm");
   assert.equal(ev.turnId, "t1");
   assert.deepEqual(ev.outcome, { kind: "completed" });
-  assert.deepEqual(ev.timeline.map((i: any) => i.text), ["go", "DONE: new"]);
+  assert.deepEqual(
+    ev.timeline.map((i: any) => i.text),
+    ["go", "DONE: new"],
+  );
   r.stop();
 });
 
@@ -168,7 +251,13 @@ test("a new turn id while still running ends the old turn, then starts the new o
   await r.flush();
   s.host.upsert(agent("crew", RUN("t2")));
   await r.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.turnId]), [["agent.turn_ended", "t1"], ["agent.turn_started", "t2"]]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.turnId]),
+    [
+      ["agent.turn_ended", "t1"],
+      ["agent.turn_started", "t2"],
+    ],
+  );
   r.stop();
 });
 
@@ -214,7 +303,10 @@ test("a permission already pending at first sighting is emitted (nothing else wo
   s.src.set(s.host, true);
   const r = s.start();
   await r.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.request?.id]), [["agent.permission_requested", "p0"]]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.request?.id]),
+    [["agent.permission_requested", "p0"]],
+  );
   r.stop();
 });
 
@@ -236,7 +328,10 @@ test("turn_ended says when its turn started: its first timeline entry, else the 
   s.host.timelines.set("crew", []);
   s.host.upsert(agent("crew", { lastUserMessageAt: "2026-11-27T12:05:00.000Z" }));
   await r.flush();
-  assert.deepEqual(s.emitted.filter((e) => e.name === "agent.turn_ended").map((e) => e.event.turnStartedAt), ["2026-11-27T12:01:00.000Z", "2026-11-27T12:05:00.000Z"]);
+  assert.deepEqual(
+    s.emitted.filter((e) => e.name === "agent.turn_ended").map((e) => e.event.turnStartedAt),
+    ["2026-11-27T12:01:00.000Z", "2026-11-27T12:05:00.000Z"],
+  );
   r.stop();
 });
 
@@ -244,13 +339,27 @@ test("turn_ended says when its turn started: its first timeline entry, else the 
 
 test("an agent on that host that is not ours raises nothing, its timeline is never read, and what was saved of it goes", async () => {
   const s = setup();
-  let saved: any = { version: 1, hosts: { srv_mac: { theirs: { status: "running", turnId: "t0", lastUserMessageAt: null, updatedAt: "x", closed: false, archived: false, ended: [] } } } };
-  const store = { load: () => saved, save: (v: unknown) => { saved = v; } };
+  let saved: any = {
+    version: 1,
+    hosts: { srv_mac: { theirs: { status: "running", turnId: "t0", lastUserMessageAt: null, updatedAt: "x", closed: false, archived: false, ended: [] } } },
+  };
+  const store = {
+    load: () => saved,
+    save: (v: unknown) => {
+      saved = v;
+    },
+  };
   s.host.upsert(agent("theirs", RUN("t1")));
   s.host.upsert(agent("crew", RUN("t1")));
   s.src.set(s.host, true);
   const asked: string[] = [];
-  const r = s.start({ store, owns: async (serverId, a) => { asked.push(`${serverId}/${a.id}`); return a.id === "crew"; } });
+  const r = s.start({
+    store,
+    owns: async (serverId, a) => {
+      asked.push(`${serverId}/${a.id}`);
+      return a.id === "crew";
+    },
+  });
   await r.flush();
   const req = { id: "p1", provider: "claude", name: "Bash", kind: "tool" };
   for (const id of ["theirs", "crew"]) {
@@ -270,7 +379,12 @@ test("an agent on that host that is not ours raises nothing, its timeline is nev
 // ---------- archive / close ----------
 
 const GRACE = 15_000;
-const grace = async (s: ReturnType<typeof setup>, r: { flush(): Promise<void> }) => { s.runTimers((ms) => ms === GRACE); await r.flush(); await new Promise((x) => setImmediate(x)); await r.flush(); };
+const grace = async (s: ReturnType<typeof setup>, r: { flush(): Promise<void> }) => {
+  s.runTimers((ms) => ms === GRACE);
+  await r.flush();
+  await new Promise((x) => setImmediate(x));
+  await r.flush();
+};
 
 /** A crew seen with `was`, then closed on its host. */
 async function closes(was: Partial<RemoteAgent> = RUN("t1")) {
@@ -449,8 +563,14 @@ test("offline: the subscription is released and nothing is emitted; on reconnect
   assert.equal(s.emitted.length, 0);
   s.src.set(s.host, true);
   await r.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.turnId]), [["agent.turn_ended", "t1"]]);
-  assert.deepEqual(s.emitted[0].event.timeline.map((i: any) => i.text), ["DONE: while asleep"]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.turnId]),
+    [["agent.turn_ended", "t1"]],
+  );
+  assert.deepEqual(
+    s.emitted[0].event.timeline.map((i: any) => i.text),
+    ["DONE: while asleep"],
+  );
   // the reconnect snapshot again: still one
   s.src.set(s.host, true);
   await r.flush();
@@ -473,7 +593,10 @@ test("a whole turn that started and ended while offline still emits turn_ended (
   s.host.upsert(agent("crew", { status: "idle", lastUserMessageAt: "2026-11-27T11:00:00Z" }), false);
   s.src.set(s.host, true);
   await r.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.turnId]), [["agent.turn_ended", "t9"]]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.turnId]),
+    [["agent.turn_ended", "t9"]],
+  );
   r.stop();
 });
 
@@ -548,7 +671,10 @@ test("across a plugin restart: a turn that ended meanwhile emits exactly once, a
   s.host.upsert(agent("crew", { status: "idle" }), false);
   const b = s.start({ store });
   await b.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.turnId]), [["agent.turn_ended", "t1"]]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.turnId]),
+    [["agent.turn_ended", "t1"]],
+  );
   b.stop();
   const c = s.start({ store });
   await c.flush();
@@ -600,7 +726,10 @@ test("a finished turn with no turn id anywhere is still reported", async () => {
   s.host.timelines.set("crew", [{ seqStart: 1, item: { type: "assistant_message", text: "DONE: no ids" } }]);
   s.host.upsert(agent("crew", { status: "idle" }));
   await r.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.turnId, e.event.timeline.length]), [["agent.turn_ended", null, 1]]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.turnId, e.event.timeline.length]),
+    [["agent.turn_ended", null, 1]],
+  );
   r.stop();
 });
 
@@ -618,7 +747,10 @@ test("a tail that cannot be read is tried again before the turn is reported with
   s.host.timelines.set("crew", [done("t1", "DONE: read later")]);
   s.runTimers((ms) => ms === 100);
   await r.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.turnId, e.event.timeline[0]?.text]), [["agent.turn_ended", "t1", "DONE: read later"]]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.turnId, e.event.timeline[0]?.text]),
+    [["agent.turn_ended", "t1", "DONE: read later"]],
+  );
   r.stop();
 });
 
@@ -631,8 +763,14 @@ test("a tail that never reads: the turn is reported after a few tries, without a
   s.host.failTail = new Error("broken");
   s.host.upsert(agent("crew", { status: "idle" }));
   await r.flush();
-  for (let i = 0; i < 4; i++) { s.runTimers((ms) => ms === 100); await r.flush(); }
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.turnId, e.event.timeline.length]), [["agent.turn_ended", "t1", 0]]);
+  for (let i = 0; i < 4; i++) {
+    s.runTimers((ms) => ms === 100);
+    await r.flush();
+  }
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.turnId, e.event.timeline.length]),
+    [["agent.turn_ended", "t1", 0]],
+  );
   r.stop();
 });
 
@@ -644,12 +782,22 @@ test("several turns ended while offline: one turn_ended, for the latest", async 
   await r.flush();
   s.src.set(s.host, false);
   await r.flush();
-  s.host.timelines.set("crew", [done("t1", "step one", 1), { seqStart: 2, turnId: "t2", item: { type: "user_message", text: "more" } }, done("t2", "DONE: both", 3)]);
+  s.host.timelines.set("crew", [
+    done("t1", "step one", 1),
+    { seqStart: 2, turnId: "t2", item: { type: "user_message", text: "more" } },
+    done("t2", "DONE: both", 3),
+  ]);
   s.host.upsert(agent("crew", { status: "idle", lastUserMessageAt: "2026-11-27T11:00:00Z" }), false);
   s.src.set(s.host, true);
   await r.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.turnId]), [["agent.turn_ended", "t2"]]);
-  assert.deepEqual(s.emitted[0].event.timeline.map((i: any) => i.text), ["more", "DONE: both"]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.turnId]),
+    [["agent.turn_ended", "t2"]],
+  );
+  assert.deepEqual(
+    s.emitted[0].event.timeline.map((i: any) => i.text),
+    ["more", "DONE: both"],
+  );
   s.src.set(s.host, false);
   await r.flush();
   s.src.set(s.host, true);
@@ -682,7 +830,10 @@ test("a row without a turn id after the missed turn does not hide it", async () 
   s.host.upsert(agent("crew", { status: "idle", lastUserMessageAt: "2026-11-27T11:00:00Z" }), false);
   s.runTimers((ms) => ms === 1000);
   await r.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.turnId]), [["agent.turn_ended", "t3"]]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.turnId]),
+    [["agent.turn_ended", "t3"]],
+  );
   r.stop();
 });
 
@@ -696,7 +847,10 @@ test("a turn that failed while offline is reported as failed", async () => {
   s.host.upsert(agent("crew", { status: "error", lastError: "boom", lastUserMessageAt: "2026-11-27T11:00:00Z" }), false);
   s.runTimers((ms) => ms === 1000);
   await r.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.turnId, e.event.outcome.kind]), [["agent.turn_ended", "t4", "failed"]]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.turnId, e.event.outcome.kind]),
+    [["agent.turn_ended", "t4", "failed"]],
+  );
   r.stop();
 });
 
@@ -738,7 +892,10 @@ test("agents beyond the first page are watched too", async () => {
   await r.flush();
   s.host.upsert(agent("b", { status: "idle" }));
   await r.flush();
-  assert.deepEqual(s.emitted.map((e) => [e.name, e.event.agent.id]), [["agent.turn_ended", "b"]]);
+  assert.deepEqual(
+    s.emitted.map((e) => [e.name, e.event.agent.id]),
+    [["agent.turn_ended", "b"]],
+  );
   r.stop();
 });
 
@@ -758,7 +915,9 @@ test("a failed subscription drops the host client, so the retry uses a new one",
 test("a subscription that arrives after the list timed out is released", async () => {
   const s = setup();
   let open!: () => void;
-  s.host.hangList = new Promise<void>((r) => { open = r; });
+  s.host.hangList = new Promise<void>((r) => {
+    open = r;
+  });
   s.src.set(s.host, true);
   const r = s.start({ callTimeoutMs: 5000 });
   await new Promise((x) => setImmediate(x));

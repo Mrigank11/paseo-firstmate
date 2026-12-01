@@ -13,7 +13,10 @@ const SKIP = new Set(["cd", "sleep", "echo", "set", "export", "true", "mkdir", "
 export function shellPhrase(cmdIn: string): string {
   const cmd = cmdIn.replace(/\$\([^)]*\)/g, "…");
   for (let part of cmd.split(/\s*(?:&&|;|\|\|)\s*/)) {
-    part = part.split(" | ")[0].trim().replace(/^\(+|\)+$/g, "");
+    part = part
+      .split(" | ")[0]
+      .trim()
+      .replace(/^\(+|\)+$/g, "");
     part = part.replace(/^(?:setsid |nohup |rtk proxy |rtk |timeout \d+ |[A-Za-z_]+=\S+ )+/, "");
     part = part.replace(/\s+\d?>>?&?\s*\S+/g, "").trim();
     part = part.replace(/^git -C \S+/, "git");
@@ -24,7 +27,16 @@ export function shellPhrase(cmdIn: string): string {
       return "Read " + baseName(last);
     }
     if (["grep", "rg", "find", "ls"].includes(w[0])) {
-      return "Searched " + cut(w.slice(1).filter((x) => !x.startsWith("-")).join(" "), 50);
+      return (
+        "Searched " +
+        cut(
+          w
+            .slice(1)
+            .filter((x) => !x.startsWith("-"))
+            .join(" "),
+          50,
+        )
+      );
     }
     if (w[0] === "curl") {
       const hit = w.find((x) => x.includes("http"));

@@ -1,7 +1,7 @@
 // The deck's daemon-side brain: watches the first mate's state, renders each project page, owns each page's
 // Lavish poll, and relays page comments to the first mate.
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, watch, type FSWatcher } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { closeSync, existsSync, openSync, readdirSync, readSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, watch, type FSWatcher } from "node:fs";
+import { join, relative } from "node:path";
 import { randomBytes } from "node:crypto";
 import { execFile, type ChildProcess } from "node:child_process";
 import { ASSET_MARK, assetDir, resolveAssets } from "./asset-store.ts";
@@ -12,12 +12,22 @@ import type { Prompt } from "./toon.ts";
 import { AgentViews } from "./agent-views.ts";
 import { coldLabelled } from "./cold-agents.ts";
 import { CliPort, type Exec } from "./paseo-cli.ts";
-import { NO_CLAIM_MESSAGE, NoFirstMateError, PortSelector, resolveFirstMate, sendToFirstMate, type CommentRowData, type FirstMate, type PortAgent, type SdkPort } from "./paseo-port.ts";
+import {
+  NO_CLAIM_MESSAGE,
+  NoFirstMateError,
+  PortSelector,
+  resolveFirstMate,
+  sendToFirstMate,
+  type CommentRowData,
+  type FirstMate,
+  type PortAgent,
+  type SdkPort,
+} from "./paseo-port.ts";
 import { crewStateOf } from "./direct.ts";
 import { deliverCanvasPick, deliverToCrew, planEntry, relayKeyFile, type LaneDeps } from "./direct-lane.ts";
 import { Relay, newEntries, parseTarget, type AskLookup, type TargetInfo } from "./relay.ts";
 import type { Known } from "./target.ts";
-import { CanvasPort, type FmSummary } from "./canvas-port.ts";
+import { CanvasPort } from "./canvas-port.ts";
 import { offlineText, pageSigOf, renderProject, stageOf, stagesOf, type AgentView, type Banner } from "./render.ts";
 import { FeedHub } from "./feed-server.ts";
 import type { ProjectView } from "./view.ts";
@@ -29,10 +39,27 @@ import { MarksServer, readUi, updateUi } from "./marks-server.ts";
 import { canvasQuestion, needsList } from "./notify.ts";
 import { WebPush } from "./push.ts";
 import { loadLive, loadProject, type ProjectModel, type Task } from "./state.ts";
-import { appendInbox, inboxPath, pageJsonPath, patchPageJson, pidPath, projectDir, readInbox, readPageJson, updateInbox, writeAtomic, type InboxEntry, type PageJson } from "./store.ts";
+import {
+  appendInbox,
+  inboxPath,
+  pageJsonPath,
+  patchPageJson,
+  pidPath,
+  projectDir,
+  readInbox,
+  readPageJson,
+  updateInbox,
+  writeAtomic,
+  type InboxEntry,
+  type PageJson,
+} from "./store.ts";
 
 export type Summary = {
-  project: string; title: string; repo: string | null; pageUrl: string | null; session: "open" | "ended" | "stopped" | "unknown";
+  project: string;
+  title: string;
+  repo: string | null;
+  pageUrl: string | null;
+  session: "open" | "ended" | "stopped" | "unknown";
   needsYou: { taskId: string; askId: string | null; taskTitle: string; text: string; since: string }[];
   running: { taskId: string; taskTitle: string; agentId: string | null; agentStatus: string; current: string; startedAt: string | null; host?: string }[];
   counts: { needsYou: number; withFirstMate: number; running: number; blocked: number; next: number; parked: number; done: number; failed: number };
@@ -78,7 +105,9 @@ function detectTailnetIp(): Promise<string> {
         const ip = err ? "" : String(out).split("\n")[0].trim();
         resolve(/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) ? ip : "");
       });
-    } catch { resolve(""); }
+    } catch {
+      resolve("");
+    }
   });
 }
 
@@ -107,7 +136,13 @@ const STALE_UNKNOWN: AgentView = { status: "unknown", stepCount: 0, recent: [], 
 const plainTitle = (t: Task) => t.title || t.intent || t.id;
 
 type PollerEntry = { poller: PagePoller; child: ChildProcess | null; last: ChildProcess | null; ac: AbortController; http: number; lastEnd: number };
-const killEntry = (e: PollerEntry) => { e.poller.stop(); e.ac.abort(); try { e.child?.kill("SIGTERM"); } catch {} };
+const killEntry = (e: PollerEntry) => {
+  e.poller.stop();
+  e.ac.abort();
+  try {
+    e.child?.kill("SIGTERM");
+  } catch {}
+};
 
 export class Deck {
   private cfg: DeckConfig = { root: "", firstmateLabel: "firstmate=true" };
@@ -219,16 +254,22 @@ export class Deck {
     });
     this.log = o.log ?? (() => {});
     this.agents = new AgentViews((m) => this.log(m));
-    this.marks = new MarksServer(() => this.cfg.root, (m) => this.log(m));
+    this.marks = new MarksServer(
+      () => this.cfg.root,
+      (m) => this.log(m),
+    );
     if (o.pushDir) {
       try {
         const push = new WebPush(o.pushDir, { fetch: o.pushFetch, now: o.pushNow, retryMs: o.pushRetryMs, log: (m) => this.log(m) });
         this.push = push;
         this.marks.push = (path, method, body, from) => push.route(path, method, body, from);
-      } catch (e) { this.log(`PROBLEM: web push is off: ${(e as Error).message}`); }
+      } catch (e) {
+        this.log(`PROBLEM: web push is off: ${(e as Error).message}`);
+      }
     }
     this.hub = new FeedHub({
-      key: (p) => (this.cfg.root && existsSync(join(projectDir(this.cfg.root, p), "project.json")) ? readPageJson(pageJsonPath(this.cfg.root, p)).feedKey || null : null),
+      key: (p) =>
+        this.cfg.root && existsSync(join(projectDir(this.cfg.root, p), "project.json")) ? readPageJson(pageJsonPath(this.cfg.root, p)).feedKey || null : null,
       marks: (p, inc) => {
         updateUi(this.cfg.root, p, inc);
         const view = this.views.get(p);
@@ -248,11 +289,19 @@ export class Deck {
       },
       send: (id, text) => this.ports.current().send(id, text),
       deliverPick: (id, ask, value) => deliverCanvasPick(this.cfg.canvasUrl || "http://127.0.0.1:6790", relayKeyFile(), id, ask, value),
-      titleOf: (task) => { const t = this.memo?.model?.tasks.find((x) => x.id === task); return t ? plainTitle(t) : undefined; },
+      titleOf: (task) => {
+        const t = this.memo?.model?.tasks.find((x) => x.id === task);
+        return t ? plainTitle(t) : undefined;
+      },
     };
     this.relay = new Relay({
       fyi: (p) => readInbox(inboxPath(this.cfg.root, p)).filter((e) => e.route === "crew" && e.delivered && !e.fyi),
-      fyiSent: (p, ids) => { const set = new Set(ids); updateInbox(inboxPath(this.cfg.root, p), (e) => { if (set.has(e.id)) e.fyi = true; }); },
+      fyiSent: (p, ids) => {
+        const set = new Set(ids);
+        updateInbox(inboxPath(this.cfg.root, p), (e) => {
+          if (set.has(e.id)) e.fyi = true;
+        });
+      },
       send: async (project, msg) => {
         const e = this.early.get(project);
         const early = e && Date.now() - e.at < 10_000 ? e.p : undefined;
@@ -262,7 +311,8 @@ export class Deck {
           this.noClaim.delete(project);
           return id;
         } catch (e) {
-          if (e instanceof NoFirstMateError) this.noClaim.add(project); else this.noClaim.delete(project);
+          if (e instanceof NoFirstMateError) this.noClaim.add(project);
+          else this.noClaim.delete(project);
           throw e;
         }
       },
@@ -278,10 +328,16 @@ export class Deck {
   // ---------- lifecycle ----------
 
   /** The effective first-mate checkout root and label (for the finish gate). */
-  root(): string { return this.cfg.root; }
-  firstmateLabel(): string { return this.cfg.firstmateLabel; }
+  root(): string {
+    return this.cfg.root;
+  }
+  firstmateLabel(): string {
+    return this.cfg.firstmateLabel;
+  }
   /** agent-canvas's base URL ("" = none), for the finish gate's needs-you bounce. */
-  canvasUrl(): string { return this.cfg.canvasUrl ?? ""; }
+  canvasUrl(): string {
+    return this.cfg.canvasUrl ?? "";
+  }
 
   async start(): Promise<void> {
     await this.configure();
@@ -289,7 +345,12 @@ export class Deck {
     // Every tick re-renders: for the things that change by the clock alone (a stage that goes quiet, a day-old answered comment),
     // and as the page's "still alive" watch (open tabs get a beat), so a page whose rendering has stopped warns. Nothing that
     // did not move is sent again.
-    this.timers.push(setInterval(() => { this.scheduleAll("tick", 0); this.scheduleStages(0); }, this.o.tickMs ?? TICK_MS));
+    this.timers.push(
+      setInterval(() => {
+        this.scheduleAll("tick", 0);
+        this.scheduleStages(0);
+      }, this.o.tickMs ?? TICK_MS),
+    );
     this.timers.push(setTimeout(() => this.scheduleAll("held", 0), (this.o.holdMs ?? HOLD_MS) + 100));
     this.scheduleStages(500);
   }
@@ -318,7 +379,10 @@ export class Deck {
    * around once more instead of starting a second, overlapping run.
    */
   configure(): Promise<void> {
-    if (this.cfgFlight) { this.cfgAgain = true; return this.cfgFlight; }
+    if (this.cfgFlight) {
+      this.cfgAgain = true;
+      return this.cfgFlight;
+    }
     this.cfgFlight = (async () => {
       try {
         do {
@@ -357,7 +421,11 @@ export class Deck {
       this.hydrated.clear();
       this.log(next.root ? `first mate root: ${next.root}` : "no firstmateRoot configured (settings or FIRSTMATE_ROOT); idle");
     }
-    if (!this.cfg.root) { void this.marks.close(); this.marksKey = ""; return; }
+    if (!this.cfg.root) {
+      void this.marks.close();
+      this.marksKey = "";
+      return;
+    }
     await this.startMarks();
     this.attachWatcher(rootChanged);
     const projects = this.projectNames();
@@ -380,8 +448,14 @@ export class Deck {
   /** (Re)start the read-marks endpoint when its port or host changed. Failure to bind is logged, never fatal: the page then keeps its marks in the browser. */
   private async startMarks(): Promise<void> {
     const port = this.cfg.readMarksPort ?? 0;
-    if (!port) { if (this.marksKey) { await this.marks.close(); this.marksKey = ""; } return; }
-    this.tailnetIp = await (this.o.tailnetIp ?? detectTailnetIp)().catch(() => "") || this.cfg.readMarksHost || "";
+    if (!port) {
+      if (this.marksKey) {
+        await this.marks.close();
+        this.marksKey = "";
+      }
+      return;
+    }
+    this.tailnetIp = (await (this.o.tailnetIp ?? detectTailnetIp)().catch(() => "")) || this.cfg.readMarksHost || "";
     const key = `${port}|${this.tailnetIp}`;
     if (key === this.marksKey && this.marks.bound.length) return;
     this.marksKey = key;
@@ -394,7 +468,9 @@ export class Deck {
     const port = this.cfg.readMarksPort ?? 0;
     if (!port || !this.marks.bound.length) return "";
     let host = "";
-    try { host = new URL(pj.lavishUrl ?? "").hostname; } catch {}
+    try {
+      host = new URL(pj.lavishUrl ?? "").hostname;
+    } catch {}
     if (!host) host = this.tailnetIp || "127.0.0.1";
     return `http://${host}:${port}`;
   }
@@ -403,7 +479,9 @@ export class Deck {
   private push: WebPush | null = null;
 
   /** Resolves when no push is on its way. */
-  pushIdle(): Promise<void> { return this.push?.idle() ?? Promise.resolve(); }
+  pushIdle(): Promise<void> {
+    return this.push?.idle() ?? Promise.resolve();
+  }
 
   /** Where the page's "Notify me" button opens the opt-in tab: the https address if one is set, else the web server's own. */
   private notifyUrl(pj: PageJson): string | undefined {
@@ -452,7 +530,9 @@ export class Deck {
   projectNames(): string[] {
     const dir = join(this.cfg.root, "state", "projects");
     try {
-      return readdirSync(dir).filter((d) => /^[a-z0-9][a-z0-9-]*$/.test(d) && existsSync(join(dir, d, "project.json"))).sort();
+      return readdirSync(dir)
+        .filter((d) => /^[a-z0-9][a-z0-9-]*$/.test(d) && existsSync(join(dir, d, "project.json")))
+        .sort();
     } catch {
       return [];
     }
@@ -472,21 +552,39 @@ export class Deck {
       this.watchedDir = state;
     }
     const want = new Set<string>();
-    const subdirs = (d: string) => { try { return readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(d, e.name)); } catch { return []; } };
+    const subdirs = (d: string) => {
+      try {
+        return readdirSync(d, { withFileTypes: true })
+          .filter((e) => e.isDirectory())
+          .map((e) => join(d, e.name));
+      } catch {
+        return [];
+      }
+    };
     if (existsSync(state)) {
       want.add(state);
       const tasks = join(state, "tasks");
       if (existsSync(tasks)) {
         want.add(tasks);
-        for (const t of subdirs(tasks)) { want.add(t); for (const a of subdirs(t)) want.add(a); }
+        for (const t of subdirs(tasks)) {
+          want.add(t);
+          for (const a of subdirs(t)) want.add(a);
+        }
       }
       const projects = join(state, "projects");
       if (existsSync(projects)) {
         want.add(projects);
-        for (const p of subdirs(projects)) { want.add(p); for (const sd of subdirs(p)) want.add(sd); }
+        for (const p of subdirs(projects)) {
+          want.add(p);
+          for (const sd of subdirs(p)) want.add(sd);
+        }
       }
     }
-    for (const [dir, w] of this.watchers) if (!want.has(dir)) { w.close(); this.watchers.delete(dir); }
+    for (const [dir, w] of this.watchers)
+      if (!want.has(dir)) {
+        w.close();
+        this.watchers.delete(dir);
+      }
     for (const dir of want) {
       if (this.watchers.has(dir)) continue;
       try {
@@ -496,11 +594,16 @@ export class Deck {
           // a new directory (task, project, sections, asks) needs its own watch
           if (rel && !IGNORED.test(rel) && /^(tasks|projects)(\/[^/]+){0,2}$/.test(rel)) {
             let isDir = false;
-            try { isDir = statSync(join(state, rel)).isDirectory(); } catch {}
+            try {
+              isDir = statSync(join(state, rel)).isDirectory();
+            } catch {}
             if (isDir) setTimeout(() => this.attachWatcher(false), 50);
           }
         });
-        w.on("error", () => { w.close(); this.watchers.delete(dir); });
+        w.on("error", () => {
+          w.close();
+          this.watchers.delete(dir);
+        });
         this.watchers.set(dir, w);
       } catch (e) {
         this.log(`fs.watch ${dir} failed (${e}); relying on the rescan`);
@@ -511,11 +614,17 @@ export class Deck {
   private onFsEvent(rel: string | null): void {
     if (this.stopped) return;
     if (rel === null) return this.scheduleAll("fs", DEBOUNCE_MS);
-    if (rel === "firstmate.json" || /^projects\/[^/]+\/claim\.json$/.test(rel)) { this.fmCache.clear(); return; } // bin/page claim: the next send resolves afresh
+    if (rel === "firstmate.json" || /^projects\/[^/]+\/claim\.json$/.test(rel)) {
+      this.fmCache.clear();
+      return;
+    } // bin/page claim: the next send resolves afresh
     if (rel.endsWith("/inbox.jsonl")) {
       // comment state moved (our own append/mark, or `bin/page reply`): show it at once
       const ip = /^projects\/([^/]+)\//.exec(rel);
-      if (ip) { this.scheduleRender(ip[1], INSTANT_MS, "inbox"); void this.markRowsReplied(ip[1]); }
+      if (ip) {
+        this.scheduleRender(ip[1], INSTANT_MS, "inbox");
+        void this.markRowsReplied(ip[1]);
+      }
       return;
     }
     if (IGNORED.test(rel) && !rel.endsWith("/page.json")) return;
@@ -525,8 +634,14 @@ export class Deck {
     m = /^projects\/([^/]+)\/(.*)$/.exec(rel);
     if (!m) return;
     const [, p, rest] = m;
-    if (rest === "ui-state.json") { this.scheduleRender(p, DEBOUNCE_MS, "marks"); return; }
-    if (rest === "page.json") { void this.reconcilePollers().catch((e) => this.log(`reconcile failed: ${e}`)); return; }
+    if (rest === "ui-state.json") {
+      this.scheduleRender(p, DEBOUNCE_MS, "marks");
+      return;
+    }
+    if (rest === "page.json") {
+      void this.reconcilePollers().catch((e) => this.log(`reconcile failed: ${e}`));
+      return;
+    }
     if (rest === "project.json" || rest.startsWith("sections/")) {
       if (!this.sigs.has(p)) void this.configure();
       this.scheduleRender(p, DEBOUNCE_MS);
@@ -554,11 +669,14 @@ export class Deck {
     if (throttled) wait = Math.max(wait, (this.lastRenderAt.get(project) ?? 0) + MIN_GAP_MS - Date.now());
     const t = this.debounce.get(project);
     if (t) clearTimeout(t);
-    this.debounce.set(project, setTimeout(() => {
-      this.debounce.delete(project);
-      this.lastRenderAt.set(project, Date.now());
-      void this.render(project).catch((e) => this.log(`render ${project} failed: ${e}`));
-    }, wait));
+    this.debounce.set(
+      project,
+      setTimeout(() => {
+        this.debounce.delete(project);
+        this.lastRenderAt.set(project, Date.now());
+        void this.render(project).catch((e) => this.log(`render ${project} failed: ${e}`));
+      }, wait),
+    );
   }
 
   /** `agent.turn_started`: remember when, unlike Paseo's updatedAt this does not move on a label change or a steer. */
@@ -572,9 +690,15 @@ export class Deck {
     this.agents.markDirty(agentId);
     this.labeledFlight = null; // something moved: the next render asks Paseo again
     const projects = this.agentProjects.get(agentId);
-    if (projects?.size) { for (const p of projects) this.scheduleRender(p, DEBOUNCE_MS, "agent"); return; }
+    if (projects?.size) {
+      for (const p of projects) this.scheduleRender(p, DEBOUNCE_MS, "agent");
+      return;
+    }
     // not tracked by any page: it may be a crew agent that just got its fm.task label, so look once
-    if (!this.unknownAgents.has(agentId)) { this.unknownAgents.add(agentId); this.scheduleAll("new-agent", DEBOUNCE_MS); }
+    if (!this.unknownAgents.has(agentId)) {
+      this.unknownAgents.add(agentId);
+      this.scheduleAll("new-agent", DEBOUNCE_MS);
+    }
   }
 
   /**
@@ -587,8 +711,14 @@ export class Deck {
     if (this.labeledFlight && Date.now() - this.labeledFlight.at < 500) return this.labeledFlight.p;
     const p = (async () => {
       let list: PortAgent[];
-      try { list = sdk ? await sdk.listAgents({ label: "fm.task", includeArchived: true }) : await coldLabelled(this.o.agentsDir!, "fm.task", this.o.exec, this.cfg.root); }
-      catch (e) { this.log(`listing agents by fm.task label failed: ${(e as Error).message}`); return false; }
+      try {
+        list = sdk
+          ? await sdk.listAgents({ label: "fm.task", includeArchived: true })
+          : await coldLabelled(this.o.agentsDir!, "fm.task", this.o.exec, this.cfg.root);
+      } catch (e) {
+        this.log(`listing agents by fm.task label failed: ${(e as Error).message}`);
+        return false;
+      }
       for (const a of list) {
         if (!a.serverId) continue;
         const now = { serverId: a.serverId, offline: !!a.hostOffline, seen: `${a.status}|${a.updatedAt}` };
@@ -598,17 +728,36 @@ export class Deck {
         this.remote.set(a.id, now);
       }
       const by = new Map<string, PortAgent[]>();
-      for (const a of list) { const t = a.labels["fm.task"]; if (t) by.set(t, [...(by.get(t) ?? []), a]); }
-      const key = JSON.stringify([...by].sort(([x], [y]) => x.localeCompare(y)).map(([t, as]) => [t, as.map((a) => [a.id, a.status, a.archived, a.createdAt, a.pendingPermissions, a.serverId, a.hostOffline?.since])]));
+      for (const a of list) {
+        const t = a.labels["fm.task"];
+        if (t) by.set(t, [...(by.get(t) ?? []), a]);
+      }
+      const key = JSON.stringify(
+        [...by]
+          .sort(([x], [y]) => x.localeCompare(y))
+          .map(([t, as]) => [t, as.map((a) => [a.id, a.status, a.archived, a.createdAt, a.pendingPermissions, a.serverId, a.hostOffline?.since])]),
+      );
       this.labeled = by;
       // only worth a second read when some live crew carries a relay label
       this.relayLive = null;
       if (list.some((a) => !a.archived && a.labels["canvas.relay"])) {
         // the relay target is a first mate here; crews listed on other hosts count as alive too
-        try { this.relayLive = new Set([...(await (sdk ?? this.ports.current()).listAgents({ local: true })), ...list.filter((a) => a.serverId)].map((a) => a.id)); }
-        catch (e) { this.log(`listing live agents for canvas.relay failed: ${(e as Error).message}`); }
+        try {
+          this.relayLive = new Set([...(await (sdk ?? this.ports.current()).listAgents({ local: true })), ...list.filter((a) => a.serverId)].map((a) => a.id));
+        } catch (e) {
+          this.log(`listing live agents for canvas.relay failed: ${(e as Error).message}`);
+        }
       }
-      const key2 = key + JSON.stringify(this.relayLive ? list.filter((a) => a.labels["canvas.relay"] && !this.relayLive!.has(a.labels["canvas.relay"])).map((a) => a.id).sort() : null);
+      const key2 =
+        key +
+        JSON.stringify(
+          this.relayLive
+            ? list
+                .filter((a) => a.labels["canvas.relay"] && !this.relayLive!.has(a.labels["canvas.relay"]))
+                .map((a) => a.id)
+                .sort()
+            : null,
+        );
       const changed = key2 !== this.labeledKey;
       this.labeledKey = key2;
       return changed;
@@ -630,7 +779,12 @@ export class Deck {
       out[t.id] = as.map((a) => {
         const to = a.labels["canvas.relay"];
         const started = this.turnStarts.get(a.id);
-        return { ...a, ...(to && this.relayLive && !a.archived && !this.relayLive.has(to) ? { relayGone: to } : {}), ...(started ? { turnStartedAt: started } : {}), ...(this.nudgedCrews.has(a.id) ? { nudged: true } : {}) };
+        return {
+          ...a,
+          ...(to && this.relayLive && !a.archived && !this.relayLive.has(to) ? { relayGone: to } : {}),
+          ...(started ? { turnStartedAt: started } : {}),
+          ...(this.nudgedCrews.has(a.id) ? { nudged: true } : {}),
+        };
       });
     }
     return out;
@@ -639,17 +793,25 @@ export class Deck {
   /** The enforcer's two verdicts the stage engine needs: the crews already reminded, and the tasks the first mate ignored. */
   setEnforcement(nudgedCrews: Iterable<string>, stalled: Record<string, { fp: string; why: string }>): void {
     const next = new Set(nudgedCrews);
-    const changed = next.size !== this.nudgedCrews.size || [...next].some((x) => !this.nudgedCrews.has(x)) || JSON.stringify(stalled) !== JSON.stringify(this.stalled);
+    const changed =
+      next.size !== this.nudgedCrews.size || [...next].some((x) => !this.nudgedCrews.has(x)) || JSON.stringify(stalled) !== JSON.stringify(this.stalled);
     this.nudgedCrews = next;
     this.stalled = stalled;
-    if (changed) { this.scheduleAll("enforcer", 0); this.scheduleStages(0); }
+    if (changed) {
+      this.scheduleAll("enforcer", 0);
+      this.scheduleStages(0);
+    }
   }
 
   /** Called with every snapshot after it is written (the enforcer reads it). */
-  onStages(fn: (s: Snapshot) => void): void { this.stagesListeners.push(fn); }
+  onStages(fn: (s: Snapshot) => void): void {
+    this.stagesListeners.push(fn);
+  }
 
   /** The latest snapshot in memory-free form: what is on disk (null before the first write). */
-  snapshot(): Snapshot | null { return this.cfg.root ? readSnapshot(this.cfg.root) : null; }
+  snapshot(): Snapshot | null {
+    return this.cfg.root ? readSnapshot(this.cfg.root) : null;
+  }
 
   scheduleStages(delayMs = DEBOUNCE_MS): void {
     if (this.stopped || !this.cfg.root) return;
@@ -666,7 +828,10 @@ export class Deck {
    * enforcer reads it too. Single-flight: a call during a run makes it go around once more.
    */
   publishStages(): Promise<void> {
-    if (this.stagesFlight) { this.stagesAgain = true; return this.stagesFlight; }
+    if (this.stagesFlight) {
+      this.stagesAgain = true;
+      return this.stagesFlight;
+    }
     this.stagesFlight = (async () => {
       try {
         do {
@@ -685,7 +850,11 @@ export class Deck {
     if (!root || this.stopped) return;
     const mtime = inputsMtimeMs(root); // read BEFORE the inputs: a write in between leaves the snapshot looking stale, never wrongly fresh
     let live: ReturnType<typeof loadLive>;
-    try { live = loadLive(root); } catch { return; } // an unreadable registry: keep the last snapshot (its mtime goes stale on its own)
+    try {
+      live = loadLive(root);
+    } catch {
+      return;
+    } // an unreadable registry: keep the last snapshot (its mtime goes stale on its own)
     await this.refreshLabeled();
     await this.refreshMerged(live.tasks);
     for (const t of live.tasks) t.merged = this.merged.has(t.id);
@@ -698,7 +867,12 @@ export class Deck {
       for (const r of readSnapshot(root)?.rows ?? []) if (r.owedSince) this.owed.set(r.id, { key: `${r.owner}|${r.fp}`, since: r.owedSince });
     }
     const rows: StageRow[] = live.tasks.map((t) => {
-      const st = stageOf(t, true, { now, labeled, canvas, comments: live.comments.get(t.project ?? "") ?? [], stalled: this.stalled }, (id) => this.agents.peek(id) ?? STALE_UNKNOWN);
+      const st = stageOf(
+        t,
+        true,
+        { now, labeled, canvas, comments: live.comments.get(t.project ?? "") ?? [], stalled: this.stalled },
+        (id) => this.agents.peek(id) ?? STALE_UNKNOWN,
+      );
       const key = `${st.owner}|${st.fp}`;
       const prev = this.owed.get(t.id);
       const owedSince = prev && prev.key === key ? prev.since : now.toISOString();
@@ -706,8 +880,19 @@ export class Deck {
       const sum = st.agentId ? canvas.summaries[st.agentId] : undefined;
       const host = labeled[t.id]?.find((a) => a.id === st.agentId)?.host;
       return {
-        id: t.id, project: t.project ?? null, state: t.state, stage: st.stage, group: st.group, agentId: st.agentId, flags: st.flags,
-        owner: st.owner, reason: st.reason, clears: st.clears, fp: st.fp, owedSince, ...(host ? { host } : {}),
+        id: t.id,
+        project: t.project ?? null,
+        state: t.state,
+        stage: st.stage,
+        group: st.group,
+        agentId: st.agentId,
+        flags: st.flags,
+        owner: st.owner,
+        reason: st.reason,
+        clears: st.clears,
+        fp: st.fp,
+        owedSince,
+        ...(host ? { host } : {}),
         ...(sum ? { canvas: { verdict: sum.verdict.label, bluf: sum.bluf.replace(/\s+/g, " ").slice(0, 80), asks: sum.openAsks.length } } : {}),
       };
     });
@@ -715,7 +900,13 @@ export class Deck {
     const owners = await this.ownersOf([...new Set(live.tasks.map((t) => t.project ?? ""))]);
     const snap: Snapshot = { version: 1, writtenAt: now.toISOString(), pid: process.pid, inputsMtimeMs: mtime, owners, rows };
     writeSnapshot(root, snap);
-    for (const fn of this.stagesListeners) { try { fn(snap); } catch (e) { this.log(`stages listener failed: ${e}`); } }
+    for (const fn of this.stagesListeners) {
+      try {
+        fn(snap);
+      } catch (e) {
+        this.log(`stages listener failed: ${e}`);
+      }
+    }
   }
 
   /** The owning first mate of each project (claim, else checkout claim; live only), cached for a few seconds. */
@@ -723,7 +914,11 @@ export class Deck {
     if (this.ownerCache && Date.now() - this.ownerCache.at < 5000 && projects.every((p) => p in this.ownerCache!.map)) return this.ownerCache.map;
     const map: Record<string, string | null> = {};
     for (const p of projects) {
-      try { map[p] = await ownerOf(this.ports, this.cfg.root, p || undefined); } catch { map[p] = null; }
+      try {
+        map[p] = await ownerOf(this.ports, this.cfg.root, p || undefined);
+      } catch {
+        map[p] = null;
+      }
     }
     this.ownerCache = { at: Date.now(), map };
     return map;
@@ -736,8 +931,15 @@ export class Deck {
     const next = new Set<string>();
     for (const t of tasks) {
       if (t.state !== "active" || !t.branch || !t.project) continue;
-      let repo = "", base = "main";
-      try { const cfg = JSON.parse(readFileSync(join(projectDir(this.cfg.root, t.project), "project.json"), "utf8")); repo = cfg.repo ?? ""; base = cfg.baseBranch ?? "main"; } catch { continue; }
+      let repo = "",
+        base = "main";
+      try {
+        const cfg = JSON.parse(readFileSync(join(projectDir(this.cfg.root, t.project), "project.json"), "utf8"));
+        repo = cfg.repo ?? "";
+        base = cfg.baseBranch ?? "main";
+      } catch {
+        continue;
+      }
       if (repo && (await branchMerged(repo, t.branch, base))) next.add(t.id);
     }
     const changed = next.size !== this.merged.size || [...next].some((x) => !this.merged.has(x));
@@ -768,7 +970,10 @@ export class Deck {
     if (extra) return { kind: "state", text: extra };
     const l = this.listener.get(project);
     if (session !== "ended" && l?.state === "active-elsewhere") {
-      return { kind: "unreachable", text: `Another process holds this page's Lavish listener, so comments may not be picked up (${l.detail || "unknown holder"}).` };
+      return {
+        kind: "unreachable",
+        text: `Another process holds this page's Lavish listener, so comments may not be picked up (${l.detail || "unknown holder"}).`,
+      };
     }
     if (session !== "ended" && l?.state === "error") {
       return { kind: "unreachable", text: `The plugin cannot poll this page for comments right now (${l.detail || "unknown error"}). Retrying.` };
@@ -781,7 +986,10 @@ export class Deck {
   async render(project: string): Promise<void> {
     if (this.pageHalted(project)) return; // bin/page stop: the files stay as they are until bin/page start
     const flight = this.rendering.get(project);
-    if (flight) { flight.again = true; return; }
+    if (flight) {
+      flight.again = true;
+      return;
+    }
     const state = { again: false };
     this.rendering.set(project, state);
     try {
@@ -822,20 +1030,34 @@ export class Deck {
    * briefly (the page is drawn when they arrive), and an offline host's not at all.
    */
   private async refreshViews(project: string, ids: string[], sdk: SdkPort): Promise<void> {
-    const here = this.agents.refresh(ids.filter((id) => !this.remote.has(id)), sdk);
+    const here = this.agents.refresh(
+      ids.filter((id) => !this.remote.has(id)),
+      sdk,
+    );
     const far = ids.filter((id) => this.remote.get(id)?.offline === false && !this.farViews.has(id));
     if (far.length) {
       for (const id of far) this.farViews.add(id);
       let late = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const there = this.agents.refresh(far, sdk).then(() => {
-        for (const id of far) this.farViews.delete(id);
-        if (!late || this.stopped) return;
-        const model = this.load(project);
-        if (model && this.viewsKey(project, this.trackedAgents(project, model)) !== this.usedViews.get(project)) this.writePage(project, model);
-        this.scheduleStages();
-      }).catch((e) => this.log(`render ${project} failed: ${e}`));
-      await Promise.race([there, new Promise<void>((resolve) => { timer = setTimeout(() => { late = true; resolve(); }, REMOTE_VIEW_PATIENCE_MS); })]);
+      const there = this.agents
+        .refresh(far, sdk)
+        .then(() => {
+          for (const id of far) this.farViews.delete(id);
+          if (!late || this.stopped) return;
+          const model = this.load(project);
+          if (model && this.viewsKey(project, this.trackedAgents(project, model)) !== this.usedViews.get(project)) this.writePage(project, model);
+          this.scheduleStages();
+        })
+        .catch((e) => this.log(`render ${project} failed: ${e}`));
+      await Promise.race([
+        there,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
+            late = true;
+            resolve();
+          }, REMOTE_VIEW_PATIENCE_MS);
+        }),
+      ]);
       clearTimeout(timer);
     }
     await here;
@@ -864,18 +1086,31 @@ export class Deck {
       if (!existsSync(dir)) return;
       for (const f of readdirSync(dir)) if (/^b\..*\.js$/.test(f)) unlinkSync(join(dir, f));
       if (!readdirSync(dir).length) rmdirSync(dir);
-    } catch (e) { this.log(`old page files of ${project}: ${e}`); }
+    } catch (e) {
+      this.log(`old page files of ${project}: ${e}`);
+    }
   }
 
   /** Has `bin/page stop` stopped this page? Remembers it, so the resume is noticed. */
   private pageHalted(project: string): boolean {
-    if (readPageJson(pageJsonPath(this.cfg.root, project)).session === "stopped") { this.haltedPages.add(project); return true; }
+    if (readPageJson(pageJsonPath(this.cfg.root, project)).session === "stopped") {
+      this.haltedPages.add(project);
+      return true;
+    }
     return false;
   }
 
   private viewsKey(project: string, ids: string[]): string {
     const model = this.lastGood.get(project);
-    return JSON.stringify([ids.map((id) => this.agents.peek(id) ?? null), model ? Object.entries(this.labeledFor(model)).map(([t, as]) => [t, as.map((a) => [a.id, a.status, a.archived, a.pendingPermissions, a.relayGone, a.turnStartedAt, a.nudged, a.hostOffline?.since])]) : null]);
+    return JSON.stringify([
+      ids.map((id) => this.agents.peek(id) ?? null),
+      model
+        ? Object.entries(this.labeledFor(model)).map(([t, as]) => [
+            t,
+            as.map((a) => [a.id, a.status, a.archived, a.pendingPermissions, a.relayGone, a.turnStartedAt, a.nudged, a.hostOffline?.since]),
+          ])
+        : null,
+    ]);
   }
 
   /**
@@ -897,7 +1132,9 @@ export class Deck {
         const good = this.lastGood.get(project);
         // no last good view (plugin just started): show the page without tasks; the banner says why
         // (comments, sections and the title are read fresh: only the task list is held back)
-        model = good ? { ...good, title: m.title, page: m.page, sections: m.sections, sectionTitles: m.sectionTitles, comments: m.comments, fleetError: m.fleetError } : m;
+        model = good
+          ? { ...good, title: m.title, page: m.page, sections: m.sections, sectionTitles: m.sectionTitles, comments: m.comments, fleetError: m.fleetError }
+          : m;
       }
     } catch (e) {
       problem = (e as Error).message;
@@ -911,8 +1148,13 @@ export class Deck {
 
   private setLoadError(project: string, problem: string | null): void {
     if ((this.loadErrors.get(project) ?? null) === problem) return;
-    if (problem) { this.loadErrors.set(project, problem); this.log(`PROBLEM: cannot read ${project}'s state: ${problem}; showing the last good view`); }
-    else { this.loadErrors.delete(project); this.log(`${project}: state files readable again`); }
+    if (problem) {
+      this.loadErrors.set(project, problem);
+      this.log(`PROBLEM: cannot read ${project}'s state: ${problem}; showing the last good view`);
+    } else {
+      this.loadErrors.delete(project);
+      this.log(`${project}: state files readable again`);
+    }
     if (existsSync(join(projectDir(this.cfg.root, project), "project.json"))) patchPageJson(pageJsonPath(this.cfg.root, project), { loadError: problem });
   }
 
@@ -937,13 +1179,25 @@ export class Deck {
   private pageSignature(target: string): string {
     try {
       const fd = openSync(target, "r");
-      try { const b = Buffer.alloc(256); return pageSigOf(b.subarray(0, readSync(fd, b, 0, 256, 0)).toString("utf8")); } finally { closeSync(fd); }
-    } catch { return ""; }
+      try {
+        const b = Buffer.alloc(256);
+        return pageSigOf(b.subarray(0, readSync(fd, b, 0, 256, 0)).toString("utf8"));
+      } finally {
+        closeSync(fd);
+      }
+    } catch {
+      return "";
+    }
   }
 
   /** Cheap identity of the page on disk (mtime + size); "" when it is missing. */
   private pageStamp(target: string): string {
-    try { const st = statSync(target); return `${st.mtimeMs}:${st.size}`; } catch { return ""; }
+    try {
+      const st = statSync(target);
+      return `${st.mtimeMs}:${st.size}`;
+    } catch {
+      return "";
+    }
   }
 
   private readonly startedAt = Date.now();
@@ -967,18 +1221,37 @@ export class Deck {
     const canvas = this.canvas.data(ids);
     const stages = () => stagesOf(model, views, { now, labeled: this.labeledFor(model), canvas, stalled: this.stalled });
     if (this.push && pj.session !== "stopped" && this.sawAll(project, ids)) {
-      try { this.push.see(project, projectDir(this.cfg.root, project), { partial: canvas.status === "down" && ids.length > 0, tasks: needsList(model.tasks, stages(), canvas) }, pj.lavishUrl); }
-      catch (e) { this.log(`web push failed for ${project}: ${(e as Error).message}`); } // the page is rendered regardless
+      try {
+        this.push.see(
+          project,
+          projectDir(this.cfg.root, project),
+          { partial: canvas.status === "down" && ids.length > 0, tasks: needsList(model.tasks, stages(), canvas) },
+          pj.lavishUrl,
+        );
+      } catch (e) {
+        this.log(`web push failed for ${project}: ${(e as Error).message}`);
+      } // the page is rendered regardless
     }
     const r = renderProject(model, views, {
-      now, tickSeconds: 1, refreshSeconds: Math.round((this.o.tickMs ?? TICK_MS) / 1000), paseoAgentUrl: this.agentUrl, paseoAppUrl: this.appUrl, banner,
-      feed: this.feedFor(project, pj), notifyUrl: this.notifyUrl(pj), labeled: this.labeledFor(model), canvas, stalled: this.stalled,
+      now,
+      tickSeconds: 1,
+      refreshSeconds: Math.round((this.o.tickMs ?? TICK_MS) / 1000),
+      paseoAgentUrl: this.agentUrl,
+      paseoAppUrl: this.appUrl,
+      banner,
+      feed: this.feedFor(project, pj),
+      notifyUrl: this.notifyUrl(pj),
+      labeled: this.labeledFor(model),
+      canvas,
+      stalled: this.stalled,
     });
     // first render of a page that has never stored what the captain saw: seed it, so turning this on does not light every page
     // pictures are links to the deck's web server (or, with no server, the bytes inline)
-    const adir = assetDir(this.cfg.root), abase = this.marksBase(pj);
+    const adir = assetDir(this.cfg.root),
+      abase = this.marksBase(pj);
     r.page = resolveAssets(r.page, abase, adir);
-    if (!model.seen && !readUi(this.cfg.root, project).s) updateUi(this.cfg.root, project, { o: {}, r: {}, s: { at: now.toISOString(), keys: r.attention.keys } });
+    if (!model.seen && !readUi(this.cfg.root, project).s)
+      updateUi(this.cfg.root, project, { o: {}, r: {}, s: { at: now.toISOString(), keys: r.attention.keys } });
     let rewrote = false;
     // Lavish reloads the page frame whenever this file changes, so it is written only when the frame really changed: a plugin
     // restart finds the signature it would write already on disk and leaves the file (and every open tab) alone. Also
@@ -1021,7 +1294,10 @@ export class Deck {
 
   /** One at a time; a call that arrives mid-run makes it go around once more. */
   reconcilePollers(): Promise<void> {
-    if (this.reconFlight) { this.reconAgain = true; return this.reconFlight; }
+    if (this.reconFlight) {
+      this.reconAgain = true;
+      return this.reconFlight;
+    }
     this.reconFlight = (async () => {
       try {
         do {
@@ -1052,7 +1328,12 @@ export class Deck {
       this.stamp(p);
     }
     // a removed project's poll must not keep holding the Lavish listener
-    for (const p of [...this.pollers.keys()]) if (!projects.includes(p)) { killEntry(this.pollers.get(p)!); this.pollers.delete(p); this.listener.delete(p); }
+    for (const p of [...this.pollers.keys()])
+      if (!projects.includes(p)) {
+        killEntry(this.pollers.get(p)!);
+        this.pollers.delete(p);
+        this.listener.delete(p);
+      }
   }
 
   private async startPoller(project: string): Promise<void> {
@@ -1077,7 +1358,13 @@ export class Deck {
     // The CLI is only needed as the fallback (or when forced), so a missing lavish-axi is no longer fatal for the page.
     const cliBin = async (): Promise<string> => (this.lavishBin ??= await resolveLavishBin(this.cfg.lavishBin));
     if (force === "cli") {
-      try { await cliBin(); } catch (e) { this.log(`${e}`); this.setListener(project, "error", String(e instanceof Error ? e.message : e)); return; }
+      try {
+        await cliBin();
+      } catch (e) {
+        this.log(`${e}`);
+        this.setListener(project, "error", String(e instanceof Error ? e.message : e));
+        return;
+      }
     }
     if (this.stopped || this.pollers.has(project)) return;
     const env = lavishEnv({ LAVISH_AXI_PORT: this.cfg.lavishPort, LAVISH_AXI_STATE_DIR: this.cfg.lavishStateDir });
@@ -1085,7 +1372,9 @@ export class Deck {
     const listening = (alive: () => boolean) => {
       // A poll that is still waiting after a moment holds the Lavish listener (an unavailable listener or any
       // other error answers within ~200 ms), so the listener is fine even if this poll blocks for minutes.
-      const t = setTimeout(() => { if (alive()) this.setListener(project, "ok", ""); }, LISTENER_OK_AFTER_MS);
+      const t = setTimeout(() => {
+        if (alive()) this.setListener(project, "ok", "");
+      }, LISTENER_OK_AFTER_MS);
       t.unref?.();
       return t;
     };
@@ -1094,7 +1383,11 @@ export class Deck {
       const t = listening(() => entry.http > 0 && !entry.ac.signal.aborted);
       try {
         return await httpPoll(page, { port: this.cfg.lavishPort ?? process.env.LAVISH_AXI_PORT ?? 4387, signal: entry.ac.signal });
-      } finally { clearTimeout(t); entry.http--; entry.lastEnd = Date.now(); }
+      } finally {
+        clearTimeout(t);
+        entry.http--;
+        entry.lastEnd = Date.now();
+      }
     };
     const runCli = async (): Promise<PollRun> => {
       const bin = await cliBin();
@@ -1118,7 +1411,10 @@ export class Deck {
     entry.poller = new PagePoller({
       run: () => source.run(),
       decode: (out) => source.decode(out),
-      onBatch: (prompts) => { const fresh = this.dropRepeats(project, prompts); if (fresh.length) this.ingest(project, fresh); },
+      onBatch: (prompts) => {
+        const fresh = this.dropRepeats(project, prompts);
+        if (fresh.length) this.ingest(project, fresh);
+      },
       onEnded: () => {
         this.listener.set(project, { state: "ok", detail: "" });
         patchPageJson(pageJsonPath(root, project), { session: "ended", listener: "ok", listenerDetail: null });
@@ -1152,10 +1448,17 @@ export class Deck {
   private dropRepeats(project: string, prompts: Prompt[]): Prompt[] {
     const key = (p: any) => JSON.stringify([p.prompt ?? "", p.selector ?? "", p.uid ?? "", p.text ?? ""]);
     const since = Date.now() - REPEAT_WINDOW_MS;
-    const recent = new Set(readInbox(inboxPath(this.cfg.root, project)).filter((e) => Date.parse(e.at) >= since).map((e) => key(e.prompt)));
+    const recent = new Set(
+      readInbox(inboxPath(this.cfg.root, project))
+        .filter((e) => Date.parse(e.at) >= since)
+        .map((e) => key(e.prompt)),
+    );
     const out: Prompt[] = [];
     for (const p of prompts) {
-      if (recent.has(key(p))) { this.log(`${project}: dropped a repeated delivery of "${String(p.prompt).slice(0, 40)}"`); continue; }
+      if (recent.has(key(p))) {
+        this.log(`${project}: dropped a repeated delivery of "${String(p.prompt).slice(0, 40)}"`);
+        continue;
+      }
       out.push(p);
     }
     return out;
@@ -1167,8 +1470,8 @@ export class Deck {
     if (model) known = { tasks: [...model.tasks, ...model.archive].map((t) => t.id), sections: model.sections.map((s) => s.name), agents: this.agentTasks() };
     // a click is checked against the ask as it is NOW: the ask must still be open and the option one of its own
     const lookup: AskLookup = (task, ask) => {
-      if (ask.startsWith("c-")) { // a question on the crew's canvas: its live text and option values
-        const t = model?.tasks.find((x) => x.id === task);
+      if (ask.startsWith("c-")) {
+        // a question on the crew's canvas: its live text and option values
         const aid = currentAgent(this.labeled.get(task) ?? [])?.id;
         const c = aid ? this.canvas.summary(aid)?.openAsks.find((x) => x.id === ask.slice(2)) : undefined;
         return c && { text: c.question, options: c.options.map((o) => o.value) };
@@ -1176,13 +1479,18 @@ export class Deck {
       const a = model?.tasks.find((t) => t.id === task)?.asks.find((x) => x.id === ask);
       return a && { text: a.text, options: a.options };
     };
-    const entries = newEntries(project, prompts as any, known, new Date(), lookup, join(projectDir(this.cfg.root, project), "attachments")).map((e) => planEntry(e, this.lane));
+    const entries = newEntries(project, prompts as any, known, new Date(), lookup, join(projectDir(this.cfg.root, project), "attachments")).map((e) =>
+      planEntry(e, this.lane),
+    );
     // Inbox first: if anything below fails, the comments are on disk and get retried at the next start.
     const file = inboxPath(this.cfg.root, project);
     appendInbox(file, entries);
     this.log(`${project}: ${entries.length} comment(s) -> inbox${entries.some((e) => e.stale) ? " (some are stale option clicks)" : ""}`);
     this.scheduleRender(project, INSTANT_MS, "comment");
-    const late = setTimeout(() => { this.late.delete(late); this.scheduleRender(project, 0, "late"); }, LATE_MS);
+    const late = setTimeout(() => {
+      this.late.delete(late);
+      this.scheduleRender(project, 0, "late");
+    }, LATE_MS);
     late.unref?.();
     this.late.add(late);
     // Look the first mate up now, while the batch window is open, so the send itself is one CLI call.
@@ -1200,13 +1508,23 @@ export class Deck {
     const r = await deliverToCrew(e, this.lane);
     const file = inboxPath(this.cfg.root, project);
     if (r.ok) {
-      updateInbox(file, (x) => { if (x.id === e.id) { x.delivered = true; x.answered = true; } });
+      updateInbox(file, (x) => {
+        if (x.id === e.id) {
+          x.delivered = true;
+          x.answered = true;
+        }
+      });
       this.log(`${project}: ${e.id} went straight to the crew`);
       this.scheduleRender(project, INSTANT_MS, "delivered");
       return;
     }
     this.log(`${project}: ${e.id} could not go to the crew (${r.why}); the first mate gets it`);
-    updateInbox(file, (x) => { if (x.id === e.id) { delete x.route; x.routeNote = r.why; } });
+    updateInbox(file, (x) => {
+      if (x.id === e.id) {
+        delete x.route;
+        x.routeNote = r.why;
+      }
+    });
     const { route: _r, ...rest } = e;
     this.relay.enqueue(project, [{ ...rest, routeNote: r.why }]);
     this.scheduleRender(project, INSTANT_MS, "comment");
@@ -1219,7 +1537,8 @@ export class Deck {
   private onQueue(project: string, _queued: number, failing: boolean): void {
     const n = this.undelivered(project);
     const was = this.failing.get(project) ?? 0;
-    if (failing) this.failing.set(project, n); else this.failing.delete(project);
+    if (failing) this.failing.set(project, n);
+    else this.failing.delete(project);
     const pj = readPageJson(pageJsonPath(this.cfg.root, project));
     patchPageJson(pageJsonPath(this.cfg.root, project), { undelivered: n, banner: this.bannerFor(project, pj.session)?.text ?? null });
     if (failing || was) this.scheduleRender(project, 0);
@@ -1227,7 +1546,9 @@ export class Deck {
 
   private markDelivered(project: string, ids: string[], at: string): void {
     const set = new Set(ids);
-    updateInbox(inboxPath(this.cfg.root, project), (e) => { if (set.has(e.id)) e.delivered = true; });
+    updateInbox(inboxPath(this.cfg.root, project), (e) => {
+      if (set.has(e.id)) e.delivered = true;
+    });
     patchPageJson(pageJsonPath(this.cfg.root, project), { lastDelivery: at, undelivered: this.undelivered(project) });
     this.log(`${project}: delivered ${ids.length} comment(s)`);
     this.scheduleRender(project, INSTANT_MS, "delivered");
@@ -1250,7 +1571,7 @@ export class Deck {
     if (!t) return undefined;
     // the crew's open canvas questions that no registry ask mirrors (those are listed above as registry asks)
     const aid = currentAgent(this.labeled.get(t.id) ?? [])?.id;
-    const canvasAsks = (aid ? this.canvas.summary(aid)?.openAsks ?? [] : [])
+    const canvasAsks = (aid ? (this.canvas.summary(aid)?.openAsks ?? []) : [])
       .filter((a) => !t.asks.some((x) => x.ref?.block === a.id))
       .map((a) => ({ id: a.id, text: a.question }));
     return { title: plainTitle(t), asks: t.asks.map((a) => ({ id: a.id, text: a.text })), ...(canvasAsks.length ? { canvasAsks } : {}) };
@@ -1277,7 +1598,13 @@ export class Deck {
   private async afterSend(project: string, entries: InboxEntry[], agentId: string): Promise<void> {
     const pj = readPageJson(pageJsonPath(this.cfg.root, project));
     const rowId = `pc-${entries[0].id}`;
-    const data: CommentRowData = { project, pageUrl: pj.lavishUrl, at: entries[0].at, comments: entries.map((e) => ({ target: e.target, text: e.text })), replied: false };
+    const data: CommentRowData = {
+      project,
+      pageUrl: pj.lavishUrl,
+      at: entries[0].at,
+      comments: entries.map((e) => ({ target: e.target, text: e.text })),
+      replied: false,
+    };
     await this.appendRow(agentId, rowId, data);
     this.openRows.set(rowId, { project, agentId, ids: entries.map((e) => e.id), data });
     this.persistRows(project);
@@ -1299,13 +1626,23 @@ export class Deck {
       this.openRows.delete(rowId);
       changed = true;
       let data = r.data;
-      if (!data) { // the row was read back from page.json after a reload: rebuild its content from the inbox
+      if (!data) {
+        // the row was read back from page.json after a reload: rebuild its content from the inbox
         const es = r.ids.map((id) => inbox.find((e) => e.id === id)).filter((e): e is InboxEntry => !!e);
         if (!es.length) continue;
-        data = { project, pageUrl: readPageJson(pageJsonPath(this.cfg.root, project)).lavishUrl, at: es[0].at, comments: es.map((e) => ({ target: e.target, text: e.text })), replied: false };
+        data = {
+          project,
+          pageUrl: readPageJson(pageJsonPath(this.cfg.root, project)).lavishUrl,
+          at: es[0].at,
+          comments: es.map((e) => ({ target: e.target, text: e.text })),
+          replied: false,
+        };
       }
-      try { await this.appendRow(r.agentId, rowId, { ...data, replied: true }); }
-      catch (e) { this.log(`timeline row ${rowId} replied-update failed: ${e}`); }
+      try {
+        await this.appendRow(r.agentId, rowId, { ...data, replied: true });
+      } catch (e) {
+        this.log(`timeline row ${rowId} replied-update failed: ${e}`);
+      }
     }
     if (changed) this.persistRows(project);
   }
@@ -1322,7 +1659,9 @@ export class Deck {
     const hit = this.fmCache.get(key);
     if (hit && Date.now() - hit.at < 10_000) return hit.id;
     let id: string | null = null;
-    try { id = (await resolveFirstMate(this.ports.current(), this.cfg.firstmateLabel, this.cfg.root, (m) => this.log(m), project))?.id ?? null; } catch {}
+    try {
+      id = (await resolveFirstMate(this.ports.current(), this.cfg.firstmateLabel, this.cfg.root, (m) => this.log(m), project))?.id ?? null;
+    } catch {}
     this.fmCache.set(key, { at: Date.now(), id });
     return id;
   }
@@ -1335,12 +1674,27 @@ export class Deck {
       const model = this.load(p);
       if (!model) continue;
       let repo: string | null = null;
-      try { repo = JSON.parse(readFileSync(join(projectDir(this.cfg.root, p), "project.json"), "utf8")).repo ?? null; } catch {}
+      try {
+        repo = JSON.parse(readFileSync(join(projectDir(this.cfg.root, p), "project.json"), "utf8")).repo ?? null;
+      } catch {}
       const pj = readPageJson(pageJsonPath(this.cfg.root, p));
       const archived = model.archive.filter((a) => !model.tasks.some((t) => t.id === a.id));
-      const counts = { needsYou: 0, withFirstMate: 0, running: 0, blocked: 0, next: 0, parked: 0, done: archived.filter((a) => a.state !== "failed").length, failed: archived.filter((a) => a.state === "failed").length };
+      const counts = {
+        needsYou: 0,
+        withFirstMate: 0,
+        running: 0,
+        blocked: 0,
+        next: 0,
+        parked: 0,
+        done: archived.filter((a) => a.state !== "failed").length,
+        failed: archived.filter((a) => a.state === "failed").length,
+      };
       await this.refreshLabeled();
-      const views = Object.fromEntries(this.trackedAgents(p, model).map((id) => [id, this.agents.peek(id)]).filter(([, v]) => v)) as Record<string, AgentView>;
+      const views = Object.fromEntries(
+        this.trackedAgents(p, model)
+          .map((id) => [id, this.agents.peek(id)])
+          .filter(([, v]) => v),
+      ) as Record<string, AgentView>;
       const tracked = this.trackedAgents(p, model);
       this.canvas.want(p, tracked);
       const canvas = this.canvas.data(tracked);
@@ -1352,8 +1706,17 @@ export class Deck {
         const g = st.group;
         if (g === "you") {
           counts.needsYou++;
-          if (t.asks.length) for (const a of t.asks.filter((a) => !a.repliedAt)) needsYou.push({ taskId: t.id, askId: a.id, taskTitle: plainTitle(t), text: a.text, since: a.since ?? "" });
-          else needsYou.push({ taskId: t.id, askId: null, taskTitle: plainTitle(t), text: st.stage.endsWith("first mate stalled") ? st.reason : canvasQuestion(canvas, st.agentId) || t.notes || "Needs your call", since: "" });
+          if (t.asks.length)
+            for (const a of t.asks.filter((a) => !a.repliedAt))
+              needsYou.push({ taskId: t.id, askId: a.id, taskTitle: plainTitle(t), text: a.text, since: a.since ?? "" });
+          else
+            needsYou.push({
+              taskId: t.id,
+              askId: null,
+              taskTitle: plainTitle(t),
+              text: st.stage.endsWith("first mate stalled") ? st.reason : canvasQuestion(canvas, st.agentId) || t.notes || "Needs your call",
+              since: "",
+            });
         } else if (g === "fm") {
           counts.withFirstMate++; // the next move is the first mate's, so it does not count as needing the captain
         } else if (g === "running") {
@@ -1363,24 +1726,35 @@ export class Deck {
           const crew = this.labeled.get(t.id)?.find((a) => a.id === aid);
           const away = crew?.hostOffline;
           running.push({
-            taskId: t.id, taskTitle: plainTitle(t), agentId: aid ?? null,
-            agentStatus: away ? "unknown" : aid ? (this.agents.status(aid)) : st.stage.toLowerCase(),
-            current: away ? offlineText(away, new Date()) : v ? (v.recent[v.recent.length - 1] ?? v.final ?? "") : "", startedAt: v?.createdAt ?? null,
+            taskId: t.id,
+            taskTitle: plainTitle(t),
+            agentId: aid ?? null,
+            agentStatus: away ? "unknown" : aid ? this.agents.status(aid) : st.stage.toLowerCase(),
+            current: away ? offlineText(away, new Date()) : v ? (v.recent[v.recent.length - 1] ?? v.final ?? "") : "",
+            startedAt: v?.createdAt ?? null,
             ...(crew?.host ? { host: crew.host } : {}),
           });
-        } else if (g === "done") { if (st.failed) counts.failed++; else counts.done++; }
-        else if (g === "parked") counts.parked++;
+        } else if (g === "done") {
+          if (st.failed) counts.failed++;
+          else counts.done++;
+        } else if (g === "parked") counts.parked++;
         else if (g === "blocked") counts.blocked++;
         else counts.next++;
       }
       const banner = this.bannerFor(p, pj.session);
       out.push({
-        project: p, title: model.title, repo, pageUrl: pj.lavishUrl, session: pj.session,
-        needsYou, running, counts, undelivered: this.undelivered(p),
+        project: p,
+        title: model.title,
+        repo,
+        pageUrl: pj.lavishUrl,
+        session: pj.session,
+        needsYou,
+        running,
+        counts,
+        undelivered: this.undelivered(p),
         banner: banner && banner.kind !== "ended" ? banner.text : null,
       });
     }
     return { projects: out, firstmateAgentId, problem: this.rootProblem };
   }
 }
-

@@ -15,7 +15,8 @@ import type { CanvasData } from "../server/canvas-port.ts";
 const NOW = new Date("2026-10-24T12:00:00Z");
 const a = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 const blufOf = (bluf: string, full = false) => /<div class="cv-bluf">([\s\S]*?)<\/div>/.exec(canvasFragment(summary("a", { bluf }), undefined, full))![1];
-const strip = (asked: string, did: string) => draw.fdRecap(recapStrip({ id: "t1" } as any, "you", { asked, did }, Date.parse("2026-10-24T11:30:00Z"), [], NOW).strip);
+const strip = (asked: string, did: string) =>
+  draw.fdRecap(recapStrip({ id: "t1" } as any, "you", { asked, did }, Date.parse("2026-10-24T11:30:00Z"), [], NOW).strip);
 const values = (html: string) => [...html.matchAll(/<span class="rc-v" title="([^"]*)">([\s\S]*?)<\/span>/g)].map((m) => ({ title: m[1], html: m[2] }));
 
 test("BLUF: a link becomes an anchor that opens in a new tab", () => {
@@ -24,8 +25,10 @@ test("BLUF: a link becomes an anchor that opens in a new tab", () => {
 });
 
 test("BLUF: two links in one line", () => {
-  assert.equal(blufOf("Two PRs: [one](https://x.test/1) and [two](https://x.test/2?a=1&b=2)."),
-    `Two PRs: ${a("https://x.test/1", "one")} and ${a("https://x.test/2?a=1&amp;b=2", "two")}.`);
+  assert.equal(
+    blufOf("Two PRs: [one](https://x.test/1) and [two](https://x.test/2?a=1&b=2)."),
+    `Two PRs: ${a("https://x.test/1", "one")} and ${a("https://x.test/2?a=1&amp;b=2", "two")}.`,
+  );
 });
 
 test("BLUF: anything but http(s) stays the text it was", () => {
@@ -34,8 +37,10 @@ test("BLUF: anything but http(s) stays the text it was", () => {
 });
 
 test("BLUF: HTML stays text, in the line, in a link's text and in its url", () => {
-  assert.equal(blufOf("<script>alert(1)</script> [<img src=x>](https://x.test/a)"),
-    `&lt;script&gt;alert(1)&lt;/script&gt; ${a("https://x.test/a", "&lt;img src=x&gt;")}`);
+  assert.equal(
+    blufOf("<script>alert(1)</script> [<img src=x>](https://x.test/a)"),
+    `&lt;script&gt;alert(1)&lt;/script&gt; ${a("https://x.test/a", "&lt;img src=x&gt;")}`,
+  );
   for (const bad of [`[x](https://x.test/"onmouseover="alert`, `[x](https://x.test/'a`, "[x](https://x.test/<b>", "[x](https://x.test/\u0001"]) {
     assert.ok(!blufOf(`${bad})`).includes("<a "), bad);
   }
@@ -93,10 +98,13 @@ const T = { id: "t1", intent: "x", title: "Build", state: "active", since: "2026
 const OPTS = { now: NOW, paseoAgentUrl: (id: string) => `http://paseo.test/agent/${id}`, tickSeconds: 20 };
 
 test("a done card: the saved canvas's BLUF and its recap strip show links", () => {
-  const model = project({ ...T, state: "done" }, {
-    "canvas.final.html": `<!doctype html>\n<html><head><style>\n.acv .lede{margin:0}\n</style></head><body>\n<div class="cv-snap acv"><div class="acv">${LEDE}${OTHER}</div></div>\n</body></html>\n`,
-    "canvas.final.tsx": `<Canvas title="x" status="done"><Bluf>b</Bluf><Markdown id="recap">**You asked:** see [it](https://x.test/it) **I did:** opened [PR](https://x.test/pr)</Markdown></Canvas>`,
-  });
+  const model = project(
+    { ...T, state: "done" },
+    {
+      "canvas.final.html": `<!doctype html>\n<html><head><style>\n.acv .lede{margin:0}\n</style></head><body>\n<div class="cv-snap acv"><div class="acv">${LEDE}${OTHER}</div></div>\n</body></html>\n`,
+      "canvas.final.tsx": `<Canvas title="x" status="done"><Bluf>b</Bluf><Markdown id="recap">**You asked:** see [it](https://x.test/it) **I did:** opened [PR](https://x.test/pr)</Markdown></Canvas>`,
+    },
+  );
   const empty: CanvasData = { status: "ok", css: "", summaries: {}, cards: {} };
   const html = drawn(renderProject(model, {}, { ...OPTS, canvas: empty }));
   assert.ok(html.includes(LINKED + OTHER), html);

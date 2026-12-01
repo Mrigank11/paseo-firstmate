@@ -210,17 +210,26 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
   let syncChain: Promise<unknown> = Promise.resolve();
   /** "serverId/agentId" -> cancel: crews that closed while working, waiting out their grace. */
   const closing = new Map<string, () => void>();
-  const forgetClose = (key: string): void => { closing.get(key)?.(); closing.delete(key); };
+  const forgetClose = (key: string): void => {
+    closing.get(key)?.();
+    closing.delete(key);
+  };
   /** A close that cannot be confirmed now (host away, plugin stopping) is judged again when the crew is next seen. */
   const unsettle = (key: string): void => {
     forgetClose(key);
     const slash = key.indexOf("/");
     const k = known.get(key.slice(0, slash))?.get(key.slice(slash + 1));
-    if (k) { k.closed = false; k.seen = "running"; }
+    if (k) {
+      k.closed = false;
+      k.seen = "running";
+    }
   };
 
   const enqueue = (serverId: string, fn: () => Promise<void>): void => {
-    const run = (chains.get(serverId) ?? Promise.resolve()).then(fn).catch((e) => o.log(`remote events (${serverId}): ${(e as Error)?.stack ?? e}`)).then(save);
+    const run = (chains.get(serverId) ?? Promise.resolve())
+      .then(fn)
+      .catch((e) => o.log(`remote events (${serverId}): ${(e as Error)?.stack ?? e}`))
+      .then(save);
     chains.set(serverId, run);
   };
 
@@ -248,14 +257,27 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
     }
     const body = JSON.stringify(hosts);
     if (body === saved) return;
-    try { o.store.save({ version: 1, hosts }); saved = body; }
-    catch (e) { o.log(`remote events: could not save state: ${(e as Error).message}`); }
+    try {
+      o.store.save({ version: 1, hosts });
+      saved = body;
+    } catch (e) {
+      o.log(`remote events: could not save state: ${(e as Error).message}`);
+    }
   };
 
   const timed = <T>(p: Promise<T>, what: string): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       const cancel = schedule(() => reject(new Error(`${what} timed out after ${callTimeoutMs} ms`)), callTimeoutMs);
-      p.then((v) => { cancel(); resolve(v); }, (e) => { cancel(); reject(e); });
+      p.then(
+        (v) => {
+          cancel();
+          resolve(v);
+        },
+        (e) => {
+          cancel();
+          reject(e);
+        },
+      );
     });
 
   const live = (c: Conn) => !stopped && conns.get(c.serverId) === c;
@@ -263,27 +285,39 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
   // ---------- connections ----------
 
   const sync = (): void => {
-    syncChain = syncChain.then(async () => {
-      if (stopped) return;
-      if (!load()) {
-        cancelWait?.();
-        cancelWait = schedule(() => { cancelWait = null; sync(); }, retryMs);
-        return;
-      }
-      const clients = await o.hosts.clients().catch((e) => { o.log(`remote events: host list failed: ${e}`); return null; });
-      if (!clients || stopped) return;
-      const online = new Map(clients.map((c) => [c.serverId, c]));
-      // a host that went offline: what closed on it just before says nothing yet (quitting Paseo closes every agent first)
-      for (const key of [...closing.keys()]) if (!online.has(key.slice(0, key.indexOf("/")))) unsettle(key);
-      save();
-      for (const [id, c] of conns) if (!online.has(id)) { o.log(`remote events: host ${c.label} offline, subscription dropped`); disconnect(c); }
-      for (const c of clients) {
-        const cur = conns.get(c.serverId);
-        if (cur && (cur.api === c.api || cur.cancelRetry)) continue; // a pending retry keeps its backoff
-        if (cur) disconnect(cur);
-        connect(c);
-      }
-    }).catch((e) => o.log(`remote events: sync failed: ${e}`));
+    syncChain = syncChain
+      .then(async () => {
+        if (stopped) return;
+        if (!load()) {
+          cancelWait?.();
+          cancelWait = schedule(() => {
+            cancelWait = null;
+            sync();
+          }, retryMs);
+          return;
+        }
+        const clients = await o.hosts.clients().catch((e) => {
+          o.log(`remote events: host list failed: ${e}`);
+          return null;
+        });
+        if (!clients || stopped) return;
+        const online = new Map(clients.map((c) => [c.serverId, c]));
+        // a host that went offline: what closed on it just before says nothing yet (quitting Paseo closes every agent first)
+        for (const key of [...closing.keys()]) if (!online.has(key.slice(0, key.indexOf("/")))) unsettle(key);
+        save();
+        for (const [id, c] of conns)
+          if (!online.has(id)) {
+            o.log(`remote events: host ${c.label} offline, subscription dropped`);
+            disconnect(c);
+          }
+        for (const c of clients) {
+          const cur = conns.get(c.serverId);
+          if (cur && (cur.api === c.api || cur.cancelRetry)) continue; // a pending retry keeps its backoff
+          if (cur) disconnect(cur);
+          connect(c);
+        }
+      })
+      .catch((e) => o.log(`remote events: sync failed: ${e}`));
   };
 
   const release = (c: Conn): void => {
@@ -305,7 +339,11 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
     if (conns.get(c.serverId) === c) conns.delete(c.serverId);
   };
 
-  const query = (extra: object = {}, cursor?: string) => ({ filter: { includeBackground: true }, page: { limit: LIST_LIMIT, ...(cursor ? { cursor } : {}) }, ...extra });
+  const query = (extra: object = {}, cursor?: string) => ({
+    filter: { includeBackground: true },
+    page: { limit: LIST_LIMIT, ...(cursor ? { cursor } : {}) },
+    ...extra,
+  });
 
   /** The pages after `first`. `complete` is false when the walk stopped early. */
   const rest = async (c: Conn, first: ListResult): Promise<{ entries: { agent: RemoteAgent }[]; complete: boolean }> => {
@@ -320,7 +358,18 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
   };
 
   const connect = (h: HostClient, attempt = 0): void => {
-    const c: Conn = { serverId: h.serverId, label: h.label, api: h.api, gen: ++gen, sub: null, unobserve: null, cancelResync: null, cancelRetry: null, cancelSoon: null, attempt };
+    const c: Conn = {
+      serverId: h.serverId,
+      label: h.label,
+      api: h.api,
+      gen: ++gen,
+      sub: null,
+      unobserve: null,
+      cancelResync: null,
+      cancelRetry: null,
+      cancelSoon: null,
+      attempt,
+    };
     conns.set(h.serverId, c);
     enqueue(c.serverId, async () => {
       if (!live(c)) return;
@@ -332,20 +381,32 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
         void asked.then((late) => late.subscription?.release()).catch(() => {}); // answered too late: do not keep it
         return fail(c, e);
       }
-      if (!live(c)) { void r.subscription?.release().catch(() => {}); return; }
+      if (!live(c)) {
+        void r.subscription?.release().catch(() => {});
+        return;
+      }
       c.sub = r.subscription ?? null;
-      c.unobserve = c.sub?.subscribe({
-        snapshot: (s) => {
-          if (!live(c) || !Array.isArray(s?.entries)) return;
-          enqueue(c.serverId, () => diffAll(c, s.entries, !s.pageInfo?.hasMore));
-          if (s.pageInfo?.hasMore) enqueue(c.serverId, () => resync(c));
-        },
-        update: (m) => { if (live(c)) enqueue(c.serverId, () => onUpdate(c, m)); },
-        error: (e) => { if (live(c)) fail(c, e); },
-      }) ?? null;
+      c.unobserve =
+        c.sub?.subscribe({
+          snapshot: (s) => {
+            if (!live(c) || !Array.isArray(s?.entries)) return;
+            enqueue(c.serverId, () => diffAll(c, s.entries, !s.pageInfo?.hasMore));
+            if (s.pageInfo?.hasMore) enqueue(c.serverId, () => resync(c));
+          },
+          update: (m) => {
+            if (live(c)) enqueue(c.serverId, () => onUpdate(c, m));
+          },
+          error: (e) => {
+            if (live(c)) fail(c, e);
+          },
+        }) ?? null;
       if (!c.sub) o.log(`remote events: host ${c.label} gave no subscription; relying on the re-list every ${resyncMs} ms`);
       let all: { entries: { agent: RemoteAgent }[]; complete: boolean };
-      try { all = await rest(c, r); } catch (e) { return fail(c, e); }
+      try {
+        all = await rest(c, r);
+      } catch (e) {
+        return fail(c, e);
+      }
       if (!live(c)) return;
       c.attempt = 0;
       armResync(c);
@@ -392,13 +453,18 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
     c.cancelRetry = schedule(() => {
       c.cancelRetry = null;
       if (!live(c)) return;
-      syncChain = syncChain.then(async () => {
-        if (!live(c)) return;
-        const fresh = (await o.hosts.clients().catch(() => [] as HostClient[])).find((x) => x.serverId === c.serverId);
-        if (!live(c)) return;
-        if (!fresh) { disconnect(c); return; } // offline: onChange or the periodic sync reconnects when it is back
-        connect(fresh, c.attempt + 1);
-      }).catch((err) => o.log(`remote events: retry failed: ${err}`));
+      syncChain = syncChain
+        .then(async () => {
+          if (!live(c)) return;
+          const fresh = (await o.hosts.clients().catch(() => [] as HostClient[])).find((x) => x.serverId === c.serverId);
+          if (!live(c)) return;
+          if (!fresh) {
+            disconnect(c);
+            return;
+          } // offline: onChange or the periodic sync reconnects when it is back
+          connect(fresh, c.attempt + 1);
+        })
+        .catch((err) => o.log(`remote events: retry failed: ${err}`));
     }, delay);
   };
 
@@ -467,22 +533,35 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
   const closeLater = (serverId: string, id: string): void => {
     const key = `${serverId}/${id}`;
     forgetClose(key);
-    closing.set(key, schedule(() => enqueue(serverId, async () => {
-      if (!closing.delete(key)) return;
-      const h = (await o.hosts.clients()).find((x) => x.serverId === serverId);
-      const r = h && (await timed(h.api.agents.ref(id).refresh(), "agent refresh").catch(() => undefined));
-      const c = conns.get(serverId);
-      if (!c || r === undefined) return unsettle(key);
-      if (r?.agent?.status === "closed") emit(c, "agent.closed", { agent: hookAgent(c, r.agent) });
-    }), closeGraceMs));
+    closing.set(
+      key,
+      schedule(
+        () =>
+          enqueue(serverId, async () => {
+            if (!closing.delete(key)) return;
+            const h = (await o.hosts.clients()).find((x) => x.serverId === serverId);
+            const r = h && (await timed(h.api.agents.ref(id).refresh(), "agent refresh").catch(() => undefined));
+            const c = conns.get(serverId);
+            if (!c || r === undefined) return unsettle(key);
+            if (r?.agent?.status === "closed") emit(c, "agent.closed", { agent: hookAgent(c, r.agent) });
+          }),
+        closeGraceMs,
+      ),
+    );
   };
 
   const diffAgent = async (c: Conn, a: RemoteAgent, full: boolean): Promise<void> => {
     const k = state(c.serverId);
-    if (!filter(a)) { k.delete(a.id); return; }
+    if (!filter(a)) {
+      k.delete(a.id);
+      return;
+    }
     const ours = await o.owns(c.serverId, a).catch(() => null);
     if (ours === null || !live(c)) return; // could not be told: decides nothing
-    if (!ours) { k.delete(a.id); return; }
+    if (!ours) {
+      k.delete(a.id);
+      return;
+    }
     const turnId = a.activeTurn?.turnId ?? null;
     const pendingNow = new Map((a.pendingPermissions ?? []).map((p) => [p.id, p]));
     const closed = a.status === "closed";
@@ -491,9 +570,23 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
     const agent = hookAgent(c, a);
 
     if (!prev) {
-      const base: Known = { status: a.status, seen: a.status, turnId, lastUserMessageAt: a.lastUserMessageAt ?? null, updatedAt: a.updatedAt ?? null, pending: new Set(), closed, archived, ended: [], tailFails: 0 };
+      const base: Known = {
+        status: a.status,
+        seen: a.status,
+        turnId,
+        lastUserMessageAt: a.lastUserMessageAt ?? null,
+        updatedAt: a.updatedAt ?? null,
+        pending: new Set(),
+        closed,
+        archived,
+        ended: [],
+        tailFails: 0,
+      };
       k.set(a.id, base);
-      for (const [id, req] of pendingNow) { base.pending.add(id); emit(c, "agent.permission_requested", { agent, request: req }); }
+      for (const [id, req] of pendingNow) {
+        base.pending.add(id);
+        emit(c, "agent.permission_requested", { agent, request: req });
+      }
       return;
     }
     // the stream and a re-list can overtake each other: never step back
@@ -543,7 +636,12 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
    * One turn_ended per turn. `timeline` is the turn's own tail, read over the host link (the gate reads it from there). When the
    * agent has stopped and a later turn than the one we saw is in the tail, that later turn is the one reported. False = not now.
    */
-  const endTurn = async (c: Conn, a: RemoteAgent, prev: Known, t: { turnId: string | null; outcome: unknown; newMessage: boolean; missed?: boolean }): Promise<boolean> => {
+  const endTurn = async (
+    c: Conn,
+    a: RemoteAgent,
+    prev: Known,
+    t: { turnId: string | null; outcome: unknown; newMessage: boolean; missed?: boolean },
+  ): Promise<boolean> => {
     let entries: TimelineEntry[] = [];
     try {
       const page = await timed(c.api.agents.ref(a.id).timeline.refetch({ direction: "tail", limit: tailLimit, projection: "projected" }), "timeline tail");
@@ -551,7 +649,10 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
     } catch (e) {
       if (!live(c)) return false;
       o.log(`remote events: tail of ${a.id} unreadable (${(e as Error)?.message ?? e})`);
-      if (++prev.tailFails < TAIL_TRIES) { soon(c); return false; }
+      if (++prev.tailFails < TAIL_TRIES) {
+        soon(c);
+        return false;
+      }
       if (t.missed && !t.turnId) o.log(`remote events: reporting ${a.id}'s turn without a timeline`);
     }
     if (!live(c)) return false;
@@ -581,7 +682,13 @@ export function startRemoteEvents(o: RemoteEventsOptions): { stop(): void; flush
 
   const offChange = o.hosts.onChange(() => sync());
   let cancelSync: (() => void) | null = null;
-  const armSync = (): void => { cancelSync = schedule(() => { if (stopped) return; sync(); armSync(); }, syncMs); };
+  const armSync = (): void => {
+    cancelSync = schedule(() => {
+      if (stopped) return;
+      sync();
+      armSync();
+    }, syncMs);
+  };
   sync();
   armSync();
 
@@ -624,22 +731,32 @@ export function followRemoteEvents(ports: Followed, o: Omit<RemoteEventsOptions,
     if (stopped || hosts === on) return;
     current?.stop();
     on = hosts;
-    current = hosts && hosts.supported ? startRemoteEvents({
-      ...o,
-      hosts: hosts as unknown as HostSource,
-      owns: (serverId, a) => ports.sdkPort()?.owns(serverId, a) ?? Promise.resolve(false),
-      emit: (name, event) => {
-        const a = (event as { agent: RemoteHookAgent }).agent;
-        hosts.note(a.id, a.serverId, a.hostLabel); // so the handlers' calls go to its host
-        o.emit(name, event);
-      },
-    }) : null;
+    current =
+      hosts && hosts.supported
+        ? startRemoteEvents({
+            ...o,
+            hosts: hosts as unknown as HostSource,
+            owns: (serverId, a) => ports.sdkPort()?.owns(serverId, a) ?? Promise.resolve(false),
+            emit: (name, event) => {
+              const a = (event as { agent: RemoteHookAgent }).agent;
+              hosts.note(a.id, a.serverId, a.hostLabel); // so the handlers' calls go to its host
+              o.emit(name, event);
+            },
+          })
+        : null;
   };
   const before = ports.onHandle;
-  ports.onHandle = () => { before?.(); follow(); };
+  ports.onHandle = () => {
+    before?.();
+    follow();
+  };
   follow();
   return {
-    stop(): void { stopped = true; current?.stop(); current = null; },
+    stop(): void {
+      stopped = true;
+      current?.stop();
+      current = null;
+    },
     flush: () => current?.flush() ?? Promise.resolve(),
   };
 }

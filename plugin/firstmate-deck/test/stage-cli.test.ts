@@ -2,38 +2,70 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FakeCanvas, summary } from "./fake-canvas.ts";
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), "..", "server", "stage-cli.ts");
-const run = (args: string[], env: Record<string, string>) => new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
-  const p = spawn("node", [cli, ...args], { env: { ...process.env, ...env } });
-  let out = "", err = "";
-  p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d));
-  p.on("close", (code) => resolve({ code, out, err }));
-});
+const run = (args: string[], env: Record<string, string>) =>
+  new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
+    const p = spawn("node", [cli, ...args], { env: { ...process.env, ...env } });
+    let out = "",
+      err = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (err += d));
+    p.on("close", (code) => resolve({ code, out, err }));
+  });
 
 function rig() {
   const root = mkdtempSync(join(tmpdir(), "deck-cli-"));
   mkdirSync(join(root, "state", "projects", "demo"), { recursive: true });
   writeFileSync(join(root, "state", "projects", "demo", "project.json"), "{}");
   const ask = { id: "a1", text: "BLUF: pick", options: ["pg", "sqlite"], since: "2026-10-24T11:00:00Z", ref: { kind: "canvas", agentId: "ag-1", block: "db" } };
-  writeFileSync(join(root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [
-    { id: "t-run", intent: "x", state: "active", since: "2026-10-24T09:00:00Z", project: "demo" },
-    { id: "t-ref", intent: "y", state: "active", since: "2026-10-24T09:00:00Z", project: "demo", asks: [ask] },
-  ] }));
+  writeFileSync(
+    join(root, "state", "fleet.json"),
+    JSON.stringify({
+      version: 2,
+      tasks: [
+        { id: "t-run", intent: "x", state: "active", since: "2026-10-24T09:00:00Z", project: "demo" },
+        { id: "t-ref", intent: "y", state: "active", since: "2026-10-24T09:00:00Z", project: "demo", asks: [ask] },
+      ],
+    }),
+  );
   const agents = join(root, "agents.json");
-  const rec = (id: string, task: string) => ({ id, task, status: "running", archived: false, createdAt: "2026-10-24T10:00:00Z", lastActivityAt: new Date().toISOString(), pending: 0 });
+  const rec = (id: string, task: string) => ({
+    id,
+    task,
+    status: "running",
+    archived: false,
+    createdAt: "2026-10-24T10:00:00Z",
+    lastActivityAt: new Date().toISOString(),
+    pending: 0,
+  });
   writeFileSync(agents, JSON.stringify([rec("ag-1", "t-run"), rec("ag-2", "t-ref")]));
   return { root, agents };
 }
 
 test("stages: the canvas verdict and BLUF ride on the row, a canvas ask is a question, a resolved curated ask is ref-closed", async () => {
   const fc = await new FakeCanvas().start();
-  fc.set(summary("ag-1", { bluf: "Wiring the routes", openAsks: [{ id: "db", question: "q", blocking: true, options: [{ value: "a", label: "a" }, { value: "b", label: "b" }] }] }));
+  fc.set(
+    summary("ag-1", {
+      bluf: "Wiring the routes",
+      openAsks: [
+        {
+          id: "db",
+          question: "q",
+          blocking: true,
+          options: [
+            { value: "a", label: "a" },
+            { value: "b", label: "b" },
+          ],
+        },
+      ],
+    }),
+  );
   fc.set(summary("ag-2")); // its canvas ask "db" is gone
   const r = rig();
   const env = { PASEO_HOME: r.root, STAGE_AGENTS_JSON: r.agents, AGENT_CANVAS_URL: fc.url };
@@ -56,7 +88,11 @@ test("stages: no canvas, an unreachable canvas, or 'off' leave the rows as befor
     const res = await run(["stages", r.root], { ...base, AGENT_CANVAS_URL: url });
     assert.equal(res.code, 0, url);
     const rows = JSON.parse(res.out);
-    assert.deepEqual(rows.map((x: any) => x.stage), ["Running", "Needs you"], url);
+    assert.deepEqual(
+      rows.map((x: any) => x.stage),
+      ["Running", "Needs you"],
+      url,
+    );
     assert.ok(rows.every((x: any) => !x.canvas));
   }
 });
@@ -73,10 +109,27 @@ test("stages: the URL the deck stamped into page.json is used when the environme
 
 // ---------- the plugin's snapshot (state/stages.json) is what the CLI prints when it is fresh ----------
 
-const snapRow = (id: string, over: object = {}) => ({ id, project: "demo", state: "active", stage: "From the plugin", group: "fm", agentId: "ag-9", flags: [], owner: "firstmate", reason: "plugin says so", clears: "do x", fp: `S|${id}`, owedSince: "2026-10-24T10:00:00Z", ...over });
+const snapRow = (id: string, over: object = {}) => ({
+  id,
+  project: "demo",
+  state: "active",
+  stage: "From the plugin",
+  group: "fm",
+  agentId: "ag-9",
+  flags: [],
+  owner: "firstmate",
+  reason: "plugin says so",
+  clears: "do x",
+  fp: `S|${id}`,
+  owedSince: "2026-10-24T10:00:00Z",
+  ...over,
+});
 const writeSnap = (root: string, over: object = {}, rows = ["t-run", "t-ref"]) => {
   const fleet = statSync(join(root, "state", "fleet.json")).mtimeMs;
-  writeFileSync(join(root, "state", "stages.json"), JSON.stringify({ version: 1, writtenAt: new Date().toISOString(), pid: 1, inputsMtimeMs: fleet, owners: {}, rows: rows.map((r) => snapRow(r)), ...over }));
+  writeFileSync(
+    join(root, "state", "stages.json"),
+    JSON.stringify({ version: 1, writtenAt: new Date().toISOString(), pid: 1, inputsMtimeMs: fleet, owners: {}, rows: rows.map((r) => snapRow(r)), ...over }),
+  );
 };
 
 test("snapshot: a fresh stages.json is what stages and stage print (source plugin, owner and reason included)", async () => {
@@ -84,7 +137,13 @@ test("snapshot: a fresh stages.json is what stages and stage print (source plugi
   writeSnap(r.root);
   const env = { PASEO_HOME: r.root, STAGE_AGENTS_JSON: r.agents, AGENT_CANVAS_URL: "off" };
   const rows = JSON.parse((await run(["stages", r.root], env)).out);
-  assert.deepEqual(rows.map((x: any) => [x.id, x.stage, x.owner, x.source, x.reason]), [["t-run", "From the plugin", "firstmate", "plugin", "plugin says so"], ["t-ref", "From the plugin", "firstmate", "plugin", "plugin says so"]]);
+  assert.deepEqual(
+    rows.map((x: any) => [x.id, x.stage, x.owner, x.source, x.reason]),
+    [
+      ["t-run", "From the plugin", "firstmate", "plugin", "plugin says so"],
+      ["t-ref", "From the plugin", "firstmate", "plugin", "plugin says so"],
+    ],
+  );
   const one = JSON.parse((await run(["stage", r.root, "t-run"], env)).out);
   assert.deepEqual([one.stage, one.source], ["From the plugin", "plugin"]);
   const table = (await run(["stages", r.root, "--table"], env)).out;
@@ -98,9 +157,15 @@ test("snapshot: a dead plugin (old writtenAt) or a missing task falls back to a 
   writeSnap(r.root, { writtenAt: "2026-10-24T10:00:00Z" });
   let res = await run(["stages", r.root, "--table"], env);
   assert.match(res.out, /degraded/);
-  assert.deepEqual(JSON.parse((await run(["stages", r.root], env)).out).map((x: any) => x.source), ["local", "local"]);
+  assert.deepEqual(
+    JSON.parse((await run(["stages", r.root], env)).out).map((x: any) => x.source),
+    ["local", "local"],
+  );
   writeSnap(r.root, {}, ["t-run"]); // the snapshot lacks t-ref: not every live task is covered
-  assert.deepEqual(JSON.parse((await run(["stages", r.root], env)).out).map((x: any) => x.source), ["local", "local"]);
+  assert.deepEqual(
+    JSON.parse((await run(["stages", r.root], env)).out).map((x: any) => x.source),
+    ["local", "local"],
+  );
 });
 
 test("snapshot: older than fleet.json it waits for the plugin to catch up, then uses it; if it never does, it degrades", async () => {
@@ -110,10 +175,17 @@ test("snapshot: older than fleet.json it waits for the plugin to catch up, then 
   const slow = run(["stages", r.root], { ...env, STAGE_SNAPSHOT_WAIT_MS: "3000" });
   await new Promise((res) => setTimeout(res, 700));
   writeSnap(r.root); // the plugin re-evaluated
-  assert.deepEqual(JSON.parse((await slow).out).map((x: any) => x.source), ["plugin", "plugin"], "caught up within the wait");
+  assert.deepEqual(
+    JSON.parse((await slow).out).map((x: any) => x.source),
+    ["plugin", "plugin"],
+    "caught up within the wait",
+  );
   writeSnap(r.root, { inputsMtimeMs: 1 });
   const t0 = Date.now();
   const gave = JSON.parse((await run(["stages", r.root], { ...env, STAGE_SNAPSHOT_WAIT_MS: "400" })).out);
-  assert.deepEqual(gave.map((x: any) => x.source), ["local", "local"]);
+  assert.deepEqual(
+    gave.map((x: any) => x.source),
+    ["local", "local"],
+  );
   assert.ok(Date.now() - t0 < 3000, "the wait is bounded");
 });

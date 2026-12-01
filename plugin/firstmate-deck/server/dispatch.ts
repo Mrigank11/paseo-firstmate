@@ -11,12 +11,17 @@ export type Dispatched = {
   permission: Pick<Permission, "onRequested">;
 };
 
-export const dispatcher = (to: Dispatched) => (name: string, event: unknown): void => {
-  const { agent, startedAt } = event as { agent: HookAgent; startedAt?: string };
-  // another host's turn may have started well before we saw it, so its own start time counts
-  if (name === "agent.turn_started") to.deck.onTurnStarted(agent.id, agent.serverId ? startedAt : undefined);
-  to.deck.onAgentEvent(agent.id, agent.serverId);
-  if (name === "agent.turn_ended") { void to.gate.onTurnEnded(event as never); to.enforcer.onTurnEnded(agent.id); }
-  if (name === "agent.permission_requested") void to.permission.onRequested(event as never);
-  if (name === "agent.closed") void to.gate.onClosed(event as never);
-};
+export const dispatcher =
+  (to: Dispatched) =>
+  (name: string, event: unknown): void => {
+    const { agent, startedAt } = event as { agent: HookAgent; startedAt?: string };
+    // another host's turn may have started well before we saw it, so its own start time counts
+    if (name === "agent.turn_started") to.deck.onTurnStarted(agent.id, agent.serverId ? startedAt : undefined);
+    to.deck.onAgentEvent(agent.id, agent.serverId);
+    if (name === "agent.turn_ended") {
+      void to.gate.onTurnEnded(event as never);
+      to.enforcer.onTurnEnded(agent.id);
+    }
+    if (name === "agent.permission_requested") void to.permission.onRequested(event as never);
+    if (name === "agent.closed") void to.gate.onClosed(event as never);
+  };

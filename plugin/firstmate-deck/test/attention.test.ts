@@ -37,7 +37,11 @@ function keysFor(tasks: object[], v: AgentView = view(["one"]), comments: object
 test("attention keys: a stage change is news, step churn and agent flicker are not", () => {
   const running = keysFor([T("active")]);
   assert.equal(keysFor([T("active")], view(["one", "two", "three"])).keys["t-a"], running.keys["t-a"], "step churn");
-  assert.equal(keysFor([T("active")], { ...view(["one"]), updatedAt: "2026-10-25T09:59:00Z", stale: true }).keys["t-a"], running.keys["t-a"], "timestamps and staleness of the view");
+  assert.equal(
+    keysFor([T("active")], { ...view(["one"]), updatedAt: "2026-10-25T09:59:00Z", stale: true }).keys["t-a"],
+    running.keys["t-a"],
+    "timestamps and staleness of the view",
+  );
   assert.notEqual(keysFor([T("done")], view(["one"], "idle")).keys["t-a"], running.keys["t-a"], "running -> done");
   assert.notEqual(keysFor([T("active"), { id: "b", intent: "b", state: "active", project: "demo" }]).keys["t-b"], undefined, "a new task has a key");
 });
@@ -74,7 +78,10 @@ test("the data carries the count and a key per task, the stored seen keys travel
 
 test("seen state: cleaned, newest wins whole, an old tab cannot un-see", () => {
   assert.equal(cleanUi({ s: { at: "yesterday", keys: {} } }).s, undefined, "bad timestamp");
-  assert.deepEqual(cleanUi({ s: { at: "2026-10-25T10:00:00.000Z", keys: { "t-a": "ab12", "t-b": "NOPE", "bad key!": "ab" } } }).s, { at: "2026-10-25T10:00:00.000Z", keys: { "t-a": "ab12" } });
+  assert.deepEqual(cleanUi({ s: { at: "2026-10-25T10:00:00.000Z", keys: { "t-a": "ab12", "t-b": "NOPE", "bad key!": "ab" } } }).s, {
+    at: "2026-10-25T10:00:00.000Z",
+    keys: { "t-a": "ab12" },
+  });
   const newer = { o: {}, r: {}, s: { at: "2026-10-25T10:00:10.000Z", keys: { "t-a": "bb" } } };
   const older = { o: {}, r: {}, s: { at: "2026-10-25T10:00:00.000Z", keys: { "t-a": "aa" } } };
   assert.deepEqual(mergeUi(newer, older).s, newer.s);

@@ -29,7 +29,9 @@ export function saveAsset(dir: string, hash: string, mime: string, bytes: Uint8A
 export function readAsset(dir: string, hash: string): { mime: string; bytes: Buffer } | null {
   if (!ASSET_HASH.test(hash)) return null;
   for (const ext of Object.keys(MIME)) {
-    try { return { mime: MIME[ext], bytes: readFileSync(join(dir, `${hash}.${ext}`)) }; } catch {}
+    try {
+      return { mime: MIME[ext], bytes: readFileSync(join(dir, `${hash}.${ext}`)) };
+    } catch {}
   }
   return null;
 }

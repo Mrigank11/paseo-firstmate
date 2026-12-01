@@ -5,7 +5,15 @@ import { applyStalled, computeStage, currentAgent, archiveStateOf, stageAgentsFo
 const NOW = new Date("2026-10-24T12:00:00Z");
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
 const task = (over: Partial<StageTask> = {}): StageTask => ({ state: "active", since: ago(60), asks: [], ...over });
-const agent = (over: Partial<StageAgent> = {}): StageAgent => ({ id: "ag-1", status: "running", archived: false, createdAt: ago(50), lastActivityAt: ago(1), pendingPermissions: 0, ...over });
+const agent = (over: Partial<StageAgent> = {}): StageAgent => ({
+  id: "ag-1",
+  status: "running",
+  archived: false,
+  createdAt: ago(50),
+  lastActivityAt: ago(1),
+  pendingPermissions: 0,
+  ...over,
+});
 const stage = (t: StageTask, as: StageAgent[], o?: Parameters<typeof computeStage>[3]) => computeStage(t, as, NOW, o);
 const keys = (s: { flags: { key: string }[] }) => s.flags.map((f) => f.key);
 
@@ -40,7 +48,10 @@ test("5: queued; an existing agent is drift", () => {
   assert.deepEqual([stage(task({ state: "queued" }), []).group, keys(stage(task({ state: "queued" }), []))], ["next", []]);
   assert.deepEqual(keys(stage(task({ state: "queued" }), [agent({ status: "idle" })])), ["queued-but-has-agent"]);
   assert.equal(stage(task({ state: "queued" }), [agent({ status: "idle" })]).group, "next");
-  assert.deepEqual([stage(task({ state: "queued" }), [agent()]).group, keys(stage(task({ state: "queued" }), [agent()]))], ["running", ["queued-but-has-agent"]]); // T4
+  assert.deepEqual(
+    [stage(task({ state: "queued" }), [agent()]).group, keys(stage(task({ state: "queued" }), [agent()]))],
+    ["running", ["queued-but-has-agent"]],
+  ); // T4
 });
 
 test("6: an unanswered ask is Needs you even while the agent runs; a replied one is with the first mate", () => {
@@ -54,7 +65,8 @@ test("7: a pending permission is Needs you", () => {
   assert.deepEqual([s.stage, s.group], ["Needs you · permission", "you"]);
 });
 
-test("8: every ask replied or pending is with the first mate", () => assert.equal(stage(task({ asks: [{ repliedAt: "x" }] }), []).stage, "With the first mate"));
+test("8: every ask replied or pending is with the first mate", () =>
+  assert.equal(stage(task({ asks: [{ repliedAt: "x" }] }), []).stage, "With the first mate"));
 
 test("9/10: no agent is Dispatching for 10 minutes, then Lost", () => {
   const fresh = stage(task({ since: ago(3) }), []);
@@ -68,7 +80,10 @@ test("11: a running agent is Running; silence over 30 min is flagged", () => {
   assert.deepEqual([s.stage, s.group, keys(s), s.agentId], ["Running", "running", [], "ag-1"]);
   assert.deepEqual(keys(stage(task(), [agent({ lastActivityAt: ago(40) })])), ["silent"]);
   const silent = stage(task(), [agent({ lastActivityAt: ago(40) })]).flags[0];
-  assert.ok(silent.since && Math.abs(silent.since - Date.parse(ago(40))) < 1000, "the flag carries when the silence began, so the page can write the minutes itself");
+  assert.ok(
+    silent.since && Math.abs(silent.since - Date.parse(ago(40))) < 1000,
+    "the flag carries when the silence began, so the page can write the minutes itself",
+  );
   assert.equal(stage(task(), [agent({ status: "initializing" })]).group, "running");
 });
 
@@ -111,7 +126,15 @@ test("reuse: the newest live agent wins; an older finished one is history", () =
 });
 
 test("state is the registry's intent; the v1 status and agentId are not read any more", () => {
-  for (const [state, want] of [["active", "active"], ["parked", "parked"], ["done", "done"], ["queued", "queued"], ["weird", "queued"], [undefined, "queued"]]) assert.equal(stateOf({ state }), want);
+  for (const [state, want] of [
+    ["active", "active"],
+    ["parked", "parked"],
+    ["done", "done"],
+    ["queued", "queued"],
+    ["weird", "queued"],
+    [undefined, "queued"],
+  ])
+    assert.equal(stateOf({ state }), want);
   assert.equal(stateOf({ status: "running" } as never), "queued");
   assert.equal(archiveStateOf({ outcome: "failed" }), "failed");
   assert.equal(archiveStateOf({ status: "failed" }), "failed");
@@ -186,7 +209,13 @@ test("canvas: a curated ask whose canvas question is answered or gone closes its
   const idleClosed = stage(task({ asks: [{ ref }] }), [agent({ status: "idle", final: "DONE: x" })], { canvas: cv([]) });
   assert.deepEqual([idleClosed.stage, idleClosed.group, keys(idleClosed)], ["With the first mate", "fm", ["ref-closed"]]);
   // still open on the canvas: the curated ask stands, the captain's call
-  assert.deepEqual([stage(task({ asks: [{ ref }] }), [agent()], { canvas: cv([{ id: "db" }]) }).group, keys(stage(task({ asks: [{ ref }] }), [agent()], { canvas: cv([{ id: "db" }]) }))], ["you", []]);
+  assert.deepEqual(
+    [
+      stage(task({ asks: [{ ref }] }), [agent()], { canvas: cv([{ id: "db" }]) }).group,
+      keys(stage(task({ asks: [{ ref }] }), [agent()], { canvas: cv([{ id: "db" }]) })),
+    ],
+    ["you", []],
+  );
   // a registry ask with no ref is never closed by the canvas; and with the canvas unread nothing closes
   assert.equal(stage(task({ asks: [{}] }), [agent()], { canvas: cv([]) }).group, "you");
   assert.equal(stage(task({ asks: [{ ref }] }), [agent()], {}).group, "you");
@@ -203,7 +232,11 @@ test("canvas: a crew whose canvas.relay first mate is gone carries the relay-tar
   assert.deepEqual([s.stage, keys(s), s.flags[0].drift], ["Running", ["relay-target-gone"], true]);
   assert.deepEqual(keys(stage(task(), [agent()])), []);
   assert.deepEqual(keys(stage(task({ state: "done" }), [agent({ status: "idle", relayGone: "fm-1" })])), [], "a finished task has nothing to relay");
-  assert.deepEqual(keys(stage(task(), [agent({ archived: true, relayGone: "fm-1" })])), ["archived-agent-open-task"], "an archived agent has no canvas to relay: only its own flag");
+  assert.deepEqual(
+    keys(stage(task(), [agent({ archived: true, relayGone: "fm-1" })])),
+    ["archived-agent-open-task"],
+    "an archived agent has no canvas to relay: only its own flag",
+  );
 });
 
 // ---- honest stages: an idle crew is not "with the first mate" while it waits on something else ----
@@ -230,12 +263,24 @@ test("honest: BLOCKED: canvas ask q1 with the ask open on the canvas is Needs yo
 
 test("every stage names its owner and a reason; owner firstmate is exactly the With-the-first-mate group", () => {
   const cases: [StageTask, StageAgent[]][] = [
-    [task({ asks: [{}] }), []], [task({ asks: [{ repliedAt: "x" }] }), []], [task(), [agent()]], [task(), [agent({ status: "idle", final: "DONE: x" })]],
-    [task({ state: "queued" }), []], [task({ state: "parked" }), []], [task({ state: "blocked" }), []], [task({ state: "done" }), []],
+    [task({ asks: [{}] }), []],
+    [task({ asks: [{ repliedAt: "x" }] }), []],
+    [task(), [agent()]],
+    [task(), [agent({ status: "idle", final: "DONE: x" })]],
+    [task({ state: "queued" }), []],
+    [task({ state: "parked" }), []],
+    [task({ state: "blocked" }), []],
+    [task({ state: "done" }), []],
   ];
   const owners = cases.map(([t, as]) => stage(t, as));
-  assert.deepEqual(owners.map((s) => s.owner), ["captain", "firstmate", "crew", "firstmate", "nobody", "nobody", "outside", "nobody"]);
-  for (const s of owners) { assert.ok(s.reason.length > 0); assert.equal(s.owner === "firstmate", s.group === "fm"); }
+  assert.deepEqual(
+    owners.map((s) => s.owner),
+    ["captain", "firstmate", "crew", "firstmate", "nobody", "nobody", "outside", "nobody"],
+  );
+  for (const s of owners) {
+    assert.ok(s.reason.length > 0);
+    assert.equal(s.owner === "firstmate", s.group === "fm");
+  }
 });
 
 test("the fingerprint changes when the situation does (a newer reply, a new final line) and not otherwise", () => {
@@ -299,7 +344,10 @@ test("T11: 'the crew worked since' is measured from its turn start, which a labe
 test("the enforcer's verdict: a stalled With-the-first-mate task is Needs you, other groups are untouched; fp survives", () => {
   const fm = stage(task({ asks: [{ id: "a1", repliedAt: ago(30) }] }), []);
   const st = applyStalled(fm, "it did not act on 2 reminders");
-  assert.deepEqual([st.stage, st.group, st.owner, st.fp === fm.fp, keys(st)], ["Needs you · first mate stalled", "you", "captain", true, ["first-mate-stalled"]]);
+  assert.deepEqual(
+    [st.stage, st.group, st.owner, st.fp === fm.fp, keys(st)],
+    ["Needs you · first mate stalled", "you", "captain", true, ["first-mate-stalled"]],
+  );
   const running = stage(task(), [agent()]);
   assert.equal(applyStalled(running, "x"), running);
 });

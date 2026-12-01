@@ -5,19 +5,30 @@ import { newEntries, parseChoice } from "../server/relay.ts";
 import type { InboxEntry } from "../server/store.ts";
 
 function rig(o: { crew?: LaneDeps["crewOf"] extends (t: string) => infer R ? R : never; failSend?: boolean } = {}) {
-  const sent: [string, string][] = [], picks: [string, string, string][] = [];
+  const sent: [string, string][] = [],
+    picks: [string, string, string][] = [];
   const d: LaneDeps = {
     crewOf: (t) => (t === "x" ? ("crew" in o ? o.crew : { id: "ag-1", state: { ok: true } }) : undefined),
-    send: async (id, text) => { if (o.failSend) throw new Error("daemon down"); sent.push([id, text]); },
-    deliverPick: async (id, ask, value) => { if (o.failSend) throw new Error("canvas down"); picks.push([id, ask, value]); },
+    send: async (id, text) => {
+      if (o.failSend) throw new Error("daemon down");
+      sent.push([id, text]);
+    },
+    deliverPick: async (id, ask, value) => {
+      if (o.failSend) throw new Error("canvas down");
+      picks.push([id, ask, value]);
+    },
     titleOf: () => "Deck x",
   };
   return { d, sent, picks };
 }
-const comment = (text: string, target = "t-x"): InboxEntry => newEntries("p", [{ prompt: text, selector: "body" }], { tasks: ["x"] }).map((e) => ({ ...e, target }))[0];
+const comment = (text: string, target = "t-x"): InboxEntry =>
+  newEntries("p", [{ prompt: text, selector: "body" }], { tasks: ["x"] }).map((e) => ({ ...e, target }))[0];
 const pick = (ask: string, shift = false): InboxEntry => {
   const data = { kind: "ask-choice", task: "x", ask, option: "A", ...(shift ? { shift: true } : {}) };
-  const [e] = newEntries("p", [{ prompt: `Picked: A\n\nContext data:\n${JSON.stringify(data)}`, selector: "x" }], { tasks: ["x"] }, new Date(), () => ({ text: "Which?", options: ["A", "B"] }));
+  const [e] = newEntries("p", [{ prompt: `Picked: A\n\nContext data:\n${JSON.stringify(data)}`, selector: "x" }], { tasks: ["x"] }, new Date(), () => ({
+    text: "Which?",
+    options: ["A", "B"],
+  }));
   return e;
 };
 
@@ -25,7 +36,10 @@ test("parseChoice and newEntries carry the Shift state of the click", () => {
   const e = pick("c-q1", true);
   assert.equal(e.shift, true);
   assert.equal(pick("c-q1").shift, undefined);
-  assert.equal(parseChoice({ prompt: `x\n\nContext data:\n${JSON.stringify({ kind: "ask-choice", task: "x", ask: "a1", option: "A", shift: true })}` } as any)?.shift, true);
+  assert.equal(
+    parseChoice({ prompt: `x\n\nContext data:\n${JSON.stringify({ kind: "ask-choice", task: "x", ask: "a1", option: "A", shift: true })}` } as any)?.shift,
+    true,
+  );
 });
 
 test("canvas pick goes to the crew by default and to the first mate with Shift", () => {
@@ -39,11 +53,15 @@ test("canvas pick goes to the crew by default and to the first mate with Shift",
 test("comments: @crew routes to the crew with the prefix stripped; @fm is stripped and stays with the first mate", () => {
   const { d } = rig();
   const c = planEntry(comment("@crew also cover the iPad flow"), d);
-  assert.equal(c.route, "crew"); assert.equal(c.text, "also cover the iPad flow");
+  assert.equal(c.route, "crew");
+  assert.equal(c.text, "also cover the iPad flow");
   const f = planEntry(comment("@fm plan a cleanup"), d);
-  assert.equal(f.route, undefined); assert.equal(f.text, "plan a cleanup");
+  assert.equal(f.route, undefined);
+  assert.equal(f.text, "plan a cleanup");
   const p = planEntry(comment("plain"), d);
-  assert.equal(p.route, undefined); assert.equal(p.text, "plain"); assert.equal(p.routeNote, undefined);
+  assert.equal(p.route, undefined);
+  assert.equal(p.text, "plain");
+  assert.equal(p.routeNote, undefined);
   // a comment on a task's ask counts as a comment on the task
   assert.equal(planEntry(comment("@crew hi", "t-x#a1"), d).route, "crew");
 });
@@ -59,7 +77,8 @@ test("page-level comments always go to the first mate, with a note when they ask
 test("a crew that cannot take it: first mate, with the reason; Shift does nothing", () => {
   const gone = rig({ crew: undefined });
   const e = planEntry(pick("c-q1"), gone.d);
-  assert.equal(e.route, undefined); assert.equal(e.routeNote, "crew gone");
+  assert.equal(e.route, undefined);
+  assert.equal(e.routeNote, "crew gone");
   assert.equal(planEntry(comment("@crew hi"), gone.d).routeNote, "crew gone");
   assert.equal(planEntry(comment("hi"), gone.d).routeNote, undefined);
   const perm = rig({ crew: { id: "ag-1", state: { ok: false, why: "permission pending" } } });
@@ -99,7 +118,10 @@ test("deliverCanvasPick: posts the key and the pick; a refusal throws", async ()
   const dir = mkdtempSync(join((await import("node:os")).tmpdir(), "lane-"));
   writeFileSync(join(dir, "relay.key"), "k1\n");
   const calls: any[] = [];
-  const ok = (async (url: string, init: any) => { calls.push([url, init]); return { ok: true, status: 200, text: async () => '{"ok":true}' }; }) as any;
+  const ok = (async (url: string, init: any) => {
+    calls.push([url, init]);
+    return { ok: true, status: 200, text: async () => '{"ok":true}' };
+  }) as any;
   await deliverCanvasPick("http://127.0.0.1:6791/", join(dir, "relay.key"), "ag-1", "q1", "A", ok);
   assert.equal(calls[0][0], "http://127.0.0.1:6791/api/fm/deliver");
   assert.equal(calls[0][1].headers["x-canvas-key"], "k1");

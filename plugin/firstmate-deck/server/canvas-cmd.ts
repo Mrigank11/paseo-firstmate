@@ -145,11 +145,19 @@ export function snippet(root: string, shape: string, kind = "issue"): string {
   if (!SHAPE[shape]) die("usage: bin/page canvas-snippet <scout|ship> [--kind <issue|plan|research|explainer|review>]");
   if (!KINDS.includes(kind)) die(`unknown canvas kind '${kind}' (one of ${KINDS.join(", ")})`);
   const dir = canvasDir(root);
-  if (!dir) die("canvasDir is not set: put the agent-canvas checkout in the firstmate-deck settings (canvasDir) or AGENT_CANVAS_DIR, and let the plugin render once");
+  if (!dir)
+    die("canvasDir is not set: put the agent-canvas checkout in the firstmate-deck settings (canvasDir) or AGENT_CANVAS_DIR, and let the plugin render once");
   const port = Number(new URL(baseUrl(root)).port) || 6790;
   let recipe: string;
-  try { recipe = execFileSync("node", [join(dir, "server", "brief-snippet.ts"), String(port), kind], { encoding: "utf8", timeout: 20_000, env: { ...process.env, NODE_NO_WARNINGS: "1" } }).trimEnd(); }
-  catch (e) { die(`could not run ${dir}/server/brief-snippet.ts: ${(e as Error).message.split("\n")[0]}`); }
+  try {
+    recipe = execFileSync("node", [join(dir, "server", "brief-snippet.ts"), String(port), kind], {
+      encoding: "utf8",
+      timeout: 20_000,
+      env: { ...process.env, NODE_NO_WARNINGS: "1" },
+    }).trimEnd();
+  } catch (e) {
+    die(`could not run ${dir}/server/brief-snippet.ts: ${(e as Error).message.split("\n")[0]}`);
+  }
   if (kind !== "issue") return freeSnippet(recipe, shape, kind);
   return `## Your canvas
 
@@ -215,7 +223,11 @@ function takeFlag(args: string[], name: string): string | undefined {
   return v;
 }
 
-const timeout = (ms: number): AbortSignal => { const ac = new AbortController(); setTimeout(() => ac.abort(), ms).unref(); return ac.signal; };
+const timeout = (ms: number): AbortSignal => {
+  const ac = new AbortController();
+  setTimeout(() => ac.abort(), ms).unref();
+  return ac.signal;
+};
 
 async function getText(url: string): Promise<{ ok: boolean; status: number; text: string }> {
   const r = await fetch(url, { signal: timeout(8000) });
@@ -228,22 +240,34 @@ async function answer(root: string, args: string[]): Promise<void> {
   const decline = takeFlag(args, "--decline");
   const override = takeFlag(args, "--agent");
   const [task, rawAsk, value] = args;
-  if (!task || !rawAsk || (decline === undefined && value === undefined)) die("usage: bin/page canvas-answer <task> <askId> <value> | --decline \"<why>\" [--agent <id>]");
+  if (!task || !rawAsk || (decline === undefined && value === undefined))
+    die('usage: bin/page canvas-answer <task> <askId> <value> | --decline "<why>" [--agent <id>]');
   const askId = rawAsk.replace(/^c-/, ""); // the page's option target is t-<task>#c-<askId>
   const agentId = await agentOf(root, task, override);
   let key = "";
-  try { key = readFileSync(keyFile(), "utf8").trim(); } catch { die(`cannot read the relay key ${keyFile()}: is agent-canvas running on this daemon? (AGENT_CANVAS_KEY_FILE overrides)`); }
+  try {
+    key = readFileSync(keyFile(), "utf8").trim();
+  } catch {
+    die(`cannot read the relay key ${keyFile()}: is agent-canvas running on this daemon? (AGENT_CANVAS_KEY_FILE overrides)`);
+  }
   const r = await fetch(`${baseUrl(root)}/api/fm/deliver`, {
-    method: "POST", headers: { "content-type": "application/json", "x-canvas-key": key },
-    body: JSON.stringify(decline !== undefined ? { agentId, askId, decline } : { agentId, askId, value }), signal: timeout(10_000),
+    method: "POST",
+    headers: { "content-type": "application/json", "x-canvas-key": key },
+    body: JSON.stringify(decline !== undefined ? { agentId, askId, decline } : { agentId, askId, value }),
+    signal: timeout(10_000),
   }).catch((e) => die(`agent-canvas unreachable at ${baseUrl(root)}: ${(e as Error).message}`));
   const text = await r.text();
   let body: any = {};
-  try { body = JSON.parse(text); } catch {}
+  try {
+    body = JSON.parse(text);
+  } catch {}
   if (!r.ok || body?.ok === false) die(`agent-canvas refused (${r.status}): ${body?.error ?? text.slice(0, 200)}`);
   const what = `${task} (agent ${agentId}) ask ${askId}`;
   const said = decline !== undefined ? `declined: ${decline}` : `= ${value}`;
-  if (body?.queued) return console.log(`queued: ${what} ${said}\nNot delivered yet: the crew's machine cannot take it now. agent-canvas keeps it and sends it when it can, so do not send it again.`);
+  if (body?.queued)
+    return console.log(
+      `queued: ${what} ${said}\nNot delivered yet: the crew's machine cannot take it now. agent-canvas keeps it and sends it when it can, so do not send it again.`,
+    );
   console.log(decline !== undefined ? `declined: ${what}: ${decline}` : `delivered: ${what} ${said}`);
 }
 
@@ -257,10 +281,13 @@ async function snapshot(root: string, args: string[]): Promise<void> {
   let card = await getText(`${base}/api/fm/card/${enc}`).catch(() => null);
   if (card && !card.ok) card = await getText(`${base}/api/fm/card/${enc}?archived=1`).catch(() => null);
   if (!card || !card.ok) die(`agent-canvas has no canvas for agent ${agentId} (is it running at ${base}?)`);
-  card = { ...card, text: await inlineImages(card.text, async (h) => {
-    const r = await fetch(`${base}/asset/${h}`, { signal: timeout(8000) });
-    return r.ok ? { mime: r.headers.get("content-type") ?? "", bytes: new Uint8Array(await r.arrayBuffer()) } : null;
-  }) };
+  card = {
+    ...card,
+    text: await inlineImages(card.text, async (h) => {
+      const r = await fetch(`${base}/asset/${h}`, { signal: timeout(8000) });
+      return r.ok ? { mime: r.headers.get("content-type") ?? "", bytes: new Uint8Array(await r.arrayBuffer()) } : null;
+    }),
+  };
   const css = await getText(`${base}/api/fm/css?theme=light`).catch(() => null);
   const src = await getText(`${base}/api/canvas/${enc}`).catch(() => null);
   const dir = join(root, "state", "tasks", task);
@@ -275,9 +302,14 @@ async function snapshot(root: string, args: string[]): Promise<void> {
 /** Live crew agents (of `project`'s open tasks, or all) whose `canvas.relay` label names some other agent. */
 async function relabel(root: string, newId: string, project?: string): Promise<void> {
   // the checkout-wide first mate (no project) re-points only the crews of pages that have no claim of their own
-  const tasks = loadAllLive(root).filter((t) => (project ? t.project === project : !t.project || !projectClaimedId(root, t.project)) && t.state !== "done" && t.state !== "failed");
+  const tasks = loadAllLive(root).filter(
+    (t) => (project ? t.project === project : !t.project || !projectClaimedId(root, t.project)) && t.state !== "done" && t.state !== "failed",
+  );
   if (!tasks.length) return;
-  const recs = await labelledAgents(root, tasks.map((t) => t.id));
+  const recs = await labelledAgents(
+    root,
+    tasks.map((t) => t.id),
+  );
   const ids = new Set<string>();
   for (const t of tasks) {
     const mine: Rec[] = recs.filter((r) => r.task === t.id && !r.archived);
@@ -292,10 +324,25 @@ async function relabel(root: string, newId: string, project?: string): Promise<v
 const [cmd, root, ...rest] = process.argv.slice(2);
 if (!cmd || !root) die("usage: canvas-cmd.ts <snippet|answer|snapshot|relabel|host-target> <root> ...");
 switch (cmd) {
-  case "snippet": { const kind = takeFlag(rest, "--kind"); process.stdout.write(snippet(root, rest[0] ?? "", kind ?? "issue")); break; }
-  case "answer": await answer(root, rest); break;
-  case "snapshot": await snapshot(root, rest); break;
-  case "relabel": if (!rest[0]) die("relabel needs the new first mate's agent id"); await relabel(root, rest[0], rest[1]); break;
-  case "host-target": if (!rest[0]) die("host-target needs an agent id"); process.stdout.write(await hostTarget(root, rest[0])); break;
-  default: die(`unknown command '${cmd}'`);
+  case "snippet": {
+    const kind = takeFlag(rest, "--kind");
+    process.stdout.write(snippet(root, rest[0] ?? "", kind ?? "issue"));
+    break;
+  }
+  case "answer":
+    await answer(root, rest);
+    break;
+  case "snapshot":
+    await snapshot(root, rest);
+    break;
+  case "relabel":
+    if (!rest[0]) die("relabel needs the new first mate's agent id");
+    await relabel(root, rest[0], rest[1]);
+    break;
+  case "host-target":
+    if (!rest[0]) die("host-target needs an agent id");
+    process.stdout.write(await hostTarget(root, rest[0]));
+    break;
+  default:
+    die(`unknown command '${cmd}'`);
 }

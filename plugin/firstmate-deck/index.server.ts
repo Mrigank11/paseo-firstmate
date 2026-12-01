@@ -50,7 +50,13 @@ export default function contribute(server: PluginServerContext) {
     },
   });
   // The finish gate: audits every crew turn end (state/gate-log.jsonl) and, behind `notify: plugin`, wakes the first mate.
-  const gate = new Gate({ ports, root: () => deck.root(), firstmateLabel: () => deck.firstmateLabel(), canvas: (id) => fetchSummary(deck.canvasUrl(), id), log });
+  const gate = new Gate({
+    ports,
+    root: () => deck.root(),
+    firstmateLabel: () => deck.firstmateLabel(),
+    canvas: (id) => fetchSummary(deck.canvasUrl(), id),
+    log,
+  });
   gate.start();
   const deckFirstHandle = ports.onFirstHandle;
   ports.onFirstHandle = () => {
@@ -61,8 +67,12 @@ export default function contribute(server: PluginServerContext) {
   // Timings can be shortened through the daemon's environment (the isolated demo does).
   const num = (v: string | undefined) => (v && Number(v) > 0 ? Number(v) : undefined);
   const enforcer = new Enforcer({
-    ports, root: () => deck.root(), snapshot: () => deck.snapshot(), log,
-    settleMs: num(process.env.FM_ENFORCER_SETTLE_MS), gapMs: num(process.env.FM_ENFORCER_GAP_MS),
+    ports,
+    root: () => deck.root(),
+    snapshot: () => deck.snapshot(),
+    log,
+    settleMs: num(process.env.FM_ENFORCER_SETTLE_MS),
+    gapMs: num(process.env.FM_ENFORCER_GAP_MS),
     onChange: (crews, stalled) => deck.setEnforcement(crews, stalled),
   });
   deck.onStages((snap) => enforcer.onStages(snap));
@@ -97,6 +107,7 @@ export default function contribute(server: PluginServerContext) {
 
   return async () => {
     log("cleanup");
+    // oxlint-disable-next-line typescript/no-floating-promises -- the SDK's unsubscribe is fire-and-forget
     unsub();
     remote.stop();
     ports.sdkPort()?.hosts?.stop();

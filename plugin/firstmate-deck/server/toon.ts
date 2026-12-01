@@ -34,7 +34,7 @@ export async function loadDecoder(lavishBin?: string): Promise<Decoder> {
     if (existsSync(pkgFile)) {
       const pkg = JSON.parse(readFileSync(pkgFile, "utf8"));
       const exp = pkg.exports?.["."];
-      const rel = (typeof exp === "string" ? exp : exp?.import ?? exp?.default) ?? pkg.module ?? pkg.main ?? "dist/index.mjs";
+      const rel = (typeof exp === "string" ? exp : (exp?.import ?? exp?.default)) ?? pkg.module ?? pkg.main ?? "dist/index.mjs";
       const m: any = await import(pathToFileURL(join(pkgDir, rel)).href);
       return (decoder = m.decode as Decoder);
     }
@@ -43,7 +43,11 @@ export async function loadDecoder(lavishBin?: string): Promise<Decoder> {
 }
 
 export async function decodePoll(stdout: string, lavishBin?: string): Promise<any> {
-  const text = stdout.split("\n").filter((l) => !l.startsWith("[lavish-axi]")).join("\n").trim();
+  const text = stdout
+    .split("\n")
+    .filter((l) => !l.startsWith("[lavish-axi]"))
+    .join("\n")
+    .trim();
   if (!text) throw new Error("empty poll output");
   return (await loadDecoder(lavishBin))(text);
 }

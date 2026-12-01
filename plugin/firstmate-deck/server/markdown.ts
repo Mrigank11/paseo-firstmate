@@ -27,7 +27,10 @@ export function inline(src: string): string {
   });
   s = escText(s);
   // anchors are parked in `codes` too, so bold/italic and the bare-URL pass never touch an href
-  const park = (html: string) => { codes.push(html); return `\u0000${codes.length - 1}\u0000`; };
+  const park = (html: string) => {
+    codes.push(html);
+    return `\u0000${codes.length - 1}\u0000`;
+  };
   s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text: string, href: string) => (safeHref(href) ? park(anchor(href, text)) : text));
   // bare http(s) URLs; the text is already escaped, so stop at an escaped delimiter and drop trailing punctuation
   s = s.replace(/https?:\/\/(?:(?!&lt;|&gt;|&quot;|&#x27;)[^\s\u0000])+/gi, (url) => {
@@ -71,7 +74,13 @@ export function linkBluf(html: string): string {
 
 const LIST = /^(\s*)([-*+]|\d+\.)\s+(.*)$/;
 const isRule = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l) && l.includes("-");
-const cells = (l: string) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+const cells = (l: string) =>
+  l
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
 
 function renderList(items: { ordered: boolean; text: string; kids: { ordered: boolean; text: string }[] }[]): string {
   const tag = items[0].ordered ? "ol" : "ul";
@@ -94,7 +103,10 @@ export function markdown(src: string): string {
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    if (!line.trim()) { i++; continue; }
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
     const fence = /^\s*```(.*)$/.exec(line);
     if (fence) {
       const buf: string[] = [];
@@ -105,7 +117,12 @@ export function markdown(src: string): string {
       continue;
     }
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
-    if (h) { const n = Math.min(6, h[1].length + 2); out.push(`<h${n}>${inline(h[2])}</h${n}>`); i++; continue; }
+    if (h) {
+      const n = Math.min(6, h[1].length + 2);
+      out.push(`<h${n}>${inline(h[2])}</h${n}>`);
+      i++;
+      continue;
+    }
     if (line.includes("|") && i + 1 < lines.length && isRule(lines[i + 1]) && lines[i + 1].includes("|")) {
       const head = cells(line);
       i += 2;
@@ -137,9 +154,7 @@ export function markdown(src: string): string {
       continue;
     }
     const buf: string[] = [];
-    while (
-      i < lines.length && lines[i].trim() && !/^\s*```/.test(lines[i]) && !/^#{1,6}\s/.test(lines[i]) && !LIST.test(lines[i])
-    ) buf.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^\s*```/.test(lines[i]) && !/^#{1,6}\s/.test(lines[i]) && !LIST.test(lines[i])) buf.push(lines[i++]);
     // a line that ends in two or more spaces is a hard line break (CommonMark); other lines are joined with a space
     out.push(`<p>${buf.map((l, k) => inline(l.trim()) + (k < buf.length - 1 && / {2,}$/.test(l) ? "<br>" : "")).join(" ")}</p>`);
   }

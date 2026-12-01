@@ -42,13 +42,21 @@ export type HttpPollOpts = { port?: string | number; host?: string; signal: Abor
  */
 export async function httpPoll(page: string, o: HttpPollOpts): Promise<PollRun> {
   let file: string;
-  try { file = realpathSync(page); } catch (e) { return { code: -1, stdout: `cannot resolve ${page}: ${(e as Error).message}` }; }
+  try {
+    file = realpathSync(page);
+  } catch (e) {
+    return { code: -1, stdout: `cannot resolve ${page}: ${(e as Error).message}` };
+  }
   const base = `http://${o.host ?? "127.0.0.1"}:${o.port ?? 4387}`;
   try {
     const res = await (o.fetch ?? fetch)(`${base}/api/poll?file=${encodeURIComponent(file)}`, { signal: o.signal });
     const text = await res.text(); // Lavish streams a space every 15 s as a heartbeat, then the JSON
     let body: unknown;
-    try { body = JSON.parse(text.trim()); } catch { body = null; }
+    try {
+      body = JSON.parse(text.trim());
+    } catch {
+      body = null;
+    }
     return { code: 0, stdout: HTTP_MARK + JSON.stringify(httpDoc(res.status, body)) };
   } catch (e) {
     return { code: -1, stdout: String((e as Error).message ?? e) };
@@ -77,8 +85,12 @@ export class PollSource {
     this.o = { failLimit: FAIL_LIMIT, cooldownMs: COOLDOWN_MS, ...o };
     this.mode = o.force ?? "http";
   }
-  private now() { return (this.o.now ?? Date.now)(); }
-  private log(m: string) { this.o.log?.(m); }
+  private now() {
+    return (this.o.now ?? Date.now)();
+  }
+  private log(m: string) {
+    this.o.log?.(m);
+  }
 
   async run(): Promise<PollRun> {
     const o = this.o;
@@ -90,10 +102,15 @@ export class PollSource {
     }
     if (this.mode === "cli") return o.cli();
     const r = await o.http();
-    if (r.code !== -1) { this.fails = 0; return r; }
+    if (r.code !== -1) {
+      this.fails = 0;
+      return r;
+    }
     if (o.force) return r;
     if (++this.fails < o.failLimit) return r;
-    this.log(`HTTP polling failed ${this.fails} times in a row (${r.stdout.slice(0, 120)}); using the lavish-axi CLI for ${Math.round(o.cooldownMs / 60000)} min`);
+    this.log(
+      `HTTP polling failed ${this.fails} times in a row (${r.stdout.slice(0, 120)}); using the lavish-axi CLI for ${Math.round(o.cooldownMs / 60000)} min`,
+    );
     this.mode = "cli";
     this.cliSince = this.now();
     return o.cli();
@@ -104,4 +121,3 @@ export class PollSource {
     return decodePoll(stdout, this.o.lavishBin);
   }
 }
-

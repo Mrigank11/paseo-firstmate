@@ -7,11 +7,26 @@ import { classify, parseRules, RulesFile, summarize, type Rules } from "../serve
 
 const BLOCK = (o: object) => "# decisions\n\n```json fm-permission-rules\n" + JSON.stringify(o, null, 2) + "\n```\n";
 const STARTER = {
-  mode: "shadow", allowKinds: ["tool"], read: true, writeWithin: ["$WORKTREE", "$ROOT/state/tasks/$TASK"],
-  shell: { allow: ["^git (status|log|diff|show)( |$)", "^(ls|cat|head|tail|wc|rg|grep)( |$)", "^(npm|pnpm) (test|run [\\w:-]+|ci|install)$", "^node --test ", "^npx tsc --noEmit$"] },
+  mode: "shadow",
+  allowKinds: ["tool"],
+  read: true,
+  writeWithin: ["$WORKTREE", "$ROOT/state/tasks/$TASK"],
+  shell: {
+    allow: [
+      "^git (status|log|diff|show)( |$)",
+      "^(ls|cat|head|tail|wc|rg|grep)( |$)",
+      "^(npm|pnpm) (test|run [\\w:-]+|ci|install)$",
+      "^node --test ",
+      "^npx tsc --noEmit$",
+    ],
+  },
   fetchHosts: [],
 };
-const rules = (over: object = {}): Rules => { const s = parseRules(BLOCK({ ...STARTER, ...over })); assert.equal(s.error, null); return s.rules!; };
+const rules = (over: object = {}): Rules => {
+  const s = parseRules(BLOCK({ ...STARTER, ...over }));
+  assert.equal(s.error, null);
+  return s.rules!;
+};
 
 function env() {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "perm-")));
@@ -28,7 +43,14 @@ test("parse: the starter block, and every way it can be unusable", () => {
   const ok = parseRules(BLOCK(STARTER));
   assert.equal(ok.error, null);
   assert.equal(ok.rules!.mode, "shadow");
-  for (const text of ["no block", "```json fm-permission-rules\n{not json\n```", BLOCK({ ...STARTER, mode: "yolo" }), BLOCK({ ...STARTER, allowKinds: "tool" }), BLOCK({ ...STARTER, shell: { allow: ["("] } }), "```json fm-permission-rules\n[]\n```"]) {
+  for (const text of [
+    "no block",
+    "```json fm-permission-rules\n{not json\n```",
+    BLOCK({ ...STARTER, mode: "yolo" }),
+    BLOCK({ ...STARTER, allowKinds: "tool" }),
+    BLOCK({ ...STARTER, shell: { allow: ["("] } }),
+    "```json fm-permission-rules\n[]\n```",
+  ]) {
     const s = parseRules(text);
     assert.equal(s.rules, null, text);
     assert.ok(s.error);
@@ -69,7 +91,10 @@ test("$WORKTREE is the cwd only under the Paseo worktrees root; a main checkout 
   mkdirSync(main);
   const r = rules();
   assert.equal(classify(r, tool({ type: "write", filePath: join(main, "a") }), { ...e.ctx, cwd: main }).decision, "escalate");
-  assert.equal(classify(r, tool({ type: "write", filePath: join(e.home, "worktrees", "a") }), { ...e.ctx, cwd: join(e.home, "worktrees") }).decision, "escalate"); // the root itself
+  assert.equal(
+    classify(r, tool({ type: "write", filePath: join(e.home, "worktrees", "a") }), { ...e.ctx, cwd: join(e.home, "worktrees") }).decision,
+    "escalate",
+  ); // the root itself
   assert.equal(classify(r, tool({ type: "write", filePath: join(main, "a") }), { ...e.ctx, cwd: null }).decision, "escalate");
   const custom = rules({ worktreeRoots: [join(e.base, "checkout")] });
   assert.equal(classify(custom, tool({ type: "write", filePath: join(main, "sub", "a") }), { ...e.ctx, cwd: join(main, "sub") }).decision, "allow");
@@ -78,26 +103,94 @@ test("$WORKTREE is the cwd only under the Paseo worktrees root; a main checkout 
 test("a task id that is not a plain slug never expands $TASK", () => {
   const e = env();
   const r = rules();
-  assert.equal(classify(r, tool({ type: "write", filePath: join(e.root, "state", "tasks", "..", "fleet.json") }), { ...e.ctx, cwd: null, task: ".." }).decision, "escalate");
+  assert.equal(
+    classify(r, tool({ type: "write", filePath: join(e.root, "state", "tasks", "..", "fleet.json") }), { ...e.ctx, cwd: null, task: ".." }).decision,
+    "escalate",
+  );
 });
 
 test("shell: the allowlist; unlisted commands, write flags and newlines escalate", () => {
   const e = env();
   const r = rules();
   const sh = (command: string) => classify(r, tool({ type: "shell", command }), e.ctx).decision;
-  for (const c of ["git status", "git diff --stat", "ls -la src", "cat package.json", "npm test", "npm run build:all", "node --test test/a.test.ts", "npx tsc --noEmit", "rg -n foo src", "rg 'a b' src"]) assert.equal(sh(c), "allow", c);
-  for (const c of ["git push", "rm -rf x", "curl http://x", "npm publish", "npm run build -- --x", "git diff --output=/tmp/x", "rg --pre ./evil x", "ls\nrm x", "", "   ", "git statusx", "sh -c 'ls'", "bash script.sh"]) assert.equal(sh(c), "escalate", JSON.stringify(c));
+  for (const c of [
+    "git status",
+    "git diff --stat",
+    "ls -la src",
+    "cat package.json",
+    "npm test",
+    "npm run build:all",
+    "node --test test/a.test.ts",
+    "npx tsc --noEmit",
+    "rg -n foo src",
+    "rg 'a b' src",
+  ])
+    assert.equal(sh(c), "allow", c);
+  for (const c of [
+    "git push",
+    "rm -rf x",
+    "curl http://x",
+    "npm publish",
+    "npm run build -- --x",
+    "git diff --output=/tmp/x",
+    "rg --pre ./evil x",
+    "ls\nrm x",
+    "",
+    "   ",
+    "git statusx",
+    "sh -c 'ls'",
+    "bash script.sh",
+  ])
+    assert.equal(sh(c), "escalate", JSON.stringify(c));
 });
 
 test("shell: transparent wrappers and env assignments are stripped before matching", () => {
   const e = env();
   const r = rules();
   const sh = (command: string) => classify(r, tool({ type: "shell", command }), e.ctx);
-  for (const c of ["rtk ls -la .", "rtk git status", "time npm test", "command ls src", "nice -n 5 git log", "timeout 30 npm test", "timeout -k5 10s git diff", "env ls", "env -i ls", "FOO=bar ls src", "CI=1 FOO=bar rtk git status", "rtk time timeout 5 ls", "nohup ls"]) assert.equal(sh(c).decision, "allow", c);
+  for (const c of [
+    "rtk ls -la .",
+    "rtk git status",
+    "time npm test",
+    "command ls src",
+    "nice -n 5 git log",
+    "timeout 30 npm test",
+    "timeout -k5 10s git diff",
+    "env ls",
+    "env -i ls",
+    "FOO=bar ls src",
+    "CI=1 FOO=bar rtk git status",
+    "rtk time timeout 5 ls",
+    "nohup ls",
+  ])
+    assert.equal(sh(c).decision, "allow", c);
   // a wrapper never makes a command safe: what is left must itself be allowed
-  for (const c of ["rtk sh -c 'ls'", "rtk bash -c ls", "timeout 5 curl http://x", "time rm -rf x", "nice -n 5 npm publish", "env sh", "rtk", "timeout 5", "env", "FOO=bar", "rtk rtk", "xargs ls", "env -S 'ls'"]) assert.equal(sh(c).decision, "escalate", c);
+  for (const c of [
+    "rtk sh -c 'ls'",
+    "rtk bash -c ls",
+    "timeout 5 curl http://x",
+    "time rm -rf x",
+    "nice -n 5 npm publish",
+    "env sh",
+    "rtk",
+    "timeout 5",
+    "env",
+    "FOO=bar",
+    "rtk rtk",
+    "xargs ls",
+    "env -S 'ls'",
+  ])
+    assert.equal(sh(c).decision, "escalate", c);
   // env assignments that change what runs
-  for (const c of ["PATH=/tmp/x ls", "LD_PRELOAD=/tmp/x.so ls", "GIT_EXTERNAL_DIFF=/tmp/x git diff", "NODE_OPTIONS=--require=/tmp/x npm test", "FOO=bar PATH=/x ls", "HOME=/tmp ls"]) assert.equal(sh(c).decision, "escalate", c);
+  for (const c of [
+    "PATH=/tmp/x ls",
+    "LD_PRELOAD=/tmp/x.so ls",
+    "GIT_EXTERNAL_DIFF=/tmp/x git diff",
+    "NODE_OPTIONS=--require=/tmp/x npm test",
+    "FOO=bar PATH=/x ls",
+    "HOME=/tmp ls",
+  ])
+    assert.equal(sh(c).decision, "escalate", c);
   assert.match(sh("rtk ls .").rule, /^shell:/);
 });
 
@@ -117,19 +210,65 @@ test("shell: compound commands need every part allowed", () => {
   const e = env();
   const r = rules();
   const sh = (command: string) => classify(r, tool({ type: "shell", command }), e.ctx).decision;
-  for (const c of ["git status && git diff", "ls; ls src", "cat a | rg x", "rtk git log || rtk git status", "ls src | head -5 | wc -l", "cd_not_a_thing_but_ls; ls".replace("cd_not_a_thing_but_ls; ", "")]) assert.equal(sh(c), "allow", c);
-  for (const c of ["ls; rm -rf /", "git status && git push", "ls | sh", "cat a | tee b", "ls && curl http://x", "ls || rm x", "rtk ls; rtk rm x", "ls;", "; ls", "ls &&", "ls | ", "ls & rm x", "ls |& cat", "cat a | xargs rm"]) assert.equal(sh(c), "escalate", JSON.stringify(c));
+  for (const c of [
+    "git status && git diff",
+    "ls; ls src",
+    "cat a | rg x",
+    "rtk git log || rtk git status",
+    "ls src | head -5 | wc -l",
+    "cd_not_a_thing_but_ls; ls".replace("cd_not_a_thing_but_ls; ", ""),
+  ])
+    assert.equal(sh(c), "allow", c);
+  for (const c of [
+    "ls; rm -rf /",
+    "git status && git push",
+    "ls | sh",
+    "cat a | tee b",
+    "ls && curl http://x",
+    "ls || rm x",
+    "rtk ls; rtk rm x",
+    "ls;",
+    "; ls",
+    "ls &&",
+    "ls | ",
+    "ls & rm x",
+    "ls |& cat",
+    "cat a | xargs rm",
+  ])
+    assert.equal(sh(c), "escalate", JSON.stringify(c));
 });
 
 test("shell: expansion, subshells and unparseable syntax escalate", () => {
   const e = env();
   const r = rules();
   const sh = (command: string) => classify(r, tool({ type: "shell", command }), e.ctx);
-  for (const c of ["cat $(whoami)", "ls `id`", "ls $HOME", "ls ${HOME}", "(ls)", "ls (x)", "cat <(ls)", "ls \"$(id)\"", "ls \"`id`\"", "echo 'unterminated", "ls \"unterminated", "ls #c", "cat <<EOF", "cat <<< x", "ls &> out", "ls >& out", "ls >(x)", "ls trailing\\", "rtk $(echo ls)", "FOO=$(id) ls", "FOO=`id` ls"]) {
+  for (const c of [
+    "cat $(whoami)",
+    "ls `id`",
+    "ls $HOME",
+    "ls ${HOME}",
+    "(ls)",
+    "ls (x)",
+    "cat <(ls)",
+    'ls "$(id)"',
+    'ls "`id`"',
+    "echo 'unterminated",
+    'ls "unterminated',
+    "ls #c",
+    "cat <<EOF",
+    "cat <<< x",
+    "ls &> out",
+    "ls >& out",
+    "ls >(x)",
+    "ls trailing\\",
+    "rtk $(echo ls)",
+    "FOO=$(id) ls",
+    "FOO=`id` ls",
+  ]) {
     assert.equal(sh(c).decision, "escalate", c);
   }
   // quoted metacharacters are plain text, not syntax
-  for (const c of ["rg 'a;b' src", "rg \"a|b\" src", "rg 'a && b' .", "rg '$x' .", "rg \"a\\\"b\" .", "ls a\\;b"]) assert.equal(sh(c).decision, "allow", c);
+  for (const c of ["rg 'a;b' src", 'rg "a|b" src', "rg 'a && b' .", "rg '$x' .", 'rg "a\\"b" .', "ls a\\;b"]) assert.equal(sh(c).decision, "allow", c);
   assert.match(sh("cat $(whoami)").rule, /unparseable/);
 });
 
@@ -137,8 +276,33 @@ test("shell: redirections are writes and obey writeWithin; reads and fd duplicat
   const e = env();
   const r = rules();
   const sh = (command: string) => classify(r, tool({ type: "shell", command }), e.ctx).decision;
-  for (const c of ["ls > out.txt", "ls >> out.txt", "ls > /dev/null", "ls 2>/dev/null", "ls 2>&1", "rtk npm test 2>&1 | head", "npm test > " + join(e.wt, "log.txt"), "cat < in.txt", "ls >&2", "ls > " + join(e.root, "state", "tasks", "t1", "out.txt")]) assert.equal(sh(c), "allow", c);
-  for (const c of ["ls > /tmp/x", "ls > " + join(e.base, "x"), "ls >> ../x", "ls > " + join(e.root, "state", "fleet.json"), "ls > ~/.bashrc", "ls > *.txt", "ls >", "ls > out.txt > /etc/x", "echo hi > /etc/passwd", "ls 2> /tmp/err", "> /tmp/x"]) assert.equal(sh(c), "escalate", c);
+  for (const c of [
+    "ls > out.txt",
+    "ls >> out.txt",
+    "ls > /dev/null",
+    "ls 2>/dev/null",
+    "ls 2>&1",
+    "rtk npm test 2>&1 | head",
+    "npm test > " + join(e.wt, "log.txt"),
+    "cat < in.txt",
+    "ls >&2",
+    "ls > " + join(e.root, "state", "tasks", "t1", "out.txt"),
+  ])
+    assert.equal(sh(c), "allow", c);
+  for (const c of [
+    "ls > /tmp/x",
+    "ls > " + join(e.base, "x"),
+    "ls >> ../x",
+    "ls > " + join(e.root, "state", "fleet.json"),
+    "ls > ~/.bashrc",
+    "ls > *.txt",
+    "ls >",
+    "ls > out.txt > /etc/x",
+    "echo hi > /etc/passwd",
+    "ls 2> /tmp/err",
+    "> /tmp/x",
+  ])
+    assert.equal(sh(c), "escalate", c);
   symlinkSync(e.base, join(e.wt, "lnk"));
   assert.equal(sh("ls > lnk/x"), "escalate"); // a symlink out of the worktree
 });

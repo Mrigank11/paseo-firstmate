@@ -88,7 +88,13 @@ export type AnsweredAsk = { id: string; text: string; since?: string; answeredAt
 export type Section = { name: string; kind: "md" | "html"; content: string };
 
 /** One captain comment from inbox.jsonl, as the page trail shows it. */
-const mtimeMs = (p: string): number => { try { return statSync(p).mtimeMs; } catch { return 0; } };
+const mtimeMs = (p: string): number => {
+  try {
+    return statSync(p).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
 
 export type TrailComment = {
   id: string;
@@ -131,7 +137,7 @@ export type ProjectModel = {
   fleetError?: { file: string; message: string };
 };
 
-const V1_MESSAGE = "fleet.json is a v1 registry (no \"version\": 2): run bin/migrate-fleet-v2";
+const V1_MESSAGE = 'fleet.json is a v1 registry (no "version": 2): run bin/migrate-fleet-v2';
 
 // Every render reloads the whole model, which used to mean re-reading (and re-hashing) every task card and crew canvas
 // snapshot, hundreds of files, on each agent event. A file is read again only when its size or modified time moved.
@@ -145,14 +151,34 @@ export const textCacheStats = () => ({ reads: diskReads, files: textCache.size, 
 
 export function readTextCached(path: string): string {
   let st;
-  try { st = statSync(path); } catch { const had = textCache.get(path); if (had) { textCacheChars -= had.text.length; textCache.delete(path); } return ""; }
+  try {
+    st = statSync(path);
+  } catch {
+    const had = textCache.get(path);
+    if (had) {
+      textCacheChars -= had.text.length;
+      textCache.delete(path);
+    }
+    return "";
+  }
   const had = textCache.get(path);
   if (had && had.mtimeMs === st.mtimeMs && had.size === st.size) return had.text;
   let text = "";
-  try { text = readFileSync(path, "utf8"); diskReads++; } catch { return ""; }
-  if (had) { textCacheChars -= had.text.length; textCache.delete(path); }
+  try {
+    text = readFileSync(path, "utf8");
+    diskReads++;
+  } catch {
+    return "";
+  }
+  if (had) {
+    textCacheChars -= had.text.length;
+    textCache.delete(path);
+  }
   if (text.length * 2 < TEXT_CACHE_MAX_CHARS) {
-    if (textCacheChars + text.length > TEXT_CACHE_MAX_CHARS) { textCache.clear(); textCacheChars = 0; }
+    if (textCacheChars + text.length > TEXT_CACHE_MAX_CHARS) {
+      textCache.clear();
+      textCacheChars = 0;
+    }
     textCache.set(path, { mtimeMs: st.mtimeMs, size: st.size, text });
     textCacheChars += text.length;
   }
@@ -181,11 +207,24 @@ function readInbox(path: string): Comment[] {
       const atMs = Date.parse(c?.at);
       if (c && typeof c.target === "string" && typeof c.text === "string" && !isNaN(atMs)) {
         const ch = c.choice;
-        const askId = ch ? askIdOf(ch.ask) ?? canvasAskIdOf(ch.ask) : null;
+        const askId = ch ? (askIdOf(ch.ask) ?? canvasAskIdOf(ch.ask)) : null;
         const choice = ch && typeof ch.option === "string" && askId ? { ask: askId, option: ch.option } : undefined;
-        out.push({ id: String(c.id ?? ""), at: c.at, atMs, target: c.target, text: c.text, delivered: c.delivered === true, answered: c.answered === true, ...(choice ? { choice } : {}), ...(c.stale === true ? { stale: true } : {}), ...(c.route === "crew" ? { route: "crew" as const } : {}) });
+        out.push({
+          id: String(c.id ?? ""),
+          at: c.at,
+          atMs,
+          target: c.target,
+          text: c.text,
+          delivered: c.delivered === true,
+          answered: c.answered === true,
+          ...(choice ? { choice } : {}),
+          ...(c.stale === true ? { stale: true } : {}),
+          ...(c.route === "crew" ? { route: "crew" as const } : {}),
+        });
       }
-    } catch { /* bad line */ }
+    } catch {
+      /* bad line */
+    }
   }
   return out;
 }
@@ -214,11 +253,24 @@ function loadAnswered(root: string, id: string): AnsweredAsk[] {
       const a = JSON.parse(line);
       const aid = askIdOf(a?.id);
       if (!aid || out.some((x) => x.id === aid)) continue;
-      out.push({ id: aid, text: String(a.text ?? ""), since: a.since, answeredAt: a.answeredAt, contextMd: readContext(root, a.context), ...(a.note === true ? { note: true } : {}) });
-    } catch { /* bad line */ }
+      out.push({
+        id: aid,
+        text: String(a.text ?? ""),
+        since: a.since,
+        answeredAt: a.answeredAt,
+        contextMd: readContext(root, a.context),
+        ...(a.note === true ? { note: true } : {}),
+      });
+    } catch {
+      /* bad line */
+    }
   }
   let files: string[] = [];
-  try { files = readdirSync(join(dir, "asks")).filter((f) => /^\d+\.md$/.test(f)); } catch { /* none */ }
+  try {
+    files = readdirSync(join(dir, "asks")).filter((f) => /^\d+\.md$/.test(f));
+  } catch {
+    /* none */
+  }
   files.sort((a, b) => parseInt(a) - parseInt(b));
   for (const f of files) {
     const aid = `a${parseInt(f)}`;
@@ -244,7 +296,8 @@ function toTask(raw: any, root: string, label: string, inbox: Comment[] = [], ar
       if (opts.length >= 2) ask.options = opts;
     }
     const r = a?.ref;
-    if (r && r.kind === "canvas" && typeof r.block === "string" && r.block) ask.ref = { kind: "canvas", block: r.block, ...(typeof r.agentId === "string" ? { agentId: r.agentId } : {}) };
+    if (r && r.kind === "canvas" && typeof r.block === "string" && r.block)
+      ask.ref = { kind: "canvas", block: r.block, ...(typeof r.agentId === "string" ? { agentId: r.agentId } : {}) };
     const since = Date.parse(a?.since ?? "");
     if (typeof a?.pendingSince === "string" && a.pendingSince) ask.pendingSince = a.pendingSince;
     // Only comments on THIS ask (its block, option buttons or context expander: target "t-<task>#<askId>") move it.
@@ -264,7 +317,10 @@ function toTask(raw: any, root: string, label: string, inbox: Comment[] = [], ar
     // is back in Needs you.
     const mover = open ?? (ask.pendingSince ? latest : undefined);
     if (mover) {
-      ask.repliedAt = mover.at; ask.replyText = mover.text; ask.replyAnswered = mover.answered; ask.replyDelivered = mover.delivered;
+      ask.repliedAt = mover.at;
+      ask.replyText = mover.text;
+      ask.replyAnswered = mover.answered;
+      ask.replyDelivered = mover.delivered;
       if (mover.choice) ask.replyChoice = mover.choice.option;
     } else if (ask.pendingSince) {
       ask.repliedAt = ask.pendingSince;
@@ -274,7 +330,18 @@ function toTask(raw: any, root: string, label: string, inbox: Comment[] = [], ar
   });
   const slug = /^[\w.-]+$/.test(raw.id);
   // 2+ asks: a comment on the card body cannot be pinned to one of them, so it only flags the card
-  const bodyWaiting = asks.length > 1 ? inbox.filter((c) => c.target === `t-${raw.id}` && !c.answered && !c.stale && c.atMs > Math.min(...asks.map((a) => Date.parse(a.since ?? "")).filter((n) => !isNaN(n)), Infinity)).at(-1) : undefined;
+  const bodyWaiting =
+    asks.length > 1
+      ? inbox
+          .filter(
+            (c) =>
+              c.target === `t-${raw.id}` &&
+              !c.answered &&
+              !c.stale &&
+              c.atMs > Math.min(...asks.map((a) => Date.parse(a.since ?? "")).filter((n) => !isNaN(n)), Infinity),
+          )
+          .at(-1)
+      : undefined;
   const answeredIds = new Set(asks.map((a) => a.id));
   return {
     id: raw.id,
@@ -311,7 +378,10 @@ export function loadLive(root: string): { tasks: Task[]; comments: Map<string, T
     const fleet = JSON.parse(readText(join(root, "state", "fleet.json")) || "{}");
     live = fleet?.tasks ?? [];
     if (live.length && fleet?.version !== 2) throw new Error(V1_MESSAGE);
-  } catch (e) { if ((e as Error).message === V1_MESSAGE) throw e; return { tasks: [], comments: new Map() }; }
+  } catch (e) {
+    if ((e as Error).message === V1_MESSAGE) throw e;
+    return { tasks: [], comments: new Map() };
+  }
   const inboxes = new Map<string, Comment[]>();
   const inboxOf = (p: unknown) => {
     if (typeof p !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(p)) return [];
@@ -351,7 +421,10 @@ export function loadProject(root: string, project: string): ProjectModel {
     try {
       const fleet: any = parseJson(fleetText, fleetPath);
       live = Array.isArray(fleet?.tasks) ? fleet.tasks : [];
-      if (live.length && fleet?.version !== 2) { live = []; fleetError = { file: basename(fleetPath), message: V1_MESSAGE }; }
+      if (live.length && fleet?.version !== 2) {
+        live = [];
+        fleetError = { file: basename(fleetPath), message: V1_MESSAGE };
+      }
     } catch (e) {
       fleetError = { file: basename(fleetPath), message: (e as Error).message.replace(`${fleetPath}: `, "") };
     }
@@ -363,11 +436,18 @@ export function loadProject(root: string, project: string): ProjectModel {
   for (const line of readText(archPath).split("\n")) {
     if (!line.trim()) continue;
     let raw: any;
-    try { raw = JSON.parse(line); } catch { archiveSkipped++; continue; }
+    try {
+      raw = JSON.parse(line);
+    } catch {
+      archiveSkipped++;
+      continue;
+    }
     if (raw && typeof raw.id === "string") {
       // the newest line for an id wins (bin/fleet archive-update appends), whichever project the older line named
-      if (raw.project === project) { archive.delete(raw.id); archive.set(raw.id, toTask(raw, root, archPath, [], true)); }
-      else archive.delete(raw.id);
+      if (raw.project === project) {
+        archive.delete(raw.id);
+        archive.set(raw.id, toTask(raw, root, archPath, [], true));
+      } else archive.delete(raw.id);
     }
   }
   const archiveLimit = Number.isInteger(cfg.archiveLimit) && cfg.archiveLimit > 0 ? cfg.archiveLimit : 30;
@@ -383,7 +463,13 @@ export function loadProject(root: string, project: string): ProjectModel {
 
   let marks: Record<string, string> = {};
   let seen: Seen | undefined;
-  try { const ui = cleanUi(JSON.parse(readText(join(pdir, "ui-state.json")) || "{}")); marks = ui.r; seen = ui.s; } catch { /* a bad file means no marks */ }
+  try {
+    const ui = cleanUi(JSON.parse(readText(join(pdir, "ui-state.json")) || "{}"));
+    marks = ui.r;
+    seen = ui.s;
+  } catch {
+    /* a bad file means no marks */
+  }
 
   return {
     project,

@@ -19,7 +19,11 @@ import type { PushReply } from "./push.ts";
 export const uiStatePath = (root: string, project: string) => join(projectDir(root, project), "ui-state.json");
 
 export function readUi(root: string, project: string): UiState {
-  try { return cleanUi(JSON.parse(readFileSync(uiStatePath(root, project), "utf8"))); } catch { return emptyUi(); }
+  try {
+    return cleanUi(JSON.parse(readFileSync(uiStatePath(root, project), "utf8")));
+  } catch {
+    return emptyUi();
+  }
 }
 
 /** Merge `inc` into a project's ui-state.json (atomic, locked). Returns the stored state. A write that changes nothing is skipped. */
@@ -75,8 +79,13 @@ export class MarksServer {
         const pic = req.method === "GET" || req.method === "HEAD" ? readAsset(assetDir(this.getRoot()), a[1]) : null;
         if (!pic) return this.send(res, 404, '{"error":"no such picture"}');
         // content-addressed, so it never changes: let the browser keep it
-        res.writeHead(200, { "Access-Control-Allow-Origin": "*", "Cross-Origin-Resource-Policy": "cross-origin", "Content-Type": pic.mime,
-          "Content-Length": pic.bytes.length, "Cache-Control": "public, max-age=31536000, immutable" });
+        res.writeHead(200, {
+          "Access-Control-Allow-Origin": "*",
+          "Cross-Origin-Resource-Policy": "cross-origin",
+          "Content-Type": pic.mime,
+          "Content-Length": pic.bytes.length,
+          "Cache-Control": "public, max-age=31536000, immutable",
+        });
         return void res.end(req.method === "HEAD" ? undefined : pic.bytes);
       }
       const m = /^\/([a-z0-9][a-z0-9-]*)\/state\/?$/.exec((req.url ?? "").split("?")[0]);
@@ -89,7 +98,11 @@ export class MarksServer {
       let size = 0;
       req.on("data", (c: Buffer) => {
         size += c.length;
-        if (size > MAX_BODY) { this.send(res, 413); req.destroy(); return; }
+        if (size > MAX_BODY) {
+          this.send(res, 413);
+          req.destroy();
+          return;
+        }
         chunks.push(c);
       });
       req.on("end", () => {
@@ -97,24 +110,39 @@ export class MarksServer {
         try {
           const inc = cleanUi(JSON.parse(Buffer.concat(chunks).toString("utf8")));
           this.send(res, 200, JSON.stringify(updateUi(root, project, inc)));
-        } catch { this.send(res, 400, '{"error":"bad body"}'); }
+        } catch {
+          this.send(res, 400, '{"error":"bad body"}');
+        }
       });
-    } catch { try { this.send(res, 500); } catch {} }
+    } catch {
+      try {
+        this.send(res, 500);
+      } catch {}
+    }
   };
 
   private handlePush(path: string, req: IncomingMessage, res: ServerResponse): void {
     const chunks: Buffer[] = [];
     let size = 0;
-    req.on("data", (c: Buffer) => { if ((size += c.length) <= MAX_PUSH_BODY) chunks.push(c); });
+    req.on("data", (c: Buffer) => {
+      if ((size += c.length) <= MAX_PUSH_BODY) chunks.push(c);
+    });
     req.on("end", () => {
       try {
-        const r = size > MAX_PUSH_BODY ? { code: 413, type: "text/plain", body: "" }
-          : this.push!(path, req.method ?? "", Buffer.concat(chunks).toString("utf8"), { ip: req.socket.remoteAddress ?? "?", agent: req.headers["user-agent"] ?? "?" });
+        const r =
+          size > MAX_PUSH_BODY
+            ? { code: 413, type: "text/plain", body: "" }
+            : this.push!(path, req.method ?? "", Buffer.concat(chunks).toString("utf8"), {
+                ip: req.socket.remoteAddress ?? "?",
+                agent: req.headers["user-agent"] ?? "?",
+              });
         res.writeHead(r.code, { "Content-Type": r.type, "Content-Length": Buffer.byteLength(r.body), "Cache-Control": "no-store", "X-Frame-Options": "DENY" });
         res.end(r.body);
       } catch (e) {
         this.log(`web push request failed: ${(e as Error).message}`);
-        try { res.writeHead(500).end(); } catch {}
+        try {
+          res.writeHead(500).end();
+        } catch {}
       }
     });
   }
@@ -126,7 +154,10 @@ export class MarksServer {
     for (const host of [...new Set(hosts.filter(Boolean))]) {
       const srv = createServer(this.handle);
       const bound = await new Promise<boolean>((resolve) => {
-        srv.once("error", (e) => { this.log(`read-marks endpoint: cannot listen on ${host}:${port} (${(e as Error).message})`); resolve(false); });
+        srv.once("error", (e) => {
+          this.log(`read-marks endpoint: cannot listen on ${host}:${port} (${(e as Error).message})`);
+          resolve(false);
+        });
         srv.listen(port, host, () => resolve(true));
       });
       if (!bound) continue;
@@ -135,7 +166,11 @@ export class MarksServer {
         this.held.add(socket);
         socket.on("close", () => this.held.delete(socket));
         socket.on("error", () => {});
-        try { if (this.upgrade) return this.upgrade(req, socket, head); } catch (e) { this.log(`feed upgrade: ${e}`); }
+        try {
+          if (this.upgrade) return this.upgrade(req, socket, head);
+        } catch (e) {
+          this.log(`feed upgrade: ${e}`);
+        }
         socket.destroy();
       });
       srv.unref();
@@ -148,7 +183,9 @@ export class MarksServer {
   }
 
   /** The ports the listeners are bound to (a test listens on port 0). */
-  boundPorts(): number[] { return this.servers.map((s) => (s.address() as { port: number }).port); }
+  boundPorts(): number[] {
+    return this.servers.map((s) => (s.address() as { port: number }).port);
+  }
 
   async close(): Promise<void> {
     const all = this.servers;
@@ -156,6 +193,14 @@ export class MarksServer {
     this.bound = [];
     for (const s of this.held) s.destroy();
     this.held.clear();
-    await Promise.all(all.map((s) => new Promise<void>((r) => { s.close(() => r()); s.closeAllConnections?.(); })));
+    await Promise.all(
+      all.map(
+        (s) =>
+          new Promise<void>((r) => {
+            s.close(() => r());
+            s.closeAllConnections?.();
+          }),
+      ),
+    );
   }
 }

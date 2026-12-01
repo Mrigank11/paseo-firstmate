@@ -1,5 +1,5 @@
 <!doctype html>
-<!--fd-sig:651da79fc7005e6e3941cc9e76f2f918f799dd5f-->
+<!--fd-sig:e48859a3c80719702933ff12f476881aa7f5d192-->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Deck demo project · status</title>
 <style>
@@ -257,526 +257,1956 @@ pre{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:8
 
 </section>
 <script>
-(function(){
-  var d=document,body=d.body,$=function(i){return d.getElementById(i)};
-  var aside=$("tn"),bds=$("tn-bds"),fl=$("tn-fl"),fly=$("tn-fly"),sheet=$("tn-sheet"),sl=$("tn-sl"),back=$("tn-back"),bar=$("tn-bar"),
-    openB=$("tn-open"),closeB=$("tn-close"),sx=$("tn-sx");
-  if(!aside||!bar||!sheet)return;
-  var mq=function(q){return window.matchMedia?window.matchMedia(q).matches:false};
-  var phone=function(){return mq("(max-width:639px)")},wide=function(){return mq("(min-width:1200px)")};
-  var PK="tn-exp",pref=function(){return window.__fdPref?window.__fdPref(PK):undefined},applied=null;
-  var exp=false,tpl="",cur=null,flyKey=null,flyPin=false,hideT=null,more={},io=null,vis={},lastFocus=null;
-  function q(root,sel){return [].slice.call(root.querySelectorAll(sel))}
-  function setExp(v,save){exp=v;body.classList.toggle("tn-exp",v);openB.setAttribute("aria-expanded",v?"true":"false");closeFly(true);
-    if(save){applied=v?1:0;if(window.__fdPref)window.__fdPref(PK,applied)}}
-  // apply the stored choice on load, and again when it changes (the marks endpoint can bring it in after load); only at
-  // 1200 px and up, where the unfolded rail pushes the page instead of covering it. No choice yet: unfolded.
-  function adopt(){var p=pref();if(p===undefined)p=1;if(p!==applied){applied=p;if(wide())setExp(p===1,false)}[fl,sl].forEach(applyShut);applyFocus()}
-  // ---- focus view: only the selected task's card shows. On/off is "tn-focus"; the selection is the one "tn-sel:<card id>"
-  // set to 1 (the marks endpoint stores only 0/1 flags, so switching sets the old key to 0). Both persist like the fold.
-  // Which card shows is a style rule this script owns, never a mark on the card: a live update rewrites the cards.
-  var fbar=$("tn-fbar"),fcss=null,focusWas="";
-  function focusRule(id){if(!fcss){fcss=d.createElement("style");fcss.id="fd-focus";d.head.appendChild(fcss)}
-    var c='[id="'+id.replace(/["\\]/g,"\\$&")+'"]',css="body.tn-focus #live .task:not("+c+"),body.tn-focus #live .grp:not(:has("+c+")),body.tn-focus #live .summary{display:none}"+
-      "body.tn-focus "+c+" .cv.has-full .cv-c{display:none}";
-    if(fcss.textContent!==css)fcss.textContent=css}
-  function fp(k,v){return window.__fdPref?(arguments.length<2?window.__fdPref(k):window.__fdPref(k,v)):undefined}
-  function selected(){var ks=window.__fdPrefKeys?window.__fdPrefKeys("tn-sel:"):[];for(var i=0;i<ks.length;i++){var id=ks[i].slice(7);if($(id))return id}return null}
-  function select(id){if(!window.__fdPrefKeys)return;window.__fdPrefKeys("tn-sel:").forEach(function(k){if(k!=="tn-sel:"+id)fp(k,0)});if(fp("tn-sel:"+id)!==1)fp("tn-sel:"+id,1)}
-  function applyFocus(){var want=fp("tn-focus")===1,id=want?selected():null;
-    if(want&&!id){var a=(cur&&fl.querySelector('.tn-a[data-t="'+cur+'"]'))||fl.querySelector(".tn-a");if(a){id=a.getAttribute("data-t");select(id)}}
-    var on=want&&!!id;body.classList.toggle("tn-focus",on);
-    if(on){focusRule(id);for(var p=$(id).parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS"&&!p.open)p.open=true}
-    // the page script draws the focused task with its canvas open, and takes it into the tasks it holds
-    var now=on?id:"";if(now!==focusWas){focusWas=now;if(window.__fdFocus)window.__fdFocus()}
-    q(d,".tn-fx").forEach(function(b){b.setAttribute("aria-pressed",on?"true":"false")});
-    if(fbar){fbar.hidden=!on;if(on){var l=fl.querySelector('.tn-a[data-t="'+id+'"]'),name=l?l.textContent:id,key=fbar.getAttribute("data-id")+"|"+name;
-      if(key!==id+"|"+name){fbar.setAttribute("data-id",id);fbar.innerHTML="<svg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/></svg>"+'<span>Focus view: <b></b></span><button type="button" class="tn-fall">Show all tasks</button>';fbar.querySelector("b").textContent=name}}}}
-  function setFocus(on){fp("tn-focus",on?1:0);applyFocus();if(!sheet.hidden)closeSheet(false);if(on){var id=selected();if(id)go(id,true)}}
-  d.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".tn-fx,.tn-fall");if(b){setFocus(b.classList.contains("tn-fall")?false:fp("tn-focus")!==1);return}
-    var a=e.target.closest&&e.target.closest('#live a[href^="#t-"]');if(a&&fp("tn-focus")===1){select(a.getAttribute("href").slice(1));applyFocus()}});
-  // a stage heading in the rail or the phone list collapses its titles; the choice ("tn-c-<stage>", 1 = collapsed) is
-  // stored like the fold, so it holds across reloads and sessions. The flyout always shows its stage open.
-  function shut(k){return window.__fdPref?window.__fdPref("tn-c-"+k)===1:false}
-  function applyShut(root){q(root,".tn-st").forEach(function(s){var on=shut(s.getAttribute("data-k")),h=s.querySelector(".tn-h");
-    s.classList.toggle("shut",on);if(h)h.setAttribute("aria-expanded",on?"false":"true")})}
-  // ---- build from the template
-  function stages(){return q(fl,".tn-st")}
-  function applyMore(root){q(root,".tn-st[data-cap]").forEach(function(s){var on=!!more[s.getAttribute("data-k")],b=s.querySelector(".tn-more");
-    s.classList.toggle("all",on);if(b){b.setAttribute("aria-expanded",on?"true":"false");var t=b.querySelector("span");if(t)t.textContent=on?"Show fewer":b.getAttribute("data-more")}})}
-  function el(tag,cls,text){var e=d.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
-  function badge(s,tagName){var k=s.getAttribute("data-k"),n=s.getAttribute("data-n"),b=el(tagName,(tagName==="button"?"tn-bd":"tn-chip")+" t-"+k);
-    var ic=s.querySelector(".tn-h svg");if(ic)b.appendChild(ic.cloneNode(true));b.appendChild(el("span","tn-n",n));
-    if(tagName==="button"){b.type="button";b.setAttribute("data-k",k);b.setAttribute("aria-controls","tn-fly");b.setAttribute("aria-expanded",flyKey===k?"true":"false");
-      b.setAttribute("aria-label",s.getAttribute("data-label")+", "+n+(n==="1"?" task":" tasks"));b.title=s.getAttribute("data-label")+" ("+n+")"}
-    return b}
-  function build(html){fl.innerHTML=html;sl.innerHTML=html;applyMore(fl);applyMore(sl);applyShut(fl);applyShut(sl);
-    var ss=stages(),on=ss.length>0;aside.hidden=!on;bar.hidden=!on;body.classList.toggle("tn-on",on);
-    bds.textContent="";bar.textContent="";
-    ss.forEach(function(s){bds.appendChild(badge(s,"button"));bar.appendChild(badge(s,"span"))});
-    var you=fl.querySelector('.tn-st[data-k="you"] .tn-a'),t=el("span","tn-bt"+(you?"":" none"),you?you.textContent:"Nothing needs you");
-    bar.appendChild(t);var c=el("span","tn-caret");c.innerHTML="<svg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m6 9 6 6 6-6\"/></svg>";bar.appendChild(c);
-    bar.setAttribute("aria-label","Tasks by stage"+(you?": "+ss[0].getAttribute("data-n")+" need you":""));
-    if(flyKey){if(fl.querySelector('.tn-st[data-k="'+flyKey+'"]'))renderFly();else closeFly(true)}
-    if(!on&&!sheet.hidden)closeSheet(false)}
-  function unread(){var u=$("g-doneu"),ids={};if(u&&!u.hidden)q(u,".task[id]").forEach(function(t){ids[t.id]=1});
-    [fl,sl,fly].forEach(function(r){q(r,".tn-a").forEach(function(a){a.parentNode.classList.toggle("un",!!ids[a.getAttribute("data-t")])})})}
-  window.__tn=function(html){if(html===undefined)html=tpl;
-    if(html!==tpl){tpl=html;var y=fl.scrollTop;build(html);fl.scrollTop=y}
-    adopt();unread();observe();mark()};
-  // ---- flyout beside the spine
-  function renderFly(){var s=fl.querySelector('.tn-st[data-k="'+flyKey+'"]');if(!s)return;
-    fly.innerHTML="";var c=s.cloneNode(true);c.classList.remove("shut");var ch=c.querySelector(".tn-h");if(ch){ch.removeAttribute("aria-expanded");ch.tabIndex=-1}fly.appendChild(c);applyMore(fly);unread();mark();fly.hidden=false;
-    var b=bds.querySelector('.tn-bd[data-k="'+flyKey+'"]');
-    if(b){var r=b.getBoundingClientRect();fly.style.top=Math.max(8,Math.min(r.top,window.innerHeight-fly.offsetHeight-8))+"px"}
-    q(bds,".tn-bd").forEach(function(x){x.setAttribute("aria-expanded",x.getAttribute("data-k")===flyKey?"true":"false")})}
-  function openFly(k,pin){clearTimeout(hideT);flyKey=k;flyPin=!!pin;renderFly()}
-  function closeFly(now){clearTimeout(hideT);var f=function(){flyKey=null;flyPin=false;fly.hidden=true;
-      q(bds,".tn-bd").forEach(function(x){x.setAttribute("aria-expanded","false")})};
-    if(now)f();else if(!flyPin)hideT=setTimeout(f,250)}
-  var hover=function(){return mq("(hover:hover)")};
-  bds.addEventListener("mouseover",function(e){var b=e.target.closest&&e.target.closest(".tn-bd");if(b&&!flyPin&&hover())openFly(b.getAttribute("data-k"),false)});
-  bds.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".tn-bd");if(!b)return;var k=b.getAttribute("data-k");
-    if(flyKey===k&&flyPin)closeFly(true);else{openFly(k,true);if(e.detail===0){var a=fly.querySelector(".tn-a");if(a)a.focus()}}});
-  aside.addEventListener("mouseleave",function(){closeFly(false)});
-  fly.addEventListener("mouseenter",function(){clearTimeout(hideT)});
-  fly.addEventListener("mouseleave",function(){closeFly(false)});
-  // ---- jumping to a card
-  function go(id,keep){var t=$(id);if(!t)return;if(!keep){select(id);applyFocus()}
-    for(var p=t.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS"&&!p.open)p.open=true;
-    if(location.hash==="#"+id)t.scrollIntoView();else location.hash=id;
-    setCur(id)}
-  function onClick(e){var h=e.target.closest&&e.target.closest(".tn-h");
-    if(h){if(fly.contains(h)||!window.__fdPref)return;var k=h.closest(".tn-st").getAttribute("data-k");window.__fdPref("tn-c-"+k,shut(k)?0:1);applyShut(fl);applyShut(sl);return}
-    var m=e.target.closest&&e.target.closest(".tn-more");
-    if(m){var s=m.closest(".tn-st"),k=s&&s.getAttribute("data-k");more[k]=!more[k];[fl,sl,fly].forEach(applyMore);if(!fly.hidden)renderFly();return}
-    var a=e.target.closest&&e.target.closest(".tn-a");if(!a)return;e.preventDefault();
-    if(!sheet.hidden)closeSheet(false);closeFly(true);if(exp&&!wide())setExp(false,false);
-    go(a.getAttribute("data-t"))}
-  [fl,fly,sheet].forEach(function(r){r.addEventListener("click",onClick)});
-  openB.addEventListener("click",function(){setExp(true,true);closeB.focus()});
-  closeB.addEventListener("click",function(){setExp(false,true);openB.focus()});
-  d.addEventListener("pointerdown",function(e){var t=e.target;
-    if(flyKey&&!fly.contains(t)&&!aside.contains(t))closeFly(true);
-    if(exp&&!wide()&&!phone()&&!aside.contains(t))setExp(false,false)});
-  // ---- phone sheet
-  function openSheet(){lastFocus=d.activeElement;var r=bar.getBoundingClientRect();sheet.style.top=r.bottom+"px";sheet.style.maxHeight=Math.max(200,window.innerHeight-r.bottom-12)+"px";
-    sheet.hidden=back.hidden=false;bar.setAttribute("aria-expanded","true");body.classList.add("tn-lock");
-    var a=sheet.querySelector(".tn-a");(a||sx).focus()}
-  function closeSheet(ret){if(sheet.hidden)return;sheet.hidden=back.hidden=true;bar.setAttribute("aria-expanded","false");body.classList.remove("tn-lock");
-    if(ret!==false)bar.focus()}
-  bar.addEventListener("click",function(){if(sheet.hidden)openSheet();else closeSheet()});
-  back.addEventListener("click",function(){closeSheet()});sx.addEventListener("click",function(){closeSheet()});
-  d.addEventListener("keydown",function(e){
-    if(e.key==="Tab"&&!sheet.hidden){var f=q(sheet,"a,button").filter(function(x){return x.offsetParent!==null});if(!f.length)return;
-      var first=f[0],last=f[f.length-1];if(e.shiftKey&&d.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&d.activeElement===last){e.preventDefault();first.focus()}return}
-    if(e.key!=="Escape")return;
-    if(!sheet.hidden){e.preventDefault();closeSheet()}
-    else if(flyKey){var b=bds.querySelector('.tn-bd[data-k="'+flyKey+'"]');closeFly(true);if(b)b.focus()}
-    else if(exp&&!wide()&&!phone()){setExp(false,false);openB.focus()}});
-  // ---- the card in view: its title and its stage badge are marked
-  function stageOf(id){var a=fl.querySelector('.tn-a[data-t="'+id+'"]'),s=a&&a.closest(".tn-st");return s?s.getAttribute("data-k"):null}
-  function mark(){q(d,".tn-a[aria-current]").forEach(function(a){a.removeAttribute("aria-current")});
-    q(bds,".tn-bd[aria-current]").forEach(function(b){b.removeAttribute("aria-current")});if(!cur)return;
-    [fl,sl,fly].forEach(function(r){var a=r.querySelector('.tn-a[data-t="'+cur+'"]');if(!a)return;a.setAttribute("aria-current","true");
-      if(r===fl&&exp){var ar=a.getBoundingClientRect(),fr=fl.getBoundingClientRect();
-        if(ar.top<fr.top||ar.bottom>fr.bottom)fl.scrollTop+=ar.top-fr.top-fr.height/3}});
-    var b=bds.querySelector('.tn-bd[data-k="'+stageOf(cur)+'"]');if(b)b.setAttribute("aria-current","true")}
-  function setCur(id){if(id===cur)return;cur=id;mark()}
-  function observe(){if(!window.IntersectionObserver)return;if(io)io.disconnect();vis={};
-    io=new IntersectionObserver(function(es){es.forEach(function(e){vis[e.target.id]=e.isIntersecting});
-      var best=null,bt=1e9;Object.keys(vis).forEach(function(id){var t=vis[id]&&$(id);if(!t)return;var top=t.getBoundingClientRect().top;if(top<bt){bt=top;best=id}});
-      if(best)setCur(best)},{rootMargin:"-60px 0px -55% 0px"});
-    var live=$("live");if(live)q(live,"article.task[id]").forEach(function(t){io.observe(t)})}
-  function measure(){var n=d.querySelector("main > nav");if(n)d.documentElement.style.setProperty("--navh",n.offsetHeight+"px")}
-  window.addEventListener("resize",function(){measure();if(!phone())closeSheet(false);if(exp&&!wide())setExp(false,false);else if(!exp&&wide()&&applied!==0)setExp(true,false);if(flyKey)renderFly()});
-  measure();setExp(exp,false);
+(() => {
+  // shared/icons.ts
+  var ICON = {
+    you: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    // circle-alert
+    fm: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    // message-circle
+    running: '<circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z"/>',
+    // circle-play
+    blocked: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+    // ban
+    next: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>',
+    // circle-dashed
+    parked: '<circle cx="12" cy="12" r="10"/><path d="M10 15V9"/><path d="M14 15V9"/>',
+    // circle-pause
+    done: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    // circle-check
+    panelOpen: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+    panelClose: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    focus: '<circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>',
+    more: '<path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/>'
+    // chevrons-down
+  };
+  var svg = (paths) => `<svg class="tn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
+
+  // browser/nav.ts
+  var FOCUS_SVG = svg(ICON.focus);
+  var DOWN_SVG = svg(ICON.down);
+  (function() {
+    var d = document, body = d.body, $ = function(i) {
+      return d.getElementById(i);
+    };
+    var aside = $("tn"), bds = $("tn-bds"), fl = $("tn-fl"), fly = $("tn-fly"), sheet = $("tn-sheet"), sl = $("tn-sl"), back = $("tn-back"), bar = $("tn-bar"), openB = $("tn-open"), closeB = $("tn-close"), sx = $("tn-sx");
+    if (!aside || !bar || !sheet) return;
+    var mq = function(q2) {
+      return window.matchMedia ? window.matchMedia(q2).matches : false;
+    };
+    var phone = function() {
+      return mq("(max-width:639px)");
+    }, wide = function() {
+      return mq("(min-width:1200px)");
+    };
+    var PK = "tn-exp", pref = function() {
+      return window.__fdPref ? window.__fdPref(PK) : void 0;
+    }, applied = null;
+    var exp = false, tpl = "", cur = null, flyKey = null, flyPin = false, hideT = null, more = {}, io = null, vis = {};
+    function q(root, sel) {
+      return [].slice.call(root.querySelectorAll(sel));
+    }
+    function setExp(v, save) {
+      exp = v;
+      body.classList.toggle("tn-exp", v);
+      openB.setAttribute("aria-expanded", v ? "true" : "false");
+      closeFly(true);
+      if (save) {
+        applied = v ? 1 : 0;
+        if (window.__fdPref) window.__fdPref(PK, applied);
+      }
+    }
+    function adopt() {
+      var p = pref();
+      if (p === void 0) p = 1;
+      if (p !== applied) {
+        applied = p;
+        if (wide()) setExp(p === 1, false);
+      }
+      [fl, sl].forEach(applyShut);
+      applyFocus();
+    }
+    var fbar = $("tn-fbar"), fcss = null, focusWas = "";
+    function focusRule(id) {
+      if (!fcss) {
+        fcss = d.createElement("style");
+        fcss.id = "fd-focus";
+        d.head.appendChild(fcss);
+      }
+      var c = '[id="' + id.replace(/["\\]/g, "\\$&") + '"]', css = "body.tn-focus #live .task:not(" + c + "),body.tn-focus #live .grp:not(:has(" + c + ")),body.tn-focus #live .summary{display:none}body.tn-focus " + c + " .cv.has-full .cv-c{display:none}";
+      if (fcss.textContent !== css) fcss.textContent = css;
+    }
+    function fp(k, v) {
+      return window.__fdPref ? arguments.length < 2 ? window.__fdPref(k) : window.__fdPref(k, v) : void 0;
+    }
+    function selected() {
+      var ks = window.__fdPrefKeys ? window.__fdPrefKeys("tn-sel:") : [];
+      for (var i = 0; i < ks.length; i++) {
+        var id = ks[i].slice(7);
+        if ($(id)) return id;
+      }
+      return null;
+    }
+    function select(id) {
+      if (!window.__fdPrefKeys) return;
+      window.__fdPrefKeys("tn-sel:").forEach(function(k) {
+        if (k !== "tn-sel:" + id) fp(k, 0);
+      });
+      if (fp("tn-sel:" + id) !== 1) fp("tn-sel:" + id, 1);
+    }
+    function applyFocus() {
+      var want = fp("tn-focus") === 1, id = want ? selected() : null;
+      if (want && !id) {
+        var a = cur && fl.querySelector('.tn-a[data-t="' + cur + '"]') || fl.querySelector(".tn-a");
+        if (a) {
+          id = a.getAttribute("data-t");
+          select(id);
+        }
+      }
+      var on = want && !!id;
+      body.classList.toggle("tn-focus", on);
+      if (on) {
+        focusRule(id);
+        for (var p = $(id).parentElement; p; p = p.parentElement) if (p.tagName === "DETAILS" && !p.open) p.open = true;
+      }
+      var now = on ? id : "";
+      if (now !== focusWas) {
+        focusWas = now;
+        if (window.__fdFocus) window.__fdFocus();
+      }
+      q(d, ".tn-fx").forEach(function(b) {
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      if (fbar) {
+        fbar.hidden = !on;
+        if (on) {
+          var l = fl.querySelector('.tn-a[data-t="' + id + '"]'), name = l ? l.textContent : id, key = fbar.getAttribute("data-id") + "|" + name;
+          if (key !== id + "|" + name) {
+            fbar.setAttribute("data-id", id);
+            fbar.innerHTML = FOCUS_SVG + '<span>Focus view: <b></b></span><button type="button" class="tn-fall">Show all tasks</button>';
+            fbar.querySelector("b").textContent = name;
+          }
+        }
+      }
+    }
+    function setFocus(on) {
+      fp("tn-focus", on ? 1 : 0);
+      applyFocus();
+      if (!sheet.hidden) closeSheet(false);
+      if (on) {
+        var id = selected();
+        if (id) go(id, true);
+      }
+    }
+    d.addEventListener("click", function(e) {
+      var b = e.target.closest && e.target.closest(".tn-fx,.tn-fall");
+      if (b) {
+        setFocus(b.classList.contains("tn-fall") ? false : fp("tn-focus") !== 1);
+        return;
+      }
+      var a = e.target.closest && e.target.closest('#live a[href^="#t-"]');
+      if (a && fp("tn-focus") === 1) {
+        select(a.getAttribute("href").slice(1));
+        applyFocus();
+      }
+    });
+    function shut(k) {
+      return window.__fdPref ? window.__fdPref("tn-c-" + k) === 1 : false;
+    }
+    function applyShut(root) {
+      q(root, ".tn-st").forEach(function(s) {
+        var on = shut(s.getAttribute("data-k")), h = s.querySelector(".tn-h");
+        s.classList.toggle("shut", on);
+        if (h) h.setAttribute("aria-expanded", on ? "false" : "true");
+      });
+    }
+    function stages() {
+      return q(fl, ".tn-st");
+    }
+    function applyMore(root) {
+      q(root, ".tn-st[data-cap]").forEach(function(s) {
+        var on = !!more[s.getAttribute("data-k")], b = s.querySelector(".tn-more");
+        s.classList.toggle("all", on);
+        if (b) {
+          b.setAttribute("aria-expanded", on ? "true" : "false");
+          var t = b.querySelector("span");
+          if (t) t.textContent = on ? "Show fewer" : b.getAttribute("data-more");
+        }
+      });
+    }
+    function el(tag, cls, text) {
+      var e = d.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== void 0) e.textContent = text;
+      return e;
+    }
+    function badge(s, tagName) {
+      var k = s.getAttribute("data-k"), n = s.getAttribute("data-n"), b = el(tagName, (tagName === "button" ? "tn-bd" : "tn-chip") + " t-" + k);
+      var ic = s.querySelector(".tn-h svg");
+      if (ic) b.appendChild(ic.cloneNode(true));
+      b.appendChild(el("span", "tn-n", n));
+      if (tagName === "button") {
+        b.type = "button";
+        b.setAttribute("data-k", k);
+        b.setAttribute("aria-controls", "tn-fly");
+        b.setAttribute("aria-expanded", flyKey === k ? "true" : "false");
+        b.setAttribute("aria-label", s.getAttribute("data-label") + ", " + n + (n === "1" ? " task" : " tasks"));
+        b.title = s.getAttribute("data-label") + " (" + n + ")";
+      }
+      return b;
+    }
+    function build(html) {
+      fl.innerHTML = html;
+      sl.innerHTML = html;
+      applyMore(fl);
+      applyMore(sl);
+      applyShut(fl);
+      applyShut(sl);
+      var ss = stages(), on = ss.length > 0;
+      aside.hidden = !on;
+      bar.hidden = !on;
+      body.classList.toggle("tn-on", on);
+      bds.textContent = "";
+      bar.textContent = "";
+      ss.forEach(function(s) {
+        bds.appendChild(badge(s, "button"));
+        bar.appendChild(badge(s, "span"));
+      });
+      var you = fl.querySelector('.tn-st[data-k="you"] .tn-a'), t = el("span", "tn-bt" + (you ? "" : " none"), you ? you.textContent : "Nothing needs you");
+      bar.appendChild(t);
+      var c = el("span", "tn-caret");
+      c.innerHTML = DOWN_SVG;
+      bar.appendChild(c);
+      bar.setAttribute("aria-label", "Tasks by stage" + (you ? ": " + ss[0].getAttribute("data-n") + " need you" : ""));
+      if (flyKey) {
+        if (fl.querySelector('.tn-st[data-k="' + flyKey + '"]')) renderFly();
+        else closeFly(true);
+      }
+      if (!on && !sheet.hidden) closeSheet(false);
+    }
+    function unread() {
+      var u = $("g-doneu"), ids = {};
+      if (u && !u.hidden)
+        q(u, ".task[id]").forEach(function(t) {
+          ids[t.id] = 1;
+        });
+      [fl, sl, fly].forEach(function(r) {
+        q(r, ".tn-a").forEach(function(a) {
+          a.parentNode.classList.toggle("un", !!ids[a.getAttribute("data-t")]);
+        });
+      });
+    }
+    window.__tn = function(html) {
+      if (html === void 0) html = tpl;
+      if (html !== tpl) {
+        tpl = html;
+        var y = fl.scrollTop;
+        build(html);
+        fl.scrollTop = y;
+      }
+      adopt();
+      unread();
+      observe();
+      mark();
+    };
+    function renderFly() {
+      var s = fl.querySelector('.tn-st[data-k="' + flyKey + '"]');
+      if (!s) return;
+      fly.innerHTML = "";
+      var c = s.cloneNode(true);
+      c.classList.remove("shut");
+      var ch = c.querySelector(".tn-h");
+      if (ch) {
+        ch.removeAttribute("aria-expanded");
+        ch.tabIndex = -1;
+      }
+      fly.appendChild(c);
+      applyMore(fly);
+      unread();
+      mark();
+      fly.hidden = false;
+      var b = bds.querySelector('.tn-bd[data-k="' + flyKey + '"]');
+      if (b) {
+        var r = b.getBoundingClientRect();
+        fly.style.top = Math.max(8, Math.min(r.top, window.innerHeight - fly.offsetHeight - 8)) + "px";
+      }
+      q(bds, ".tn-bd").forEach(function(x) {
+        x.setAttribute("aria-expanded", x.getAttribute("data-k") === flyKey ? "true" : "false");
+      });
+    }
+    function openFly(k, pin) {
+      clearTimeout(hideT);
+      flyKey = k;
+      flyPin = !!pin;
+      renderFly();
+    }
+    function closeFly(now) {
+      clearTimeout(hideT);
+      var f = function() {
+        flyKey = null;
+        flyPin = false;
+        fly.hidden = true;
+        q(bds, ".tn-bd").forEach(function(x) {
+          x.setAttribute("aria-expanded", "false");
+        });
+      };
+      if (now) f();
+      else if (!flyPin) hideT = setTimeout(f, 250);
+    }
+    var hover = function() {
+      return mq("(hover:hover)");
+    };
+    bds.addEventListener("mouseover", function(e) {
+      var b = e.target.closest && e.target.closest(".tn-bd");
+      if (b && !flyPin && hover()) openFly(b.getAttribute("data-k"), false);
+    });
+    bds.addEventListener("click", function(e) {
+      var b = e.target.closest && e.target.closest(".tn-bd");
+      if (!b) return;
+      var k = b.getAttribute("data-k");
+      if (flyKey === k && flyPin) closeFly(true);
+      else {
+        openFly(k, true);
+        if (e.detail === 0) {
+          var a = fly.querySelector(".tn-a");
+          if (a) a.focus();
+        }
+      }
+    });
+    aside.addEventListener("mouseleave", function() {
+      closeFly(false);
+    });
+    fly.addEventListener("mouseenter", function() {
+      clearTimeout(hideT);
+    });
+    fly.addEventListener("mouseleave", function() {
+      closeFly(false);
+    });
+    function go(id, keep) {
+      var t = $(id);
+      if (!t) return;
+      if (!keep) {
+        select(id);
+        applyFocus();
+      }
+      for (var p = t.parentElement; p; p = p.parentElement) if (p.tagName === "DETAILS" && !p.open) p.open = true;
+      if (location.hash === "#" + id) t.scrollIntoView();
+      else location.hash = id;
+      setCur(id);
+    }
+    function onClick(e) {
+      var h = e.target.closest && e.target.closest(".tn-h");
+      if (h) {
+        if (fly.contains(h) || !window.__fdPref) return;
+        var k = h.closest(".tn-st").getAttribute("data-k");
+        window.__fdPref("tn-c-" + k, shut(k) ? 0 : 1);
+        applyShut(fl);
+        applyShut(sl);
+        return;
+      }
+      var m = e.target.closest && e.target.closest(".tn-more");
+      if (m) {
+        var s = m.closest(".tn-st"), k = s && s.getAttribute("data-k");
+        more[k] = !more[k];
+        [fl, sl, fly].forEach(applyMore);
+        if (!fly.hidden) renderFly();
+        return;
+      }
+      var a = e.target.closest && e.target.closest(".tn-a");
+      if (!a) return;
+      e.preventDefault();
+      if (!sheet.hidden) closeSheet(false);
+      closeFly(true);
+      if (exp && !wide()) setExp(false, false);
+      go(a.getAttribute("data-t"));
+    }
+    [fl, fly, sheet].forEach(function(r) {
+      r.addEventListener("click", onClick);
+    });
+    openB.addEventListener("click", function() {
+      setExp(true, true);
+      closeB.focus();
+    });
+    closeB.addEventListener("click", function() {
+      setExp(false, true);
+      openB.focus();
+    });
+    d.addEventListener("pointerdown", function(e) {
+      var t = e.target;
+      if (flyKey && !fly.contains(t) && !aside.contains(t)) closeFly(true);
+      if (exp && !wide() && !phone() && !aside.contains(t)) setExp(false, false);
+    });
+    function openSheet() {
+      var r = bar.getBoundingClientRect();
+      sheet.style.top = r.bottom + "px";
+      sheet.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
+      sheet.hidden = back.hidden = false;
+      bar.setAttribute("aria-expanded", "true");
+      body.classList.add("tn-lock");
+      var a = sheet.querySelector(".tn-a");
+      (a || sx).focus();
+    }
+    function closeSheet(ret) {
+      if (sheet.hidden) return;
+      sheet.hidden = back.hidden = true;
+      bar.setAttribute("aria-expanded", "false");
+      body.classList.remove("tn-lock");
+      if (ret !== false) bar.focus();
+    }
+    bar.addEventListener("click", function() {
+      if (sheet.hidden) openSheet();
+      else closeSheet();
+    });
+    back.addEventListener("click", function() {
+      closeSheet();
+    });
+    sx.addEventListener("click", function() {
+      closeSheet();
+    });
+    d.addEventListener("keydown", function(e) {
+      if (e.key === "Tab" && !sheet.hidden) {
+        var f = q(sheet, "a,button").filter(function(x) {
+          return x.offsetParent !== null;
+        });
+        if (!f.length) return;
+        var first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && d.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && d.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+      if (e.key !== "Escape") return;
+      if (!sheet.hidden) {
+        e.preventDefault();
+        closeSheet();
+      } else if (flyKey) {
+        var b = bds.querySelector('.tn-bd[data-k="' + flyKey + '"]');
+        closeFly(true);
+        if (b) b.focus();
+      } else if (exp && !wide() && !phone()) {
+        setExp(false, false);
+        openB.focus();
+      }
+    });
+    function stageOf(id) {
+      var a = fl.querySelector('.tn-a[data-t="' + id + '"]'), s = a && a.closest(".tn-st");
+      return s ? s.getAttribute("data-k") : null;
+    }
+    function mark() {
+      q(d, ".tn-a[aria-current]").forEach(function(a) {
+        a.removeAttribute("aria-current");
+      });
+      q(bds, ".tn-bd[aria-current]").forEach(function(b2) {
+        b2.removeAttribute("aria-current");
+      });
+      if (!cur) return;
+      [fl, sl, fly].forEach(function(r) {
+        var a = r.querySelector('.tn-a[data-t="' + cur + '"]');
+        if (!a) return;
+        a.setAttribute("aria-current", "true");
+        if (r === fl && exp) {
+          var ar = a.getBoundingClientRect(), fr = fl.getBoundingClientRect();
+          if (ar.top < fr.top || ar.bottom > fr.bottom) fl.scrollTop += ar.top - fr.top - fr.height / 3;
+        }
+      });
+      var b = bds.querySelector('.tn-bd[data-k="' + stageOf(cur) + '"]');
+      if (b) b.setAttribute("aria-current", "true");
+    }
+    function setCur(id) {
+      if (id === cur) return;
+      cur = id;
+      mark();
+    }
+    function observe() {
+      if (!window.IntersectionObserver) return;
+      if (io) io.disconnect();
+      vis = {};
+      io = new IntersectionObserver(
+        function(es) {
+          es.forEach(function(e) {
+            vis[e.target.id] = e.isIntersecting;
+          });
+          var best = null, bt = 1e9;
+          Object.keys(vis).forEach(function(id) {
+            var t = vis[id] && $(id);
+            if (!t) return;
+            var top = t.getBoundingClientRect().top;
+            if (top < bt) {
+              bt = top;
+              best = id;
+            }
+          });
+          if (best) setCur(best);
+        },
+        { rootMargin: "-60px 0px -55% 0px" }
+      );
+      var live = $("live");
+      if (live)
+        q(live, "article.task[id]").forEach(function(t) {
+          io.observe(t);
+        });
+    }
+    function measure() {
+      var n = d.querySelector("main > nav");
+      if (n) d.documentElement.style.setProperty("--navh", n.offsetHeight + "px");
+    }
+    window.addEventListener("resize", function() {
+      measure();
+      if (!phone()) closeSheet(false);
+      if (exp && !wide()) setExp(false, false);
+      else if (!exp && wide() && applied !== 0) setExp(true, false);
+      if (flyKey) renderFly();
+    });
+    measure();
+    setExp(exp, false);
+  })();
 })();
-var Idiomorph=function(){"use strict";const e=()=>{};const n={morphStyle:"outerHTML",callbacks:{beforeNodeAdded:e,afterNodeAdded:e,beforeNodeMorphed:e,afterNodeMorphed:e,beforeNodeRemoved:e,afterNodeRemoved:e,beforeAttributeUpdated:e},head:{style:"merge",shouldPreserve:e=>e.getAttribute("im-preserve")==="true",shouldReAppend:e=>e.getAttribute("im-re-append")==="true",shouldRemove:e,afterHeadMorphed:e},restoreFocus:true};function t(e,t,n={}){const o=u(e);const r=f(t);const i=d(o,r,n);return c(i,o,r,e=>{const t=a(e,()=>{if(e.morphStyle==="innerHTML"){s(e,o,r);return Array.from(o.childNodes)}else{return l(e,o,r)}});e.pantry.remove();return t})}function l(e,t,n){const o=f(t);s(e,o,n,t,t.nextSibling);return Array.from(o.childNodes)}function a(e,t){if(!e.config.restoreFocus)return t();let n=e.doc.activeElement;if(!(g.inputElement(n)||g.textAreaElement(n))){return t()}const{id:o,selectionStart:r,selectionEnd:i}=n;const l=t();if(o&&o!==e.doc.activeElement?.getAttribute("id")){n=e.target.querySelector(`[id="${CSS.escape(o)}"]`);n?.focus()}if(n&&!n.selectionEnd&&i){try{n.setSelectionRange(r,i)}catch{}}return l}const s=function(){function e(e,t,n,o=null,r=null){if(g.templateElement(t)&&g.templateElement(n)){t=t.content;n=n.content}o||=t.firstChild;for(const i of n.childNodes){if(o&&o!=r){const a=f(e,i,o,r);if(a){if(a!==o){m(e,o,a)}b(a,i,e);o=a.nextSibling;continue}}if(g.element(i)){const s=i.getAttribute("id");if(e.persistentIds.has(s)){const c=p(t,s,o,e);b(c,i,e);o=c.nextSibling;continue}}const l=u(t,i,o,e);if(l){o=l.nextSibling}}while(o&&o!=r){const d=o;o=o.nextSibling;h(e,d)}}function u(e,t,n,o){if(o.callbacks.beforeNodeAdded(t)===false)return null;if(o.idMap.has(t)){const r=o.doc.createElementNS(t.namespaceURI,t.localName);e.insertBefore(r,n);b(r,t,o);o.callbacks.afterNodeAdded(r);return r}else{const i=o.doc.importNode(t,true);e.insertBefore(i,n);o.callbacks.afterNodeAdded(i);return i}}const f=function(){function e(e,t,n,o){let r=null;let i=t.nextSibling;let l=0;let a=n;while(a&&a!=o){if(c(a,t)){if(s(e,a,t)){return a}if(r===null){if(!e.idMap.has(a)){r=a}}}if(r===null&&i&&c(a,i)){l++;i=i.nextSibling;if(l>=2){r=undefined}}if(e.activeElementAndParents.includes(a))break;a=a.nextSibling}return r||null}function s(e,t,n){let o=e.idMap.get(t);let r=e.idMap.get(n);if(!r||!o)return false;for(const i of o){if(r.has(i)){return true}}return false}function c(e,t){const n=e;const o=t;return n.nodeType===o.nodeType&&n.tagName===o.tagName&&(!n.getAttribute?.("id")||n.getAttribute?.("id")===o.getAttribute?.("id"))}return e}();function h(e,t){if(t===e.pantry)return;if(e.idMap.has(t)){a(e.pantry,t,null)}else{if(e.callbacks.beforeNodeRemoved(t)===false)return;t.parentNode?.removeChild(t);e.callbacks.afterNodeRemoved(t)}}function m(t,e,n){let o=e;while(o&&o!==n){let e=o;o=o.nextSibling;h(t,e)}return o}function p(e,t,n,o){const r=`[id="${CSS.escape(t)}"]`;const i=o.target.getAttribute?.("id")===t&&o.target||o.target.querySelector(r)||o.pantry.querySelector(r);l(i,o);a(e,i,n);return i}function l(t,n){const o=t.getAttribute("id");while(t=t.parentNode){let e=n.idMap.get(t);if(e){e.delete(o);if(!e.size){n.idMap.delete(t)}}}}function a(t,n,o){if(t.moveBefore){try{t.moveBefore(n,o)}catch(e){t.insertBefore(n,o)}}else{t.insertBefore(n,o)}}return e}();const b=function(){function e(e,t,n){if(n.ignoreActive&&e===n.doc.activeElement){return null}if(n.callbacks.beforeNodeMorphed(e,t)===false){return e}if(g.headElement(e)&&n.head.style==="none"){}else if(g.headElement(e)&&n.head.style!=="morph"){h(e,t,n)}else{o(e,t,n);if(!f(e,n)){s(n,e,t)}}n.callbacks.afterNodeMorphed(e,t);return e}function o(e,t,n){let o=t.nodeType;if(o===1){const r=e;const i=t;const l=r.attributes;const a=i.attributes;for(const s of a){if(r.getAttribute(s.name)===s.value){continue}if(u(s.name,r,"update",n)){continue}r.setAttributeNode(s.cloneNode())}for(let e=l.length-1;0<=e;e--){const c=l[e];if(!c)continue;if(!i.hasAttribute(c.name)){if(u(c.name,r,"remove",n)){continue}r.removeAttribute(c.name)}}if(!f(r,n)){d(r,i,n)}}if(o===8||o===3){if(e.nodeValue!==t.nodeValue){e.nodeValue=t.nodeValue}}}function d(n,o,r){if(g.inputElement(n)&&g.inputElement(o)&&o.type!=="file"){let e=o.value;let t=n.value;i(n,o,"checked",r);i(n,o,"disabled",r);if(!o.hasAttribute("value")){if(!u("value",n,"remove",r)){n.value="";n.removeAttribute("value")}}else if(t!==e){if(!u("value",n,"update",r)){n.setAttribute("value",e);n.value=e}}}else if(g.optionElement(n)&&g.optionElement(o)){i(n,o,"selected",r)}else if(g.textAreaElement(n)&&g.textAreaElement(o)){let e=o.value;let t=n.value;if(u("value",n,"update",r)){return}if(e!==t){n.value=e}if(n.firstChild&&n.firstChild.nodeValue!==e){n.firstChild.nodeValue=e}}}function i(e,t,n,o){const r=t[n],i=e[n];if(r!==i){const l=u(n,e,"update",o);if(!l){e[n]=t[n]}if(r){if(!l){e.setAttribute(n,"")}}else{if(!u(n,e,"remove",o)){e.removeAttribute(n)}}}}function u(e,t,n,o){if(e==="value"&&o.ignoreActiveValue&&t===o.doc.activeElement){return true}return o.callbacks.beforeAttributeUpdated(e,t,n)===false}function f(e,t){return!!t.ignoreActiveValue&&e===t.doc.activeElement&&e!==t.doc.body}return e}();function c(t,e,n,o){if(t.head.block&&t.head.style!=="none"){const r=e.querySelector("head");const i=n.querySelector("head");if(r&&i){const l=h(r,i,t);return Promise.all(l).then(()=>{const e=Object.assign(t,{head:{block:false,style:"none"}});return o(e)})}}return o(t)}function h(e,t,o){let r=[];let i=[];let l=[];let a=[];let s=new Map;for(const n of t.children){s.set(n.outerHTML,n)}for(const d of e.children){let e=s.has(d.outerHTML);let t=o.head.shouldReAppend(d);let n=o.head.shouldPreserve(d);if(e||n){if(t){i.push(d)}else{s.delete(d.outerHTML);l.push(d)}}else{if(o.head.style==="append"){if(t){i.push(d);a.push(d)}}else{if(o.head.shouldRemove(d)!==false){i.push(d)}}}}a.push(...s.values());let c=[];for(const u of a){let n=o.doc.createRange().createContextualFragment(u.outerHTML).firstChild;if(o.callbacks.beforeNodeAdded(n)!==false){if("href"in n&&n.href||"src"in n&&n.src){let t;let e=new Promise(function(e){t=e});n.addEventListener("load",function(){t()});c.push(e)}e.appendChild(n);o.callbacks.afterNodeAdded(n);r.push(n)}}for(const f of i){if(o.callbacks.beforeNodeRemoved(f)!==false){e.removeChild(f);o.callbacks.afterNodeRemoved(f)}}o.head.afterHeadMorphed(e,{added:r,kept:l,removed:i});return c}const d=function(){function e(e,t,n){const{persistentIds:o,idMap:r}=f(e,t);const i=c(n);const l=i.morphStyle||"outerHTML";if(!["innerHTML","outerHTML"].includes(l)){throw`Do not understand how to morph style ${l}`}if(l==="innerHTML"&&!e.append){throw`Cannot morph the innerHTML of a ${e.nodeName} node, as it cannot have children`}const a=i.head.style||"merge";if(!["merge","append","morph","none"].includes(a)){throw`Do not understand how to morph head style ${a}`}const s=e.ownerDocument;return{target:e,newContent:t,doc:s,config:i,morphStyle:l,ignoreActive:i.ignoreActive,ignoreActiveValue:i.ignoreActiveValue,restoreFocus:i.restoreFocus,idMap:r,persistentIds:o,pantry:d(s),activeElementAndParents:u(e,s),callbacks:i.callbacks,head:i.head}}function c(e){let t=Object.assign({},n);Object.assign(t,e);t.callbacks=Object.assign({},n.callbacks,e.callbacks);t.head=Object.assign({},n.head,e.head);return t}function d(e){const t=e.createElement("div");t.hidden=true;e.documentElement.append(t);return t}function u(e,t){let n=[];let o=t.activeElement;if(o?.tagName!=="BODY"&&e.contains(o)){while(o){n.push(o);if(o===e)break;o=o.parentElement}}return n}function a(e){let t=[];const n=e;for(const r of n.querySelectorAll?.("[id]")??[]){const i=r.getAttribute("id");if(i)t.push({elt:r,id:i})}const o=n.getAttribute?.("id");if(o)t.push({elt:e,id:o});return t}function s(n,e,o,t){for(const{elt:r,id:i}of t){if(e.has(i)){let t=r;while(t){let e=n.get(t);if(e==null){e=new Set;n.set(t,e)}e.add(i);if(t===o)break;t=t.parentElement}}}}function f(e,t){const n=a(e);const o=a(t);const r=h(n,o);let i=new Map;s(i,r,e,n);const l=t.__idiomorphRoot||t;s(i,r,l,o);return{persistentIds:r,idMap:i}}function h(e,t){let n=new Set;let o=new Map;for(const{elt:i,id:l}of e){if(o.has(l)){n.add(l)}else{o.set(l,i.tagName)}}let r=new Set;for(const{elt:i,id:l}of t){if(r.has(l)){n.add(l)}else if(o.get(l)===i.tagName){r.add(l)}}for(const l of n){r.delete(l)}if(n.size){console.warn("[Warning] duplicate ids found during morph, state loss within these elements is possible:",Array.from(n))}return r}return e}();const{normalizeElement:u,normalizeParent:f}=function(){const r=new WeakSet;function e(e){if(g.document(e)){return e.documentElement}else{return e}}function o(e){if(e==null){return document.createElement("div")}else if(typeof e==="string"){return o(l(e))}else if(r.has(e)){return e}else if(g.node(e)){if(e.parentNode){return new i(e)}else{const t=document.createElement("div");t.append(e);return t}}else{const t=document.createElement("div");for(const n of[...e]){t.append(n)}return t}}class i{constructor(e){this.originalNode=e;this.realParentNode=e.parentNode;this.previousSibling=e.previousSibling;this.nextSibling=e.nextSibling}get childNodes(){const e=[];let t=this.previousSibling?this.previousSibling.nextSibling:this.realParentNode.firstChild;while(t&&t!=this.nextSibling){e.push(t);t=t.nextSibling}return e}querySelectorAll(o){return this.childNodes.reduce((t,e)=>{if(g.element(e)){if(e.matches(o))t.push(e);const n=e.querySelectorAll(o);for(let e=0;e<n.length;e++){t.push(n[e])}}return t},[])}insertBefore(e,t){return this.realParentNode.insertBefore(e,t)}moveBefore(e,t){return this.realParentNode.moveBefore(e,t)}get __idiomorphRoot(){return this.originalNode}}function l(n){let o=new DOMParser;let e=n.replace(/<svg(\s[^>]*>|>)([\s\S]*?)<\/svg>/gim,"");if(e.match(/<\/html>/)||e.match(/<\/head>/)||e.match(/<\/body>/)){let t=o.parseFromString(n,"text/html");t.doctype?.remove();if(e.match(/<\/html>/)){r.add(t);return t}else{let e=t.firstChild;if(e){r.add(e)}return e}}else{let e=o.parseFromString("<body><template>"+n+"</template><\/body>","text/html");let t=e.body.querySelector("template").content;r.add(t);return t}}return{normalizeElement:e,normalizeParent:o}}();const g=function(){const n=e=>e instanceof Element||e?.nodeType===Node.ELEMENT_NODE;const t=(e,t)=>n(e)&&e.localName===t&&e.namespaceURI==="http://www.w3.org/1999/xhtml";return{element:n,node:e=>e instanceof Node||typeof e?.nodeType==="number",document:e=>e instanceof Document||e?.nodeType===Node.DOCUMENT_NODE,templateElement:e=>t(e,"template"),headElement:e=>t(e,"head"),inputElement:e=>t(e,"input"),optionElement:e=>t(e,"option"),textAreaElement:e=>t(e,"textarea")}}();return{morph:t,defaults:n}}();
+var FD_PAGE_CFG = {"project":"deck-demo","feed":null};
+(() => {
+  // node_modules/idiomorph/dist/idiomorph.esm.js
+  var L = (function() {
+    "use strict";
+    const A = () => {
+    }, y = { morphStyle: "outerHTML", callbacks: { beforeNodeAdded: A, afterNodeAdded: A, beforeNodeMorphed: A, afterNodeMorphed: A, beforeNodeRemoved: A, afterNodeRemoved: A, beforeAttributeUpdated: A }, head: { style: "merge", shouldPreserve: (f) => f.getAttribute("im-preserve") === "true", shouldReAppend: (f) => f.getAttribute("im-re-append") === "true", shouldRemove: A, afterHeadMorphed: A }, restoreFocus: true };
+    function I(f, m, s = {}) {
+      const c = V(f), h = N(m), d = H(c, h, s);
+      return R(d, c, h, (r) => {
+        const o = B(r, () => r.morphStyle === "innerHTML" ? (S(r, c, h), Array.from(c.childNodes)) : T(r, c, h));
+        return r.pantry.remove(), o;
+      });
+    }
+    function T(f, m, s) {
+      const c = N(m);
+      return S(f, c, s, m, m.nextSibling), Array.from(c.childNodes);
+    }
+    function B(f, m) {
+      if (!f.config.restoreFocus) return m();
+      let s = f.doc.activeElement;
+      if (!(g.inputElement(s) || g.textAreaElement(s))) return m();
+      const { id: c, selectionStart: h, selectionEnd: d } = s, r = m();
+      if (c && c !== f.doc.activeElement?.getAttribute("id") && (s = f.target.querySelector(`[id="${CSS.escape(c)}"]`), s?.focus()), s && !s.selectionEnd && d) try {
+        s.setSelectionRange(h, d);
+      } catch {
+      }
+      return r;
+    }
+    const S = /* @__PURE__ */ (function() {
+      function f(t, e, i, n = null, a = null) {
+        g.templateElement(e) && g.templateElement(i) && (e = e.content, i = i.content), n || (n = e.firstChild);
+        for (const l of i.childNodes) {
+          if (n && n != a) {
+            const p = s(t, l, n, a);
+            if (p) {
+              p !== n && h(t, n, p), M(p, l, t), n = p.nextSibling;
+              continue;
+            }
+          }
+          if (g.element(l)) {
+            const p = l.getAttribute("id");
+            if (t.persistentIds.has(p)) {
+              const b = d(e, p, n, t);
+              M(b, l, t), n = b.nextSibling;
+              continue;
+            }
+          }
+          const u = m(e, l, n, t);
+          u && (n = u.nextSibling);
+        }
+        for (; n && n != a; ) {
+          const l = n;
+          n = n.nextSibling, c(t, l);
+        }
+      }
+      function m(t, e, i, n) {
+        if (n.callbacks.beforeNodeAdded(e) === false) return null;
+        if (n.idMap.has(e)) {
+          const a = n.doc.createElementNS(e.namespaceURI, e.localName);
+          return t.insertBefore(a, i), M(a, e, n), n.callbacks.afterNodeAdded(a), a;
+        } else {
+          const a = n.doc.importNode(e, true);
+          return t.insertBefore(a, i), n.callbacks.afterNodeAdded(a), a;
+        }
+      }
+      const s = /* @__PURE__ */ (function() {
+        function t(n, a, l, u) {
+          let p = null, b = a.nextSibling, k = 0, v = l;
+          for (; v && v != u; ) {
+            if (i(v, a)) {
+              if (e(n, v, a)) return v;
+              p === null && (n.idMap.has(v) || (p = v));
+            }
+            if (p === null && b && i(v, b) && (k++, b = b.nextSibling, k >= 2 && (p = void 0)), n.activeElementAndParents.includes(v)) break;
+            v = v.nextSibling;
+          }
+          return p || null;
+        }
+        function e(n, a, l) {
+          let u = n.idMap.get(a), p = n.idMap.get(l);
+          if (!p || !u) return false;
+          for (const b of u) if (p.has(b)) return true;
+          return false;
+        }
+        function i(n, a) {
+          const l = n, u = a;
+          return l.nodeType === u.nodeType && l.tagName === u.tagName && (!l.getAttribute?.("id") || l.getAttribute?.("id") === u.getAttribute?.("id"));
+        }
+        return t;
+      })();
+      function c(t, e) {
+        if (e !== t.pantry) if (t.idMap.has(e)) o(t.pantry, e, null);
+        else {
+          if (t.callbacks.beforeNodeRemoved(e) === false) return;
+          e.parentNode?.removeChild(e), t.callbacks.afterNodeRemoved(e);
+        }
+      }
+      function h(t, e, i) {
+        let n = e;
+        for (; n && n !== i; ) {
+          let a = n;
+          n = n.nextSibling, c(t, a);
+        }
+        return n;
+      }
+      function d(t, e, i, n) {
+        const a = `[id="${CSS.escape(e)}"]`, l = n.target.getAttribute?.("id") === e && n.target || n.target.querySelector(a) || n.pantry.querySelector(a);
+        return r(l, n), o(t, l, i), l;
+      }
+      function r(t, e) {
+        const i = t.getAttribute("id");
+        for (; t = t.parentNode; ) {
+          let n = e.idMap.get(t);
+          n && (n.delete(i), n.size || e.idMap.delete(t));
+        }
+      }
+      function o(t, e, i) {
+        if (t.moveBefore) try {
+          t.moveBefore(e, i);
+        } catch {
+          t.insertBefore(e, i);
+        }
+        else t.insertBefore(e, i);
+      }
+      return f;
+    })(), M = /* @__PURE__ */ (function() {
+      function f(r, o, t) {
+        return t.ignoreActive && r === t.doc.activeElement ? null : (t.callbacks.beforeNodeMorphed(r, o) === false || (g.headElement(r) && t.head.style === "none" || (g.headElement(r) && t.head.style !== "morph" ? E(r, o, t) : (m(r, o, t), d(r, t) || S(t, r, o))), t.callbacks.afterNodeMorphed(r, o)), r);
+      }
+      function m(r, o, t) {
+        let e = o.nodeType;
+        if (e === 1) {
+          const i = r, n = o, a = i.attributes, l = n.attributes;
+          for (const u of l) i.getAttribute(u.name) !== u.value && (h(u.name, i, "update", t) || i.setAttributeNode(u.cloneNode()));
+          for (let u = a.length - 1; 0 <= u; u--) {
+            const p = a[u];
+            if (p && !n.hasAttribute(p.name)) {
+              if (h(p.name, i, "remove", t)) continue;
+              i.removeAttribute(p.name);
+            }
+          }
+          d(i, t) || s(i, n, t);
+        }
+        (e === 8 || e === 3) && r.nodeValue !== o.nodeValue && (r.nodeValue = o.nodeValue);
+      }
+      function s(r, o, t) {
+        if (g.inputElement(r) && g.inputElement(o) && o.type !== "file") {
+          let e = o.value, i = r.value;
+          c(r, o, "checked", t), c(r, o, "disabled", t), o.hasAttribute("value") ? i !== e && (h("value", r, "update", t) || (r.setAttribute("value", e), r.value = e)) : h("value", r, "remove", t) || (r.value = "", r.removeAttribute("value"));
+        } else if (g.optionElement(r) && g.optionElement(o)) c(r, o, "selected", t);
+        else if (g.textAreaElement(r) && g.textAreaElement(o)) {
+          let e = o.value, i = r.value;
+          if (h("value", r, "update", t)) return;
+          e !== i && (r.value = e), r.firstChild && r.firstChild.nodeValue !== e && (r.firstChild.nodeValue = e);
+        }
+      }
+      function c(r, o, t, e) {
+        const i = o[t], n = r[t];
+        if (i !== n) {
+          const a = h(t, r, "update", e);
+          a || (r[t] = o[t]), i ? a || r.setAttribute(t, "") : h(t, r, "remove", e) || r.removeAttribute(t);
+        }
+      }
+      function h(r, o, t, e) {
+        return r === "value" && e.ignoreActiveValue && o === e.doc.activeElement ? true : e.callbacks.beforeAttributeUpdated(r, o, t) === false;
+      }
+      function d(r, o) {
+        return !!o.ignoreActiveValue && r === o.doc.activeElement && r !== o.doc.body;
+      }
+      return f;
+    })();
+    function R(f, m, s, c) {
+      if (f.head.block && f.head.style !== "none") {
+        const h = m.querySelector("head"), d = s.querySelector("head");
+        if (h && d) {
+          const r = E(h, d, f);
+          return Promise.all(r).then(() => {
+            const o = Object.assign(f, { head: { block: false, style: "none" } });
+            return c(o);
+          });
+        }
+      }
+      return c(f);
+    }
+    function E(f, m, s) {
+      let c = [], h = [], d = [], r = [], o = /* @__PURE__ */ new Map();
+      for (const e of m.children) o.set(e.outerHTML, e);
+      for (const e of f.children) {
+        let i = o.has(e.outerHTML), n = s.head.shouldReAppend(e), a = s.head.shouldPreserve(e);
+        i || a ? n ? h.push(e) : (o.delete(e.outerHTML), d.push(e)) : s.head.style === "append" ? n && (h.push(e), r.push(e)) : s.head.shouldRemove(e) !== false && h.push(e);
+      }
+      r.push(...o.values());
+      let t = [];
+      for (const e of r) {
+        let i = s.doc.createRange().createContextualFragment(e.outerHTML).firstChild;
+        if (s.callbacks.beforeNodeAdded(i) !== false) {
+          if ("href" in i && i.href || "src" in i && i.src) {
+            let n, a = new Promise(function(l) {
+              n = l;
+            });
+            i.addEventListener("load", function() {
+              n();
+            }), t.push(a);
+          }
+          f.appendChild(i), s.callbacks.afterNodeAdded(i), c.push(i);
+        }
+      }
+      for (const e of h) s.callbacks.beforeNodeRemoved(e) !== false && (f.removeChild(e), s.callbacks.afterNodeRemoved(e));
+      return s.head.afterHeadMorphed(f, { added: c, kept: d, removed: h }), t;
+    }
+    const H = /* @__PURE__ */ (function() {
+      function f(t, e, i) {
+        const { persistentIds: n, idMap: a } = r(t, e), l = m(i), u = l.morphStyle || "outerHTML";
+        if (!["innerHTML", "outerHTML"].includes(u)) throw `Do not understand how to morph style ${u}`;
+        if (u === "innerHTML" && !t.append) throw `Cannot morph the innerHTML of a ${t.nodeName} node, as it cannot have children`;
+        const p = l.head.style || "merge";
+        if (!["merge", "append", "morph", "none"].includes(p)) throw `Do not understand how to morph head style ${p}`;
+        const b = t.ownerDocument;
+        return { target: t, newContent: e, doc: b, config: l, morphStyle: u, ignoreActive: l.ignoreActive, ignoreActiveValue: l.ignoreActiveValue, restoreFocus: l.restoreFocus, idMap: a, persistentIds: n, pantry: s(b), activeElementAndParents: c(t, b), callbacks: l.callbacks, head: l.head };
+      }
+      function m(t) {
+        let e = Object.assign({}, y);
+        return Object.assign(e, t), e.callbacks = Object.assign({}, y.callbacks, t.callbacks), e.head = Object.assign({}, y.head, t.head), e;
+      }
+      function s(t) {
+        const e = t.createElement("div");
+        return e.hidden = true, t.documentElement.append(e), e;
+      }
+      function c(t, e) {
+        let i = [], n = e.activeElement;
+        if (n?.tagName !== "BODY" && t.contains(n)) for (; n && (i.push(n), n !== t); ) n = n.parentElement;
+        return i;
+      }
+      function h(t) {
+        let e = [];
+        const i = t;
+        for (const a of i.querySelectorAll?.("[id]") ?? []) {
+          const l = a.getAttribute("id");
+          l && e.push({ elt: a, id: l });
+        }
+        const n = i.getAttribute?.("id");
+        return n && e.push({ elt: t, id: n }), e;
+      }
+      function d(t, e, i, n) {
+        for (const { elt: a, id: l } of n) if (e.has(l)) {
+          let u = a;
+          for (; u; ) {
+            let p = t.get(u);
+            if (p == null && (p = /* @__PURE__ */ new Set(), t.set(u, p)), p.add(l), u === i) break;
+            u = u.parentElement;
+          }
+        }
+      }
+      function r(t, e) {
+        const i = h(t), n = h(e), a = o(i, n);
+        let l = /* @__PURE__ */ new Map();
+        d(l, a, t, i);
+        const u = e.__idiomorphRoot || e;
+        return d(l, a, u, n), { persistentIds: a, idMap: l };
+      }
+      function o(t, e) {
+        let i = /* @__PURE__ */ new Set(), n = /* @__PURE__ */ new Map();
+        for (const { elt: l, id: u } of t) n.has(u) ? i.add(u) : n.set(u, l.tagName);
+        let a = /* @__PURE__ */ new Set();
+        for (const { elt: l, id: u } of e) a.has(u) ? i.add(u) : n.get(u) === l.tagName && a.add(u);
+        for (const l of i) a.delete(l);
+        return i.size && console.warn("[Warning] duplicate ids found during morph, state loss within these elements is possible:", Array.from(i)), a;
+      }
+      return f;
+    })(), { normalizeElement: V, normalizeParent: N } = /* @__PURE__ */ (function() {
+      const f = /* @__PURE__ */ new WeakSet();
+      function m(d) {
+        return g.document(d) ? d.documentElement : d;
+      }
+      function s(d) {
+        if (d == null) return document.createElement("div");
+        if (typeof d == "string") return s(h(d));
+        if (f.has(d)) return d;
+        if (g.node(d)) {
+          if (d.parentNode) return new c(d);
+          {
+            const r = document.createElement("div");
+            return r.append(d), r;
+          }
+        } else {
+          const r = document.createElement("div");
+          for (const o of [...d]) r.append(o);
+          return r;
+        }
+      }
+      class c {
+        constructor(r) {
+          this.originalNode = r, this.realParentNode = r.parentNode, this.previousSibling = r.previousSibling, this.nextSibling = r.nextSibling;
+        }
+        get childNodes() {
+          const r = [];
+          let o = this.previousSibling ? this.previousSibling.nextSibling : this.realParentNode.firstChild;
+          for (; o && o != this.nextSibling; ) r.push(o), o = o.nextSibling;
+          return r;
+        }
+        querySelectorAll(r) {
+          return this.childNodes.reduce((o, t) => {
+            if (g.element(t)) {
+              t.matches(r) && o.push(t);
+              const e = t.querySelectorAll(r);
+              for (let i = 0; i < e.length; i++) o.push(e[i]);
+            }
+            return o;
+          }, []);
+        }
+        insertBefore(r, o) {
+          return this.realParentNode.insertBefore(r, o);
+        }
+        moveBefore(r, o) {
+          return this.realParentNode.moveBefore(r, o);
+        }
+        get __idiomorphRoot() {
+          return this.originalNode;
+        }
+      }
+      function h(d) {
+        let r = new DOMParser(), o = d.replace(/<svg(\s[^>]*>|>)([\s\S]*?)<\/svg>/gim, "");
+        if (o.match(/<\/html>/) || o.match(/<\/head>/) || o.match(/<\/body>/)) {
+          let t = r.parseFromString(d, "text/html");
+          if (t.doctype?.remove(), o.match(/<\/html>/)) return f.add(t), t;
+          {
+            let e = t.firstChild;
+            return e && f.add(e), e;
+          }
+        } else {
+          let e = r.parseFromString("<body><template>" + d + "</template><\/body>", "text/html").body.querySelector("template").content;
+          return f.add(e), e;
+        }
+      }
+      return { normalizeElement: m, normalizeParent: s };
+    })(), g = /* @__PURE__ */ (function() {
+      const f = (s) => s instanceof Element || s?.nodeType === Node.ELEMENT_NODE, m = (s, c) => f(s) && s.localName === c && s.namespaceURI === "http://www.w3.org/1999/xhtml";
+      return { element: f, node: (s) => s instanceof Node || typeof s?.nodeType == "number", document: (s) => s instanceof Document || s?.nodeType === Node.DOCUMENT_NODE, templateElement: (s) => m(s, "template"), headElement: (s) => m(s, "head"), inputElement: (s) => m(s, "input"), optionElement: (s) => m(s, "option"), textAreaElement: (s) => m(s, "textarea") };
+    })();
+    return { morph: I, defaults: y };
+  })();
 
-var FD_RECENT=6,FD_ICONS={"you":"\u003csvg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\">\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"M12 8v4\"/>\u003cpath d=\"M12 16h.01\"/>\u003c/svg>","fm":"\u003csvg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\">\u003cpath d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>\u003c/svg>","running":"\u003csvg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\">\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m10 8 6 4-6 4Z\"/>\u003c/svg>","blocked":"\u003csvg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\">\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m4.9 4.9 14.2 14.2\"/>\u003c/svg>","next":"\u003csvg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\">\u003cpath d=\"M10.1 2.182a10 10 0 0 1 3.8 0\"/>\u003cpath d=\"M13.9 21.818a10 10 0 0 1-3.8 0\"/>\u003cpath d=\"M17.609 3.721a10 10 0 0 1 2.69 2.7\"/>\u003cpath d=\"M2.182 13.9a10 10 0 0 1 0-3.8\"/>\u003cpath d=\"M20.279 17.609a10 10 0 0 1-2.7 2.69\"/>\u003cpath d=\"M21.818 10.1a10 10 0 0 1 0 3.8\"/>\u003cpath d=\"M3.721 6.391a10 10 0 0 1 2.7-2.69\"/>\u003cpath d=\"M6.391 20.279a10 10 0 0 1-2.69-2.7\"/>\u003c/svg>","parked":"\u003csvg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\">\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"M10 15V9\"/>\u003cpath d=\"M14 15V9\"/>\u003c/svg>","done":"\u003csvg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\">\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m9 12 2 2 4-4\"/>\u003c/svg>","down":"\u003csvg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\">\u003cpath d=\"m6 9 6 6 6-6\"/>\u003c/svg>"},FD_MORE="\u003csvg class=\"tn-ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\">\u003cpath d=\"m7 6 5 5 5-5\"/>\u003cpath d=\"m7 13 5 5 5-5\"/>\u003c/svg>",FD_DOWN="\u003cspan class=\"fl cv-down\" title=\"agent-canvas could not be reached from the deck\">canvas unavailable\u003c/span>";
-function fdEsc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;")}
-// the page runs inside Lavish's sandboxed frame: a link without a target loads where it points in place of the page. Every
-// link that leaves the page takes this (paseo:// ones too)
-var FD_NEW_TAB=' target="_blank" rel="noopener noreferrer"';
-// "Open in Paseo" (the web UI) and, when the app link is known, "app ↗" (the same agent in the Paseo app) kept beside it
-function fdPaseo(url,app){var web='<a class="open" href="'+fdEsc(url)+'"'+FD_NEW_TAB+'>Open in Paseo</a>';
-  return app?'<span class="open-pair">'+web+'<a class="app-open" href="'+fdEsc(app)+'"'+FD_NEW_TAB+' title="Open in the Paseo app">app ↗</a></span>':web}
-function fdAway(h){if(!h)return"";h=fdEsc(h);return '<div class="m away">'+h+' is offline: your answer is saved here. The crew can only get it once '+h+' is back.</div>'}
-function fdCut(s,n){var a=Array.from(String(s));return a.length>n?a.slice(0,n-1).join("")+"…":String(s)}
-function fdChip(c){return c==="answered"?'<span class="st st-answered">answered</span>':c==="has"?'<span class="st st-has">first mate has it</span>':c==="crew"?'<span class="st st-crew">crew has it</span>':'<span class="st st-send" data-late="10000">sending…</span>'}
-// direct lane: the route tag at the end of an option row (words, not colour alone); Shift held swaps it to the other side (page CSS)
-function fdRt(rt){if(!rt)return"";var side=function(x){return x==="crew"?"→ crew":"→ first mate"};
-  return '<span class="rt rt-'+rt.to+'"'+(rt.alt?' data-alt="'+rt.alt+'"':"")+'><span class="rt-n">'+fdEsc(side(rt.to)+(rt.why?" · "+rt.why:""))+'</span>'+(rt.alt?'<span class="rt-s">'+side(rt.alt)+' · Shift</span>':"")+'</span>'}
-function fdCm(m){if(!m)return"";return '<div class="cm">Comments here → <span class="rt rt-fm"><span class="rt-n">first mate</span></span> · '+(m.why?fdEsc(m.why):'start with <b>@crew</b> to send to the crew')+'</div>'}
-function fdTrail(t){if(!t)return"";return '<div class="trail"><span class="tr-who">💬 You'+t.time+'</span><span class="tr-txt">'+t.said+'</span>'+(t.count>1?'<span class="tr-n">'+t.count+' comments</span>':"")+fdChip(t.chip)+'</div>'}
-function fdRecap(r){if(!r)return"";return '<div class="recap'+(r.isNew?" rc-new":"")+'">'+r.rows.map(function(w){return '<div class="rc-row"><span class="rc-k">'+w.k+'</span><span class="rc-v" title="'+fdEsc(w.full)+'">'+w.v+(w.chip?fdChip(w.chip):"")+'</span></div>'}).join("")+'</div>'}
-function fdFlags(f){return f.map(function(x){return '<span class="fl'+(x.drift?" fl-d":"")+'" title="'+fdEsc(x.key)+'">'+(x.since?fdEsc(x.text.replace(/\s*\d+ min$/,""))+' <span class="ck" data-ago="'+x.since+'"></span>':fdEsc(x.text))+'</span>'}).join("")}
-// a fold whose content is part of the card's inside: shut and empty until the task is held, then open by choice or by default
-function fdFold(cls,id,label,slot,def,X,forced){
-  var open=X.held&&(forced||(id in X.S?!!X.S[id]:def)),inner=!X.held?"":X.body?(X.body.slots[slot]||""):'<div class="m fd-wait">Loading…</div>';
-  return '<details class="'+cls+'" id="'+fdEsc(id)+'"'+(open?" open":"")+'><summary>'+label+'</summary>'+inner+'</details>'}
-function fdAgent(a,task,X){if(!a)return"";
-  var pill='<div class="ag"><span class="pill p-'+a.pill[0]+'"><span class="dot"></span>'+fdEsc(a.pill[1])+'</span>',open=a.url?fdPaseo(a.url,a.app):"";
-  if(a.done)return pill+(a.who?'<span class="facts">'+fdEsc(a.who)+'</span>':"")+fdFlags(a.flags)+open+'</div>';
-  if(a.stage===undefined)return pill+fdFlags(a.flags)+'</div>';
-  var facts=(a.before||[]).map(fdEsc).concat(a.since?['<span class="ck" data-so="'+a.since+'"></span>']:[],(a.after||[]).map(fdEsc)).join(" · ");
-  var head=pill+(a.stage?'<span class="stg">'+fdEsc(a.stage)+'</span>':"")+fdFlags(a.flags)+'<span class="facts">'+facts+'</span>'+open+'</div>';
-  if(a.cur===undefined)return head;
-  if(!a.steps)return head+'<div class="cur">'+fdEsc(a.cur)+'</div>';
-  var id="s-"+task,isOpen=X.held&&!!X.S[id],inner=!X.held?"":X.body?(X.body.slots.steps||""):'<div class="m fd-wait">Loading…</div>';
-  return head+'<details class="stp" id="'+fdEsc(id)+'"'+(isOpen?" open":"")+'><summary class="cur">'+fdEsc(a.cur)+'</summary>'+inner+'</details>'}
-function fdCanvas(v,X){if(!v)return"";
-  var whole=v.whole&&v.hasFull&&X.held,s=v.steps,segs="";
-  if(s)for(var i=0;i<s.segs;i++)segs+='<i class="'+(i<s.on?"on":i===s.on&&s.now?"now":"")+'"></i>';
-  var steps=s?'<div class="cv-steps"><span class="cv-bar" aria-hidden="true">'+segs+'</span><span class="cv-n">'+s.done+'/'+s.total+' steps</span>'+(s.now?'<span class="cv-now"><b>Now</b> '+fdEsc(s.now)+'</span>':"")+'</div>':"";
-  var compact='<div class="cv-c"><div class="cv-top"><span class="cv-v cv-'+(v.away?"mut":v.verdict.tone)+'">'+(v.away?"last seen: ":"")+fdEsc(v.verdict.label)+'</span>'+
-    v.flags.map(function(f){return '<span class="fl" title="'+fdEsc(f.title)+'">'+fdEsc(f.text)+'</span>'}).join("")+
-    (v.auto?'<span class="fl" title="no canvas was written: this is the one agent-canvas drew from the agent\'s timeline">auto canvas</span>':"")+'</div>'+
-    (!whole&&v.bluf?'<div class="cv-bluf">'+v.bluf+'</div>':"")+(whole?"":steps)+'</div>';
-  return '<div class="cv'+(v.hasFull?" has-full":"")+(whole?" cv-whole":"")+'">'+compact+(v.hasFull?fdFold("cnotes cv-d","cvd-"+v.agentId,"Full canvas","canvas",v.whole,X,X.focus):"")+'</div>'}
-function fdButtons(opts,task,ask,name,picked){return opts.map(function(o){var on=picked!==undefined&&o.value===picked;
-  return '<button type="button" class="opt'+(on?" on":"")+'" id="'+fdEsc(o.id)+'" data-task="'+fdEsc(task)+'" data-ask="'+fdEsc(ask)+'" data-opt="'+fdEsc(o.value)+'" data-title="'+fdEsc(name)+'" aria-pressed="'+on+'"'+(picked!==undefined&&!on?" disabled":"")+'>'+fdEsc(o.label)+'</button>'}).join("")}
-// the buttons of one question; a pick this tab just made (Q) shows as sending until the deck's data says it arrived
-function fdOpts(key,opts,task,ask,name,picked,line,hint,X,rt){
-  var q=picked===undefined&&X.Q&&X.Q[key]?X.Q[key].opt:undefined,p=q===undefined?picked:q,l=q===undefined?line:'You picked '+fdEsc(q)+' · sending…';
-  return '<div class="opts" data-key="'+fdEsc(key)+'"'+(rt?' data-to="'+rt.to+'"'+(rt.alt?' data-alt="'+rt.alt+'"':""):"")+'><div class="opt-row">'+fdButtons(opts,task,ask,name,p)+(q===undefined?fdRt(rt)+hint:"")+'</div><div class="pickline" role="status"'+(l?"":" hidden")+'>'+l+'</div></div>'}
-function fdAsk(task,a,X){
-  var key="ask-"+task+"-"+a.id,asked='<div class="ask asked">'+a.text+'</div>',box="";
-  if(a.form==="choice"){
-    var line='You picked <b>'+fdEsc(a.picked)+'</b> · the first mate is applying it '+fdChip(a.chip);
-    box=asked+(a.options&&a.options.some(function(o){return o.value===a.picked})?fdOpts(key,a.options,task,a.id,a.name,a.picked,line,"",X):'<div class="ask replied picked"><div class="pickline" role="status">'+line+'</div></div>')}
-  else if(a.form==="replied")box=asked+'<div class="ask replied">You replied'+a.replyAt+': “'+fdEsc(a.replyText)+'” · the first mate is on it '+fdChip(a.chip)+'</div>';
-  else if(a.form==="followup")box=asked+'<div class="ask replied">The first mate is working on a follow-up</div>';
-  else if(a.form==="resolved")box=asked+'<div class="ask replied">Resolved on canvas · the first mate will close this</div>';
-  else{box=a.bluf?'<div class="ask"><b>'+a.text+'</b></div>':'<div class="ask"><b>Your call:</b> '+a.text+'</div>';
-    if(a.options)box+=fdOpts(key,a.options,task,a.id,a.name,undefined,"",'<span class="hint">or comment on the card</span>',X,a.rt)}
-  box+=fdAway(a.away)+fdTrail(a.trail);
-  if(a.ctx)box+=fdFold("actx"+(a.ctx.note?" note":""),"x-"+task+"-"+a.id,a.ctx.note?"First mate adds":"Context","ctx:"+a.id,a.ctx.open,X);
-  return '<div class="askbox" id="a-'+fdEsc(task)+'-'+fdEsc(a.id)+'">'+box+'</div>'}
-function fdRaw(task,r,X){
-  var key="ask-"+task+"-c-"+r.id,q='<div class="ask"><b>Your call:</b> '+r.text+(r.blocking?' <span class="fl">blocking</span>':"")+'</div>',body;
-  if(r.noButtons)body=q+'<div class="m">No buttons here: '+fdEsc(r.noButtons)+'. <a href="'+fdEsc(r.url)+'"'+FD_NEW_TAB+'>Answer it on the canvas ↗</a>, or comment on this card.</div>';
-  else body=q+fdOpts(key,r.options,task,"c-"+r.id,r.name,r.picked,r.picked!==undefined?'You picked <b>'+fdEsc(fdCut(r.picked,100))+'</b> · the first mate is delivering it':"",r.picked===undefined?'<span class="hint">or comment on the card</span>':"",X,r.rt);
-  return '<div class="askbox raw" id="a-'+fdEsc(task)+'-c-'+fdEsc(r.id)+'"><div class="ask-tag">'+fdEsc(r.tag)+'</div>'+body+fdAway(r.away)+fdTrail(r.trail)+'</div>'}
-function fdLinks(list){return list.map(function(l){return '<a href="#t-'+fdEsc(l.id)+'">'+fdEsc(l.title)+'</a>'}).join(", ")}
-// everything of a card below its title, strip and trail
-function fdInside(c,X){
-  var h=fdAgent(c.agent,c.id,X)+fdCanvas(c.canvas,X);
-  if(c.final)h+=fdFold("cnotes cv-d","cvf-"+c.id,fdEsc(c.final),"final",true,X,X.focus);
-  (c.asks||[]).forEach(function(a){h+=fdAsk(c.id,a,X)});
-  if(c.answered&&X.body)h+=X.body.slots.answered||"";
-  (c.raw||[]).forEach(function(r){h+=fdRaw(c.id,r,X)});
-  if(c.links)h+='<div class="cv-links"><a class="cv-open" href="'+fdEsc(c.links.canvas)+'"'+FD_NEW_TAB+'>Open canvas ↗</a>'+fdPaseo(c.links.paseo,c.links.app)+'</div>';
-  h+=fdAgent(c.endAgent,c.id,X);
-  if(c.blockedOn!==undefined)h+='<div class="bo"><b>Blocked on:</b> '+fdEsc(c.blockedOn)+'</div>';
-  if(c.text)h+='<div class="nt">'+c.text+'</div>';
-  if(c.cardFold)h+=fdFold("cnotes","cd-"+c.id,"Card","card",false,X);
-  if(c.notes)h+=fdFold("cnotes","fn-"+c.id,"Notes","notes",false,X);
-  h+=fdCm(c.cm);
-  if(c.after||c.then)h+='<div class="dp">'+[c.after?"after "+fdLinks(c.after):"",c.then?"then "+fdLinks(c.then):""].filter(Boolean).join(" · ")+'</div>';
-  return h}
-function fdCardHtml(c,X){
-  var name=fdEsc(c.title),title=c.url?'<a href="'+fdEsc(c.url)+'"'+FD_NEW_TAB+'>'+name+'</a>':name,id="t-"+c.id;
-  var head='<article class="task s-'+c.group+(c.failed?" s-failed":"")+'" id="'+fdEsc(id)+'"'+(c.read?' data-h="'+c.read+'"':"")+'><div class="tt"><span class="ttl">'+title+'</span>'+(c.host?'<span class="chip c-host">on '+fdEsc(c.host)+'</span>':"")+(c.failed?'<span class="chip c-fail">failed</span>':"")+(c.read?'<button class="mr" type="button">Mark read</button>':"")+'</div>'+fdRecap(c.recap)+fdTrail(c.trail);
-  if(!c.lite)return head+fdInside(c,X)+'</article>';
-  var z="lz-"+c.id,open=X.held&&(X.focus||!!X.S[z]),inner=!X.held?"":X.body?(X.body.slots.main||""):'<div class="m fd-wait">Loading…</div>';
-  return head+'<details class="lz" id="'+fdEsc(z)+'"'+(open?" open":"")+'><summary>Show card</summary><div class="lzb">'+inner+'</div></details></article>'}
-// ---- the list: what is in each group, with the finished cards split by what this browser has read
-function fdUnread(c,R){return !!c.read&&R["t-"+c.id]!==c.read}
-function fdGroups(M,R){var out=[];M.groups.forEach(function(g){
-  var cards=g.ids.map(function(i){return M.cards[i]}).filter(Boolean);if(!cards.length)return;
-  if(g.k==="done"&&cards.some(function(c){return c.read&&!c.failed})){
-    var u=cards.filter(function(c){return fdUnread(c,R)}),d=cards.filter(function(c){return !fdUnread(c,R)}),n=function(l){return l.filter(function(c){return !c.failed}).length};
-    out.push({id:"g-doneu",tag:"section",rows:true,hidden:!u.length,ids:u.map(function(c){return c.id}),head:'<h3>Done, unread <span class="n">(<span class="cn">'+u.length+'</span>)</span> <button class="mra" type="button">Mark all read</button></h3>',unread:n(u),read:n(d)});
-    out.push({id:"g-done",tag:"details",rows:true,hidden:!d.length,ids:d.map(function(c){return c.id}),head:'<summary><h3>Done <span class="n">(<span class="cn">'+d.length+'</span>)</span></h3></summary>'});return}
-  var h='<h3>'+fdEsc(g.label)+' <span class="n">('+cards.length+')</span></h3>',fold=g.k==="done"||g.k==="parked";
-  out.push({id:"g-"+g.k,tag:fold?"details":"section",rows:false,hidden:false,ids:cards.map(function(c){return c.id}),head:fold?"<summary>"+h+"</summary>":h})});return out}
-function fdSummary(M,R){var s="",failed=0,done=null,groups=fdGroups(M,R);
-  M.groups.forEach(function(g){if(g.k==="done")done=g;if(g.k==="done")g.ids.forEach(function(i){if(M.cards[i]&&M.cards[i].failed)failed++})});
-  M.groups.forEach(function(g){var n=g.ids.length-(g.k==="done"?failed:0);if(!n)return;
-    if(g.k==="done"&&groups.some(function(x){return x.id==="g-doneu"})){var u=groups.filter(function(x){return x.id==="g-doneu"})[0];
-      s+='<a href="#g-doneu" class="sum c-done" data-k="u"'+(u.unread?"":" hidden")+'>'+u.unread+' done, unread</a><a href="#g-done" class="sum c-done" data-k="d"'+(u.read?"":" hidden")+'>'+u.read+' done</a>';return}
-    s+='<a href="#g-'+g.k+'" class="sum c-'+g.k+'">'+n+' '+(g.k==="you"?"needs you":fdEsc(g.label.toLowerCase()))+'</a>'});
-  if(failed)s+='<a href="#g-done" class="sum c-fail">'+failed+' failed</a>';
-  var b=M.globals.busy;if(b)s+='<span class="sum c-running">'+b+' agent'+(b>1?"s":"")+' working</span>';
-  if(M.globals.canvasDown)s+=FD_DOWN;
-  return '<div class="summary">'+s+'<span class="m">live: the deck pushes each change as it happens (last change <span data-chg="time"></span>)</span></div>'}
-var FD_EMPTY='<div class="m">No tasks for this project yet.</div>';
-// the whole list as text (tests read it; the page builds the same shape element by element)
-function fdListHtml(M,ui){var g=fdGroups(M,ui.R||{});
-  return fdSummary(M,ui.R||{})+"\n"+g.map(function(x){var cards=x.ids.map(function(i){return fdCardHtml(M.cards[i],ui.card(i))}).join("\n");
-    return '<'+x.tag+' class="grp" id="'+x.id+'"'+(x.hidden?" hidden":"")+(x.tag==="details"&&ui.S&&ui.S[x.id]?" open":"")+'>'+x.head+"\n"+(x.rows?'<div class="rows">'+cards+'</div>':cards)+'</'+x.tag+'>'}).join("\n")+(g.length?"":"\n"+FD_EMPTY)}
-function fdNavHtml(M){return M.groups.filter(function(g){return g.ids.length}).map(function(g){
-  var items=g.ids.map(function(i){return M.cards[i]}).filter(Boolean),cap=items.length>7;
-  var lis=items.map(function(c){var n=fdEsc(c.title);return '<li'+(c.failed?' class="fail"':"")+'><a class="tn-a" href="#t-'+fdEsc(c.id)+'" data-t="t-'+fdEsc(c.id)+'" title="'+n+'">'+n+'</a></li>'}).join("");
-  var more=cap?'<button class="tn-more" type="button" aria-expanded="false" data-more="'+(items.length-5)+' more">'+FD_MORE+'<span>'+(items.length-5)+' more</span></button>':"";
-  return '<div class="tn-st t-'+g.k+'" data-k="'+g.k+'" data-n="'+items.length+'" data-label="'+fdEsc(g.label)+'"'+(cap?" data-cap":"")+'><button class="tn-h" type="button" aria-expanded="true">'+FD_ICONS[g.k]+'<span class="tn-l">'+fdEsc(g.label)+'</span><span class="tn-c">'+items.length+'</span>'+FD_ICONS.down+'</button><ul>'+lis+'</ul>'+more+'</div>'}).join("")}
-// ---- the tab's copy of the deck's data
-function fdModel(){return {epoch:"",seq:0,at:"",globals:null,groups:[],cards:{},css:""}}
-// Applies a snapshot or a delta. Returns what moved ({cards:[ids],gone:[ids]}), or null when the message does not start
-// where this copy is (a change was missed): the caller then asks for a snapshot.
-function fdApply(M,m){
-  if(m.t==="snap"){var gone=Object.keys(M.cards).filter(function(i){return !m.cards[i]});
-    M.epoch=m.epoch;M.seq=m.seq;M.at=m.at;M.globals=m.globals;M.groups=m.groups;M.cards=m.cards;M.css=m.css;return {cards:Object.keys(m.cards),gone:gone}}
-  if(m.epoch!==M.epoch||m.from!==M.seq)return null;
-  M.seq=m.seq;M.at=m.at;if(m.globals)M.globals=m.globals;if(m.groups)M.groups=m.groups;if(m.css!==undefined)M.css=m.css;
-  var ch=Object.keys(m.cards||{});ch.forEach(function(i){M.cards[i]=m.cards[i]});(m.gone||[]).forEach(function(i){delete M.cards[i]});
-  return {cards:ch,gone:m.gone||[]}}
-// the recent list with this task first, at most FD_RECENT long; .out are the tasks that fell off it
-function fdTouch(list,id){var next=[id].concat(list.filter(function(x){return x!==id}));return {list:next.slice(0,FD_RECENT),out:next.slice(FD_RECENT)}}
+  // shared/anchors.ts
+  var OWNER_ID = /^(?:t|s|a|x)-[A-Za-z0-9]/;
+  var STAMP_EVERY = 4;
+  function anchorIds(root) {
+    function walk(n, owner, path, d, foreign) {
+      const kids = n.children;
+      for (let i = 0; kids && i < kids.length; i++) {
+        const c = kids[i];
+        let own = owner;
+        let p = path.concat(i);
+        let dd = d + 1;
+        let fo = false;
+        if (c.tagName === "SCRIPT" || c.tagName === "STYLE") continue;
+        if (c.id && c.id.indexOf("k_") === 0) dd = 0;
+        else if (c.id) {
+          dd = 0;
+          if (OWNER_ID.test(c.id)) {
+            own = c.id;
+            p = [];
+          } else fo = true;
+        } else if (owner && (dd >= STAMP_EVERY || foreign)) {
+          c.setAttribute("id", "k_" + owner + "_" + p.join("-"));
+          dd = 0;
+        }
+        walk(c, own, p, dd, fo);
+      }
+    }
+    walk(root, null, [], 0, false);
+  }
 
-(function(){
-  var PR="deck-demo",K="fd:"+PR+":state",P=K+"|",FEED=null,ls=null,S={};
-  try{localStorage.setItem(K+"t","1");localStorage.removeItem(K+"t");ls=localStorage}catch(e){}
-  try{var raw=(ls&&ls.getItem(K))||(window.name.indexOf(P)===0?window.name.slice(P.length):"");if(raw)S=JSON.parse(raw)||{}}catch(e){}
-  function save(){var s=JSON.stringify(S);try{if(ls)ls.setItem(K,s)}catch(e){}
-    try{if(!window.name||window.name.indexOf(P)===0)window.name=P+s}catch(e){}}
-  var R=(S._r&&typeof S._r==="object")?S._r:{};S._r=R;
-  if(!Array.isArray(S._lru))S._lru=[];
-  function anchorIds(root){
-  var OWN=/^(?:t|s|a|x)-[A-Za-z0-9]/,EVERY=4;
-  // foreign = n carries an id that is not an owner id (the deck's own cvd-<agent>, the canvas's cv-... ids): Lavish's walk
-  // would stop there and learn nothing, so each child of such an element gets a stamp of its own
-  function walk(n,owner,path,d,foreign){
-    var kids=n.children;
-    for(var i=0;kids&&i<kids.length;i++){
-      var c=kids[i],tag=c.tagName,own=owner,p=path.concat(i),dd=d+1,fo=false;
-      if(tag==="SCRIPT"||tag==="STYLE")continue;
-      // a stamp from an earlier run counts as the one this run would place there, so running twice changes nothing
-      if(c.id&&c.id.indexOf("k_")===0)dd=0;
-      else if(c.id){dd=0;if(OWN.test(c.id)){own=c.id;p=[]}else fo=true}
-      else if(owner&&(dd>=EVERY||foreign)){c.setAttribute("id","k_"+owner+"_"+p.join("-"));dd=0}
-      walk(c,own,p,dd,fo)}}
-  walk(root,null,[],0,false)}
-  var d=document;
-  function $(i){return d.getElementById(i)}
-  function live(){return $("live")}
-  function q(root,sel){return [].slice.call(root.querySelectorAll(sel))}
-  // the data, the cards on screen (their element and the text they were drawn from), the insides this tab holds
-  var M=fdModel(),els={},BODY={},CSSK={},Q={},held=[],F=null,shown=false;
-  // ---- small per-page preferences other scripts keep in this state (the task navigator's fold): saved like the rest, synced
-  window.__fdPref=function(k,v){if(arguments.length<2)return S[k];S[k]=v;save();push()};
-  window.__fdPrefKeys=function(p){return Object.keys(S).filter(function(k){return k.indexOf(p)===0&&S[k]===1})};
-  // put the stored choices on folds. On the whole document this leaves the cards alone: how a card's folds stand depends on
-  // whether the tab holds that task, which drawing it already decides (card-script.ts)
-  function restore(root){q(root,"details[id]").forEach(function(x){if(x.id in S&&!(root===d&&x.closest("#live article.task")))x.open=!!S[x.id]})}
-  // ---- the six tasks this tab holds: the last opened or focused, then those that need the captain
-  function wanted(){var l=S._lru.filter(function(i){return (!M.seq||!!M.cards[i])&&i!==F});if(F)l.unshift(F);
-    M.groups.forEach(function(g){if(g.k==="you")g.ids.forEach(function(i){if(l.indexOf(i)<0)l.push(i)})});
-    return l.slice(0,FD_RECENT)}
-  function have(){var h={};held.forEach(function(i){if(BODY[i])h[i]=BODY[i].hash});return h}
-  // brings `held` up to date; returns the tasks that came or went (their cards draw differently now)
-  function hold(){var next=wanted();if(next.join("\n")===held.join("\n"))return [];
-    var moved=next.filter(function(i){return held.indexOf(i)<0}),out=held.filter(function(i){return next.indexOf(i)<0});
-    out.forEach(function(i){delete BODY[i]});held=next;send({t:"want",want:held,have:have()});return moved.concat(out)}
-  function recent(id){S._lru=fdTouch(S._lru,id).list;save()}
-  function touch(id){recent(id);render([id])}
-  function focused(){if(S["tn-focus"]!==1)return null;var k=window.__fdPrefKeys("tn-sel:")[0],id=k?k.slice(9):null;return id&&M.cards[id]?id:null}
-  // ---- drawing
-  function look(id){var h=held.indexOf(id)>=0;return {S:S,R:R,Q:Q,held:h,body:h?BODY[id]||null:null,focus:id===F}}
-  function parse(html){var w=d.createElement("div");w.innerHTML=html;anchorIds(w);clocks(w);return w}
-  var MORPH={morphStyle:"innerHTML",restoreFocus:true,callbacks:{
-    beforeNodeMorphed:function(n,m){if(n.nodeName==="IFRAME"&&m.nodeName==="IFRAME"&&n.getAttribute("srcdoc")===m.getAttribute("srcdoc"))return false}}};
-  // make `node` look like `fresh`, touching only what differs
-  function patch(node,fresh){
-    [].slice.call(node.attributes).forEach(function(a){if(!fresh.hasAttribute(a.name))node.removeAttribute(a.name)});
-    [].slice.call(fresh.attributes).forEach(function(a){if(node.getAttribute(a.name)!==a.value)node.setAttribute(a.name,a.value)});
-    window.Idiomorph.morph(node,[].slice.call(fresh.childNodes),MORPH)}
-  function draw(id){var c=M.cards[id];if(!c){delete els[id];return}
-    var html=fdCardHtml(c,look(id)),had=els[id];
-    if(had&&had.html===html)return;
-    var w=parse(html);
-    // a finished card's inside arrives as one piece, drawn without this browser's folds: put them on it
-    if(held.indexOf(id)>=0)q(w,".lzb").forEach(function(z){restore(z);if(id===F)q(z,"details.cv-d").forEach(function(x){x.open=true})});
-    var fresh=w.firstElementChild;
-    if(!had)els[id]={node:fresh,html:html};else{patch(had.node,fresh);had.html=html;clocks(had.node)}}
-  // put `nodes` into `box` in this order, moving as little as possible; what does not belong is removed by sweep()
-  function place(box,nodes){var ref=box.firstElementChild;
-    nodes.forEach(function(n){while(ref&&nodes.indexOf(ref)<0)ref=ref.nextElementSibling;
-      if(n===ref){ref=ref.nextElementSibling;return}
-      if(box.moveBefore&&n.isConnected&&box.isConnected)box.moveBefore(n,ref);else box.insertBefore(n,ref)})}
-  function sweep(box,nodes){[].slice.call(box.children).forEach(function(n){if(nodes.indexOf(n)<0)box.removeChild(n)})}
-  var parts={};
-  // one block of the list that is not a card (the summary line, a group's heading): kept while its text is the same
-  function block(key,html){var p=parts[key];if(p&&p.html===html)return p.node;
-    var fresh=parse(html).firstElementChild;
-    if(!p||p.node.tagName!==fresh.tagName)p=parts[key]={node:fresh,html:html};else{patch(p.node,fresh);p.html=html;clocks(p.node)}
-    return p.node}
-  function list(){var el=live();if(!el||!M.seq)return;
-    var top=[block("summary",fdSummary(M,R))],todo=[];
-    fdGroups(M,R).forEach(function(g){var key="g:"+g.id,x=parts[key];
-      if(!x||x.node.tagName.toLowerCase()!==g.tag||!!x.rows!==g.rows){var n=d.createElement(g.tag);n.className="grp";n.id=g.id;x=parts[key]={node:n,rows:null,open:false};if(g.rows){x.rows=d.createElement("div");x.rows.className="rows"}}
-      var box=x.node,head=block("h:"+g.id,g.head),cards=g.ids.map(function(i){if(!els[i])draw(i);return els[i].node});
-      if(box.hidden!==g.hidden)box.hidden=g.hidden;
-      if(g.tag==="details"&&x.open!==!!S[g.id])box.open=x.open=!!S[g.id];
-      if(x.rows){todo.push([box,[head,x.rows]],[x.rows,cards])}else todo.push([box,[head].concat(cards)]);
-      top.push(box)});
-    if(top.length===1)top.push(block("empty",FD_EMPTY));
-    todo.unshift([el,top]);
-    todo.forEach(function(t){place(t[0],t[1])});todo.forEach(function(t){sweep(t[0],t[1])})}
-  // ---- what sits around the list: comment trails of the page and its sections, the session banner
-  function fill(){var g=M.globals;if(!g)return;
-    q(d,"[data-trail-slot]").forEach(function(s){var h=g.trails[s.getAttribute("data-trail-slot")]||"";if(s.__h!==h){s.__h=h;s.innerHTML=h;clocks(s)}});
-    var b=g.banner,h=b?'<div class="banner '+(b.kind==="ended"?"b-off":"b-bad")+'" role="status">'+fdEsc(b.text)+'</div>':"";
-    q(d,'[data-slot="banner"]').forEach(function(s){if(s.__h!==h){s.__h=h;s.innerHTML=h}})}
-  // the task navigator (nav-script.ts) builds from the same data and re-reads the unread marks
-  function tn(){if(window.__tn&&M.seq)try{window.__tn(fdNavHtml(M))}catch(e){}}
-  // Keyboard focus survives an update: remember the focused element's id (or its <details> id, for a summary) and put it back.
-  function fkey(){var a=d.activeElement,el=live();if(!a||!el||!el.contains||!el.contains(a))return null;
-    if(a.id)return a.id;var p=a.parentElement;return a.tagName==="SUMMARY"&&p&&p.id?"sum:"+p.id:null}
-  function refocus(k){if(!k||d.activeElement&&d.activeElement!==d.body)return;var t=null;
-    if(k.indexOf("sum:")===0){var x=$(k.slice(4));t=x&&x.querySelector("summary")}else t=$(k);
-    if(t&&t.focus)try{t.focus({preventScroll:true})}catch(e){}}
-  // the one update step: draw the cards that moved (all of them when `ids` is null), then arrange and refresh around them
-  function render(ids){if(!M.seq){hold();return}
-    var fk=fkey(),was=F;
-    F=focused();if(F&&F!==was&&S._lru[0]!==F)recent(F);
-    var todo=(ids===null?Object.keys(M.cards):ids).concat(hold());if(F!==was)todo.push(was,F);
-    todo.forEach(function(i,n){if(i&&todo.indexOf(i)===n)draw(i)});
-    list();fill();refocus(fk);tn();attn()}
-  function css(t){var st=$("fd-cv-css");if(!st){if(!t)return;st=d.createElement("style");st.id="fd-cv-css";d.head.appendChild(st)}if(st.textContent!==t)st.textContent=t}
-  function bodyCss(t){if(!t||CSSK[t])return;CSSK[t]=1;var st=d.createElement("style");st.setAttribute("data-cv-snap","");st.textContent=t;d.head.appendChild(st)}
-  // ---- read marks: a done card is read when R["t-<task>"] equals the card's hash (data-h); editing the card makes it unread again
-  d.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button.mr,button.mra");if(!b)return;
-    var cards=b.classList.contains("mr")?[b.closest(".task")]:q(d,"#g-doneu .task");
-    cards.forEach(function(t){var h=t&&t.getAttribute("data-h");if(h)R[t.id]=h});
-    save();render([]);push()});
-  // ---- folds. Only the captain's own opening and shutting is a choice (a click; Enter and Space click too): what a redraw
-  // opens or shuts is the page's default and is not stored. A click on a fold of a task not held takes the task in (its
-  // inside follows); on a held one it also counts as recent.
-  d.addEventListener("click",function(e){var s=e.target.closest&&e.target.closest("summary");
-    if(!s||e.defaultPrevented||e.target.closest("a,button"))return;
-    var x=s.parentElement,c=x&&x.closest&&x.closest("#live article.task"),id=c&&c.id.slice(2);
-    if(id&&held.indexOf(id)<0){e.preventDefault();if(x.id)S[x.id]=1;touch(id);return}
-    if(x.id){S[x.id]=x.open?0:1;save()}
-    if(id&&S._lru[0]!==id)setTimeout(function(){touch(id)},0)});
-  function reveal(id){var t=id&&$(id);if(!t)return;
-    var c=t.closest&&t.closest("#live article.task");
-    if(c){var tid=c.id.slice(2);if(c===t&&c.querySelector(":scope > details.lz"))S["lz-"+tid]=1;if(S._lru[0]!==tid||c===t)touch(tid);t=$(id)}
-    for(var p=t&&t.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS"&&!p.open){p.open=true;if(p.id)S[p.id]=1}
-    save()}
-  window.__fdOpen=function(id){reveal(id)};
-  // the navigator changed the focus view or its selection
-  window.__fdFocus=function(){render([])};
-  d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)reveal(a.getAttribute("href").slice(1))});
-  // ---- the browser tab and the "new" dots. The data carries the Needs-you count and one attention key per task; the
-  // shared marks carry the keys the captain last saw. Unseen = keys that differ from the seen ones (nothing is unseen
-  // until something has been stored). Looking at the page for 3 s while its tab is visible marks what it showed as seen,
-  // and that is shared. The tab itself is set through Lavish's window.lavish.setDocumentMeta when the Lavish serving
-  // this page has it (stock Lavish does not: then only the dots work).
-  var A=null,SEEN=null,SA="",SV=null,metaSig=null,staleNow=false;
-  function unseen(){var u=[];if(!A||!SEEN)return u;Object.keys(A.keys).forEach(function(k){if(SEEN[k]!==A.keys[k])u.push(k)});return u}
-  function dots(u){var st=$("fd-new");
-    if(!st){st=d.createElement("style");st.id="fd-new";d.head.appendChild(st)}
-    var rules=u.filter(function(k){return /^t-[\w.-]+$/.test(k)}).map(function(k){
-      return '[id="'+k+'"] .ttl::after{content:"new";margin-left:8px;padding:1px 6px;border-radius:9px;background:#2563eb;color:#fff;font:600 10px/14px system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;vertical-align:2px}'+
-        '.tn-a[data-t="'+k+'"]::after{content:"";position:absolute;right:7px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#2563eb}'}).join("");
-    if(st.textContent!==rules)st.textContent=rules}
-  function icon(n,newer){var bad=staleNow,s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="'+(bad?"#9ca3af":"#1c1b19")+'"/>'+
-      '<text x="16" y="23" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="20" fill="#fff">F</text>';
-    if(!bad&&n>0)s+='<circle cx="22" cy="22" r="10" fill="#d97706"/><text x="22" y="26.5" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="13" fill="#fff">'+(n>9?"9+":n)+'</text>';
-    if(!bad&&newer)s+='<circle cx="25" cy="7" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>';
-    return "data:image/svg+xml,"+encodeURIComponent(s+"</svg>")}
-  function meta(){if(!A)return;var u=unseen(),lv=window.lavish;if(!lv||!lv.setDocumentMeta)return;
-    var t=staleNow?"\u26a0 "+A.title:(A.n>0?"("+A.n+") ":"")+(u.length?"* ":"")+A.title,sig=t+"|"+(staleNow?"s":A.n+"/"+(u.length?1:0));
-    if(sig===metaSig)return;try{lv.setDocumentMeta({title:t,icon:icon(A.n,u.length>0)});metaSig=sig}catch(e){}}
-  function seeSoon(u){if(SV&&(!u.length||d.visibilityState!=="visible")){clearTimeout(SV);SV=null}
-    if(SV||!u.length||d.visibilityState!=="visible")return;var shown=JSON.parse(JSON.stringify(A.keys));
-    SV=setTimeout(function(){SV=null;if(d.visibilityState!=="visible")return;
-      var at=new Date().toISOString();if(at<=SA)at=new Date(Date.parse(SA)+1).toISOString();SA=at;SEEN=shown;
-      send({t:"marks",s:{at:at,keys:shown}});attn()},3000)}
-  function attn(){var g=M.globals;if(!g)return;var keys={};
-    Object.keys(M.cards).forEach(function(i){if(M.cards[i].attn)keys["t-"+i]=M.cards[i].attn});
-    if(g.attention.page)keys.page=g.attention.page;
-    A={n:g.attention.n,title:g.attention.title,keys:keys};
-    var u=unseen();dots(u);meta();seeSoon(u)}
-  d.addEventListener("visibilitychange",function(){attn();if(d.visibilityState==="visible"&&!ws)connect()});
-  // ---- direct lane: holding Shift swaps the route tags on the option rows to the other side (CSS on html.fd-shift), seen on a
-  // key press while the page has focus and on every mouse move (which carries the Shift state without focus). A click or Enter
-  // with Shift held sends the pick the other way: the click's own shiftKey goes with it, and the deck decides.
-  var shiftOn=false;
-  function shifted(on){on=!!on;if(on===shiftOn)return;shiftOn=on;d.documentElement.classList.toggle("fd-shift",on)}
-  d.addEventListener("keydown",function(e){if(e.key==="Shift")shifted(true)});
-  d.addEventListener("keyup",function(e){if(e.key==="Shift")shifted(false)});
-  d.addEventListener("mousemove",function(e){shifted(e.shiftKey)},{passive:true});
-  d.addEventListener("mouseover",function(e){shifted(e.shiftKey)},{passive:true});
-  window.addEventListener("blur",function(){shifted(false)});
-  // ---- answering a question: the pick shows as sending until the deck's data says it arrived
-  d.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button.opt");if(b)choose(b,e.shiftKey)});
-  // Enter with Shift held on a focused option flips it too (a browser does not always carry Shift on the click it makes from a key)
-  d.addEventListener("keydown",function(e){if(!e.shiftKey||e.key!=="Enter")return;
-    var b=e.target.closest&&e.target.closest("button.opt");if(!b)return;e.preventDefault();choose(b,true)});
-  function choose(b,shift){if(b.disabled||b.classList.contains("on"))return;
-    var box=b.closest(".opts"),card=b.closest("article")||b,lv=window.lavish,task=b.getAttribute("data-task"),k=box.getAttribute("data-key");
-    function say(t){var l=card.querySelector('.opts[data-key="'+k+'"] .pickline');if(l){l.hidden=false;l.textContent=t}}
-    if(!lv||!lv.queuePrompt){say("open this page in Lavish to answer");return}
-    var opt=b.getAttribute("data-opt"),title=b.getAttribute("data-title"),ask=b.getAttribute("data-ask");
-    Q[k]={opt:opt,task:task,at:Date.now()};recent(task);render([task]);card=(els[task]||{}).node||card;
-    try{lv.queuePrompt("Picked: "+opt,{tag:"choice",text:title+": "+opt,element:card,queueKey:k,data:shift?{kind:"ask-choice",task:task,ask:ask,option:opt,shift:true}:{kind:"ask-choice",task:task,ask:ask,option:opt}});
-      if(lv.sendQueuedPrompts)lv.sendQueuedPrompts()}
-    catch(err){delete Q[k];render([task]);say("could not send, comment on the card instead")}}
-  function expire(){var now=Date.now(),old=[];Object.keys(Q).forEach(function(k){if(now-Q[k].at>120000){old.push(Q[k].task);delete Q[k]}});if(old.length)render(old)}
-  // ---- clocks. The data never changes as time passes (that would send it again every minute): it carries only timestamps,
-  // and the browser writes the words. data-so = when a running agent started ("N min so far"), data-ago = since when a flag
-  // has held ("silent N min"), data-chg = the time of the last change (the "last update" stamp); data-late = how long a
-  // comment may sit as "sending" on this screen before it shows as late (this browser's clock only, never compared with the daemon's).
-  function dur(sec){var m=Math.floor(sec/60);return m<60?m+" min":m<1440?Math.floor(m/60)+" h "+(m%60<10?"0":"")+m%60+" min":Math.floor(m/1440)+" d"}
-  var CHG=0;
-  function p2(n){return n<10?"0"+n:""+n}
-  function chgText(kind){if(!CHG)return "";var t=new Date(CHG);if(kind==="time")return p2(t.getHours())+":"+p2(t.getMinutes())+":"+p2(t.getSeconds());
-    try{var o={};new Intl.DateTimeFormat("en-GB",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZoneName:"short"}).formatToParts(t).forEach(function(x){o[x.type]=x.value});
-      return o.year+"-"+o.month+"-"+o.day+" "+o.hour+":"+o.minute+" "+o.timeZoneName}catch(e){return t.toISOString()}}
-  function clocks(root){root=root||d;var now=Date.now();
-    q(root,"[data-chg]").forEach(function(e){var t=chgText(e.getAttribute("data-chg"));if(t&&e.textContent!==t)e.textContent=t});
-    q(root,"[data-so]").forEach(function(e){var t=dur(Math.max(0,(now-Number(e.getAttribute("data-so")))/1000))+" so far";if(e.textContent!==t)e.textContent=t});
-    q(root,"[data-ago]").forEach(function(e){var t=dur(Math.max(0,(now-Number(e.getAttribute("data-ago")))/1000));if(e.textContent!==t)e.textContent=t});
-    q(root,".st-send[data-late]").forEach(function(e){var o=e.__t||(e.__t=now);if(now-o>Number(e.getAttribute("data-late")))e.classList.add("st-late")})}
-  setInterval(function(){clocks();expire()},15000);
-  // ---- what the deck sends
-  function marks(ui){if(!ui)return false;var ch=false,rr=ui.r||{},oo=ui.o||{};
-    Object.keys(rr).forEach(function(k){if(R[k]!==rr[k]){R[k]=rr[k];ch=true}});
-    Object.keys(oo).forEach(function(k){if(!(k in S)){S[k]=oo[k];ch=true}});
-    if(ui.s&&ui.s.at>SA){SA=ui.s.at;SEEN=ui.s.keys||{};ch=true}
-    if(ch)save();return ch}
-  function stamp(){var c=Date.parse(M.at);if(c&&c!==CHG){CHG=c;clocks()}}
-  function take(m){heardAt=Date.now();stale();
-    if(m.t==="body"){if(held.indexOf(m.id)<0)return;BODY[m.id]=m;bodyCss(m.css);render([m.id]);return}
-    if(m.t!=="snap"&&m.t!=="delta")return;
-    var ch=fdApply(M,m);
-    if(!ch){M.epoch="";M.seq=0;hello();return}
-    var mine=marks(m.ui);stamp();css(M.css);
-    ch.gone.forEach(function(i){delete els[i];delete BODY[i]});
-    render(shown?ch.cards.concat(mine?held:[]):null);
-    if(!shown){shown=true;restore(d);reveal(location.hash.slice(1))}}
-  window.__fdFeed=take;
-  // ---- the socket
-  var ws=null,wait=null,back=0,heardAt=Date.now(),triedAt=0,ever=false,unsent=false;
-  function conn(t){var b=$("fd-conn");if(!b)return;b.hidden=!t;if(t&&b.textContent!==t)b.textContent=t}
-  function send(m){if(ws&&ws.readyState===1){try{ws.send(JSON.stringify(m));return true}catch(e){}}return false}
-  function hello(){send({t:"hello",epoch:M.epoch,seq:M.seq,want:held,have:have()})}
-  var pt=null;
-  function push(){unsent=true;clearTimeout(pt);pt=setTimeout(flushMarks,400)}
-  function flushMarks(){if(!unsent)return;var o={};Object.keys(S).forEach(function(k){if(k.charAt(0)!=="_")o[k]=S[k]});if(send({t:"marks",o:o,r:R}))unsent=false}
-  function address(){var u=new URL(FEED.base),h=/^https?:$/.test(location.protocol)&&location.hostname?location.hostname:u.hostname;
-    return "ws://"+(h.indexOf(":")>=0&&h.charAt(0)!=="["?"["+h+"]":h)+":"+u.port+"/"+PR+"/feed?k="+encodeURIComponent(FEED.key)}
-  function lost(){var s=ws;ws=null;if(s){s.onopen=s.onmessage=s.onclose=s.onerror=null;try{s.close()}catch(e){}}
-    conn(ever?"Reconnecting to the deck… what you see may be behind.":"Connecting to the deck…");
-    clearTimeout(wait);wait=setTimeout(connect,Math.min(8000,500*Math.pow(2,back++)))}
-  function connect(){clearTimeout(wait);if(ws)return;
-    if(!FEED){conn("This page gets its tasks from the deck's web server, which is switched off (read-marks port).");return}
-    if(!window.WebSocket)return;
-    triedAt=Date.now();
-    try{ws=new WebSocket(address())}catch(e){ws=null;lost();return}
-    ws.onopen=function(){ever=true;back=0;triedAt=Date.now();conn("");hello();flushMarks()};
-    ws.onmessage=function(e){try{take(JSON.parse(e.data))}catch(err){if(window.console)console.error(err)}};
-    ws.onclose=ws.onerror=function(){lost()}}
-  // Staleness is measured on THIS browser's clock only: how long ago anything arrived (the deck beats at least every
-  // 20 s while its rendering runs, changed or not), so a skewed phone clock cannot raise a false alarm or hide a stall.
-  function stale(){var b=$("fd-stale"),was=staleNow;staleNow=(Date.now()-heardAt)>70000;if(b)b.hidden=!staleNow;if(was!==staleNow)meta()}
-  // a socket that has gone silent (or never finished opening) is dead: start another
-  setInterval(function(){stale();if(ws&&Date.now()-Math.max(heardAt,triedAt)>45000)lost()},5000);
-  held=wanted();restore(d);connect();
+  // shared/icons.ts
+  var ICON = {
+    you: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    // circle-alert
+    fm: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    // message-circle
+    running: '<circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z"/>',
+    // circle-play
+    blocked: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+    // ban
+    next: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>',
+    // circle-dashed
+    parked: '<circle cx="12" cy="12" r="10"/><path d="M10 15V9"/><path d="M14 15V9"/>',
+    // circle-pause
+    done: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    // circle-check
+    panelOpen: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+    panelClose: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    focus: '<circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>',
+    more: '<path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/>'
+    // chevrons-down
+  };
+  var svg = (paths) => `<svg class="tn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
+
+  // shared/card-types.ts
+  var RECENT = 6;
+
+  // shared/card.ts
+  var ICONS = {
+    you: svg(ICON.you),
+    fm: svg(ICON.fm),
+    running: svg(ICON.running),
+    blocked: svg(ICON.blocked),
+    next: svg(ICON.next),
+    parked: svg(ICON.parked),
+    done: svg(ICON.done),
+    down: svg(ICON.down)
+  };
+  var MORE = svg(ICON.more);
+  var DOWN = `<span class="fl cv-down" title="agent-canvas could not be reached from the deck">canvas unavailable</span>`;
+  function fdEsc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+  }
+  var NEW_TAB = ' target="_blank" rel="noopener noreferrer"';
+  function fdPaseo(url, app) {
+    const web = '<a class="open" href="' + fdEsc(url) + '"' + NEW_TAB + ">Open in Paseo</a>";
+    return app ? '<span class="open-pair">' + web + '<a class="app-open" href="' + fdEsc(app) + '"' + NEW_TAB + ' title="Open in the Paseo app">app \u2197</a></span>' : web;
+  }
+  function fdAway(host) {
+    if (!host) return "";
+    const h = fdEsc(host);
+    return '<div class="m away">' + h + " is offline: your answer is saved here. The crew can only get it once " + h + " is back.</div>";
+  }
+  function fdCut(s, n) {
+    const a = Array.from(String(s));
+    return a.length > n ? a.slice(0, n - 1).join("") + "\u2026" : String(s);
+  }
+  function fdChip(c) {
+    return c === "answered" ? '<span class="st st-answered">answered</span>' : c === "has" ? '<span class="st st-has">first mate has it</span>' : c === "crew" ? '<span class="st st-crew">crew has it</span>' : '<span class="st st-send" data-late="10000">sending\u2026</span>';
+  }
+  function fdRt(rt) {
+    if (!rt) return "";
+    const side = (x) => x === "crew" ? "\u2192 crew" : "\u2192 first mate";
+    return '<span class="rt rt-' + rt.to + '"' + (rt.alt ? ' data-alt="' + rt.alt + '"' : "") + '><span class="rt-n">' + fdEsc(side(rt.to) + (rt.why ? " \xB7 " + rt.why : "")) + "</span>" + (rt.alt ? '<span class="rt-s">' + side(rt.alt) + " \xB7 Shift</span>" : "") + "</span>";
+  }
+  function fdCm(m) {
+    if (!m) return "";
+    return '<div class="cm">Comments here \u2192 <span class="rt rt-fm"><span class="rt-n">first mate</span></span> \xB7 ' + (m.why ? fdEsc(m.why) : "start with <b>@crew</b> to send to the crew") + "</div>";
+  }
+  function fdTrail(t) {
+    if (!t) return "";
+    return '<div class="trail"><span class="tr-who">\u{1F4AC} You' + t.time + '</span><span class="tr-txt">' + t.said + "</span>" + (t.count > 1 ? '<span class="tr-n">' + t.count + " comments</span>" : "") + fdChip(t.chip) + "</div>";
+  }
+  function fdRecap(r) {
+    if (!r) return "";
+    return '<div class="recap' + (r.isNew ? " rc-new" : "") + '">' + r.rows.map(
+      (w) => '<div class="rc-row"><span class="rc-k">' + w.k + '</span><span class="rc-v" title="' + fdEsc(w.full) + '">' + w.v + (w.chip ? fdChip(w.chip) : "") + "</span></div>"
+    ).join("") + "</div>";
+  }
+  function fdFlags(f) {
+    return f.map(
+      (x) => '<span class="fl' + (x.drift ? " fl-d" : "") + '" title="' + fdEsc(x.key) + '">' + (x.since ? fdEsc(x.text.replace(/\s*\d+ min$/, "")) + ' <span class="ck" data-ago="' + x.since + '"></span>' : fdEsc(x.text)) + "</span>"
+    ).join("");
+  }
+  var WAIT = '<div class="m fd-wait">Loading\u2026</div>';
+  function fdFold(cls, id, label, slot, def, X, forced) {
+    const open = X.held && (forced || (id in X.S ? !!X.S[id] : def));
+    const inner = !X.held ? "" : X.body ? X.body.slots[slot] || "" : WAIT;
+    return '<details class="' + cls + '" id="' + fdEsc(id) + '"' + (open ? " open" : "") + "><summary>" + label + "</summary>" + inner + "</details>";
+  }
+  function fdAgent(a, task, X) {
+    if (!a) return "";
+    const pill = '<div class="ag"><span class="pill p-' + a.pill[0] + '"><span class="dot"></span>' + fdEsc(a.pill[1]) + "</span>";
+    const open = a.url ? fdPaseo(a.url, a.app) : "";
+    if (a.done) return pill + (a.who ? '<span class="facts">' + fdEsc(a.who) + "</span>" : "") + fdFlags(a.flags) + open + "</div>";
+    if (a.stage === void 0) return pill + fdFlags(a.flags) + "</div>";
+    const facts = (a.before || []).map(fdEsc).concat(a.since ? ['<span class="ck" data-so="' + a.since + '"></span>'] : [], (a.after || []).map(fdEsc)).join(" \xB7 ");
+    const head = pill + (a.stage ? '<span class="stg">' + fdEsc(a.stage) + "</span>" : "") + fdFlags(a.flags) + '<span class="facts">' + facts + "</span>" + open + "</div>";
+    if (a.cur === void 0) return head;
+    if (!a.steps) return head + '<div class="cur">' + fdEsc(a.cur) + "</div>";
+    const id = "s-" + task;
+    const isOpen = X.held && !!X.S[id];
+    const inner = !X.held ? "" : X.body ? X.body.slots.steps || "" : WAIT;
+    return head + '<details class="stp" id="' + fdEsc(id) + '"' + (isOpen ? " open" : "") + '><summary class="cur">' + fdEsc(a.cur) + "</summary>" + inner + "</details>";
+  }
+  function fdCanvas(v, X) {
+    if (!v) return "";
+    const whole = v.whole && v.hasFull && X.held;
+    const s = v.steps;
+    let segs = "";
+    if (s) for (let i = 0; i < s.segs; i++) segs += '<i class="' + (i < s.on ? "on" : i === s.on && s.now ? "now" : "") + '"></i>';
+    const steps = s ? '<div class="cv-steps"><span class="cv-bar" aria-hidden="true">' + segs + '</span><span class="cv-n">' + s.done + "/" + s.total + " steps</span>" + (s.now ? '<span class="cv-now"><b>Now</b> ' + fdEsc(s.now) + "</span>" : "") + "</div>" : "";
+    const compact = '<div class="cv-c"><div class="cv-top"><span class="cv-v cv-' + (v.away ? "mut" : v.verdict.tone) + '">' + (v.away ? "last seen: " : "") + fdEsc(v.verdict.label) + "</span>" + v.flags.map((f) => '<span class="fl" title="' + fdEsc(f.title) + '">' + fdEsc(f.text) + "</span>").join("") + (v.auto ? `<span class="fl" title="no canvas was written: this is the one agent-canvas drew from the agent's timeline">auto canvas</span>` : "") + "</div>" + (!whole && v.bluf ? '<div class="cv-bluf">' + v.bluf + "</div>" : "") + (whole ? "" : steps) + "</div>";
+    return '<div class="cv' + (v.hasFull ? " has-full" : "") + (whole ? " cv-whole" : "") + '">' + compact + (v.hasFull ? fdFold("cnotes cv-d", "cvd-" + v.agentId, "Full canvas", "canvas", v.whole, X, X.focus) : "") + "</div>";
+  }
+  function fdButtons(opts, task, ask, name, picked) {
+    return opts.map((o) => {
+      const on = picked !== void 0 && o.value === picked;
+      return '<button type="button" class="opt' + (on ? " on" : "") + '" id="' + fdEsc(o.id) + '" data-task="' + fdEsc(task) + '" data-ask="' + fdEsc(ask) + '" data-opt="' + fdEsc(o.value) + '" data-title="' + fdEsc(name) + '" aria-pressed="' + on + '"' + (picked !== void 0 && !on ? " disabled" : "") + ">" + fdEsc(o.label) + "</button>";
+    }).join("");
+  }
+  function fdOpts(key, opts, task, ask, name, picked, line, hint, X, rt) {
+    const q = picked === void 0 && X.Q && X.Q[key] ? X.Q[key].opt : void 0;
+    const p = q === void 0 ? picked : q;
+    const l = q === void 0 ? line : "You picked " + fdEsc(q) + " \xB7 sending\u2026";
+    return '<div class="opts" data-key="' + fdEsc(key) + '"' + (rt ? ' data-to="' + rt.to + '"' + (rt.alt ? ' data-alt="' + rt.alt + '"' : "") : "") + '><div class="opt-row">' + fdButtons(opts, task, ask, name, p) + (q === void 0 ? fdRt(rt) + hint : "") + '</div><div class="pickline" role="status"' + (l ? "" : " hidden") + ">" + l + "</div></div>";
+  }
+  function fdAsk(task, a, X) {
+    const key = "ask-" + task + "-" + a.id;
+    const asked = '<div class="ask asked">' + a.text + "</div>";
+    let box = "";
+    if (a.form === "choice") {
+      const line = "You picked <b>" + fdEsc(a.picked) + "</b> \xB7 the first mate is applying it " + fdChip(a.chip);
+      box = asked + (a.options && a.options.some((o) => o.value === a.picked) ? fdOpts(key, a.options, task, a.id, a.name, a.picked, line, "", X) : '<div class="ask replied picked"><div class="pickline" role="status">' + line + "</div></div>");
+    } else if (a.form === "replied")
+      box = asked + '<div class="ask replied">You replied' + a.replyAt + ": \u201C" + fdEsc(a.replyText) + "\u201D \xB7 the first mate is on it " + fdChip(a.chip) + "</div>";
+    else if (a.form === "followup") box = asked + '<div class="ask replied">The first mate is working on a follow-up</div>';
+    else if (a.form === "resolved") box = asked + '<div class="ask replied">Resolved on canvas \xB7 the first mate will close this</div>';
+    else {
+      box = a.bluf ? '<div class="ask"><b>' + a.text + "</b></div>" : '<div class="ask"><b>Your call:</b> ' + a.text + "</div>";
+      if (a.options) box += fdOpts(key, a.options, task, a.id, a.name, void 0, "", '<span class="hint">or comment on the card</span>', X, a.rt);
+    }
+    box += fdAway(a.away) + fdTrail(a.trail);
+    if (a.ctx)
+      box += fdFold("actx" + (a.ctx.note ? " note" : ""), "x-" + task + "-" + a.id, a.ctx.note ? "First mate adds" : "Context", "ctx:" + a.id, a.ctx.open, X);
+    return '<div class="askbox" id="a-' + fdEsc(task) + "-" + fdEsc(a.id) + '">' + box + "</div>";
+  }
+  function fdRaw(task, r, X) {
+    const key = "ask-" + task + "-c-" + r.id;
+    const q = '<div class="ask"><b>Your call:</b> ' + r.text + (r.blocking ? ' <span class="fl">blocking</span>' : "") + "</div>";
+    let body;
+    if (r.noButtons)
+      body = q + '<div class="m">No buttons here: ' + fdEsc(r.noButtons) + '. <a href="' + fdEsc(r.url) + '"' + NEW_TAB + ">Answer it on the canvas \u2197</a>, or comment on this card.</div>";
+    else
+      body = q + fdOpts(
+        key,
+        r.options,
+        task,
+        "c-" + r.id,
+        r.name,
+        r.picked,
+        r.picked !== void 0 ? "You picked <b>" + fdEsc(fdCut(r.picked, 100)) + "</b> \xB7 the first mate is delivering it" : "",
+        r.picked === void 0 ? '<span class="hint">or comment on the card</span>' : "",
+        X,
+        r.rt
+      );
+    return '<div class="askbox raw" id="a-' + fdEsc(task) + "-c-" + fdEsc(r.id) + '"><div class="ask-tag">' + fdEsc(r.tag) + "</div>" + body + fdAway(r.away) + fdTrail(r.trail) + "</div>";
+  }
+  function fdLinks(list) {
+    return list.map((l) => '<a href="#t-' + fdEsc(l.id) + '">' + fdEsc(l.title) + "</a>").join(", ");
+  }
+  function fdInside(c, X) {
+    let h = fdAgent(c.agent, c.id, X) + fdCanvas(c.canvas, X);
+    if (c.final) h += fdFold("cnotes cv-d", "cvf-" + c.id, fdEsc(c.final), "final", true, X, X.focus);
+    (c.asks || []).forEach((a) => {
+      h += fdAsk(c.id, a, X);
+    });
+    if (c.answered && X.body) h += X.body.slots.answered || "";
+    (c.raw || []).forEach((r) => {
+      h += fdRaw(c.id, r, X);
+    });
+    if (c.links)
+      h += '<div class="cv-links"><a class="cv-open" href="' + fdEsc(c.links.canvas) + '"' + NEW_TAB + ">Open canvas \u2197</a>" + fdPaseo(c.links.paseo, c.links.app) + "</div>";
+    h += fdAgent(c.endAgent, c.id, X);
+    if (c.blockedOn !== void 0) h += '<div class="bo"><b>Blocked on:</b> ' + fdEsc(c.blockedOn) + "</div>";
+    if (c.text) h += '<div class="nt">' + c.text + "</div>";
+    if (c.cardFold) h += fdFold("cnotes", "cd-" + c.id, "Card", "card", false, X);
+    if (c.notes) h += fdFold("cnotes", "fn-" + c.id, "Notes", "notes", false, X);
+    h += fdCm(c.cm);
+    if (c.after || c.then)
+      h += '<div class="dp">' + [c.after ? "after " + fdLinks(c.after) : "", c.then ? "then " + fdLinks(c.then) : ""].filter(Boolean).join(" \xB7 ") + "</div>";
+    return h;
+  }
+  function fdCardHtml(c, X) {
+    const name = fdEsc(c.title);
+    const title = c.url ? '<a href="' + fdEsc(c.url) + '"' + NEW_TAB + ">" + name + "</a>" : name;
+    const id = "t-" + c.id;
+    const head = '<article class="task s-' + c.group + (c.failed ? " s-failed" : "") + '" id="' + fdEsc(id) + '"' + (c.read ? ' data-h="' + c.read + '"' : "") + '><div class="tt"><span class="ttl">' + title + "</span>" + (c.host ? '<span class="chip c-host">on ' + fdEsc(c.host) + "</span>" : "") + (c.failed ? '<span class="chip c-fail">failed</span>' : "") + (c.read ? '<button class="mr" type="button">Mark read</button>' : "") + "</div>" + fdRecap(c.recap) + fdTrail(c.trail);
+    if (!c.lite) return head + fdInside(c, X) + "</article>";
+    const z = "lz-" + c.id;
+    const open = X.held && (X.focus || !!X.S[z]);
+    const inner = !X.held ? "" : X.body ? X.body.slots.main || "" : WAIT;
+    return head + '<details class="lz" id="' + fdEsc(z) + '"' + (open ? " open" : "") + '><summary>Show card</summary><div class="lzb">' + inner + "</div></details></article>";
+  }
+  var fdUnread = (c, R) => !!c.read && R["t-" + c.id] !== c.read;
+  function fdGroups(M, R) {
+    const out = [];
+    M.groups.forEach((g) => {
+      const cards = g.ids.map((i) => M.cards[i]).filter(Boolean);
+      if (!cards.length) return;
+      if (g.k === "done" && cards.some((c) => c.read && !c.failed)) {
+        const u = cards.filter((c) => fdUnread(c, R));
+        const d = cards.filter((c) => !fdUnread(c, R));
+        const n = (l) => l.filter((c) => !c.failed).length;
+        out.push({
+          id: "g-doneu",
+          tag: "section",
+          rows: true,
+          hidden: !u.length,
+          ids: u.map((c) => c.id),
+          head: '<h3>Done, unread <span class="n">(<span class="cn">' + u.length + '</span>)</span> <button class="mra" type="button">Mark all read</button></h3>',
+          unread: n(u),
+          read: n(d)
+        });
+        out.push({
+          id: "g-done",
+          tag: "details",
+          rows: true,
+          hidden: !d.length,
+          ids: d.map((c) => c.id),
+          head: '<summary><h3>Done <span class="n">(<span class="cn">' + d.length + "</span>)</span></h3></summary>"
+        });
+        return;
+      }
+      const h = "<h3>" + fdEsc(g.label) + ' <span class="n">(' + cards.length + ")</span></h3>";
+      const fold = g.k === "done" || g.k === "parked";
+      out.push({
+        id: "g-" + g.k,
+        tag: fold ? "details" : "section",
+        rows: false,
+        hidden: false,
+        ids: cards.map((c) => c.id),
+        head: fold ? "<summary>" + h + "</summary>" : h
+      });
+    });
+    return out;
+  }
+  function fdSummary(M, R) {
+    let s = "";
+    let failed = 0;
+    const groups = fdGroups(M, R);
+    M.groups.forEach((g) => {
+      if (g.k === "done")
+        g.ids.forEach((i) => {
+          if (M.cards[i] && M.cards[i].failed) failed++;
+        });
+    });
+    M.groups.forEach((g) => {
+      const n = g.ids.length - (g.k === "done" ? failed : 0);
+      if (!n) return;
+      if (g.k === "done" && groups.some((x) => x.id === "g-doneu")) {
+        const u = groups.filter((x) => x.id === "g-doneu")[0];
+        s += '<a href="#g-doneu" class="sum c-done" data-k="u"' + (u.unread ? "" : " hidden") + ">" + u.unread + ' done, unread</a><a href="#g-done" class="sum c-done" data-k="d"' + (u.read ? "" : " hidden") + ">" + u.read + " done</a>";
+        return;
+      }
+      s += '<a href="#g-' + g.k + '" class="sum c-' + g.k + '">' + n + " " + (g.k === "you" ? "needs you" : fdEsc(g.label.toLowerCase())) + "</a>";
+    });
+    if (failed) s += '<a href="#g-done" class="sum c-fail">' + failed + " failed</a>";
+    const b = M.globals.busy;
+    if (b) s += '<span class="sum c-running">' + b + " agent" + (b > 1 ? "s" : "") + " working</span>";
+    if (M.globals.canvasDown) s += DOWN;
+    return '<div class="summary">' + s + '<span class="m">live: the deck pushes each change as it happens (last change <span data-chg="time"></span>)</span></div>';
+  }
+  var EMPTY = '<div class="m">No tasks for this project yet.</div>';
+  function fdNavHtml(M) {
+    return M.groups.filter((g) => g.ids.length).map((g) => {
+      const items = g.ids.map((i) => M.cards[i]).filter(Boolean);
+      const cap = items.length > 7;
+      const lis = items.map((c) => {
+        const n = fdEsc(c.title);
+        return "<li" + (c.failed ? ' class="fail"' : "") + '><a class="tn-a" href="#t-' + fdEsc(c.id) + '" data-t="t-' + fdEsc(c.id) + '" title="' + n + '">' + n + "</a></li>";
+      }).join("");
+      const more = cap ? '<button class="tn-more" type="button" aria-expanded="false" data-more="' + (items.length - 5) + ' more">' + MORE + "<span>" + (items.length - 5) + " more</span></button>" : "";
+      return '<div class="tn-st t-' + g.k + '" data-k="' + g.k + '" data-n="' + items.length + '" data-label="' + fdEsc(g.label) + '"' + (cap ? " data-cap" : "") + '><button class="tn-h" type="button" aria-expanded="true">' + ICONS[g.k] + '<span class="tn-l">' + fdEsc(g.label) + '</span><span class="tn-c">' + items.length + "</span>" + ICONS.down + "</button><ul>" + lis + "</ul>" + more + "</div>";
+    }).join("");
+  }
+  function fdModel() {
+    return { epoch: "", seq: 0, at: "", globals: null, groups: [], cards: {}, css: "" };
+  }
+  function fdApply(M, m) {
+    if (m.t === "snap") {
+      const gone = Object.keys(M.cards).filter((i) => !m.cards[i]);
+      M.epoch = m.epoch;
+      M.seq = m.seq;
+      M.at = m.at;
+      M.globals = m.globals;
+      M.groups = m.groups;
+      M.cards = m.cards;
+      M.css = m.css;
+      return { cards: Object.keys(m.cards), gone };
+    }
+    if (m.epoch !== M.epoch || m.from !== M.seq) return null;
+    M.seq = m.seq;
+    M.at = m.at;
+    if (m.globals) M.globals = m.globals;
+    if (m.groups) M.groups = m.groups;
+    if (m.css !== void 0) M.css = m.css;
+    const ch = Object.keys(m.cards || {});
+    ch.forEach((i) => {
+      M.cards[i] = m.cards[i];
+    });
+    (m.gone || []).forEach((i) => {
+      delete M.cards[i];
+    });
+    return { cards: ch, gone: m.gone || [] };
+  }
+  function fdTouch(list, id) {
+    const next = [id].concat(list.filter((x) => x !== id));
+    return { list: next.slice(0, RECENT), out: next.slice(RECENT) };
+  }
+
+  // browser/page.ts
+  (function() {
+    var PR = FD_PAGE_CFG.project, K = "fd:" + PR + ":state", P = K + "|", FEED = FD_PAGE_CFG.feed, ls = null, S = {};
+    try {
+      localStorage.setItem(K + "t", "1");
+      localStorage.removeItem(K + "t");
+      ls = localStorage;
+    } catch {
+    }
+    try {
+      var raw = ls && ls.getItem(K) || (window.name.indexOf(P) === 0 ? window.name.slice(P.length) : "");
+      if (raw) S = JSON.parse(raw) || {};
+    } catch {
+    }
+    function save() {
+      var s = JSON.stringify(S);
+      try {
+        if (ls) ls.setItem(K, s);
+      } catch {
+      }
+      try {
+        if (!window.name || window.name.indexOf(P) === 0) window.name = P + s;
+      } catch {
+      }
+    }
+    var R = S._r && typeof S._r === "object" ? S._r : {};
+    S._r = R;
+    if (!Array.isArray(S._lru)) S._lru = [];
+    var d = document;
+    function $(i) {
+      return d.getElementById(i);
+    }
+    function live() {
+      return $("live");
+    }
+    function q(root, sel) {
+      return [].slice.call(root.querySelectorAll(sel));
+    }
+    var M = fdModel(), els = {}, BODY = {}, CSSK = {}, Q = {}, held = [], F = null, shown = false;
+    window.__fdPref = function(k, v) {
+      if (arguments.length < 2) return S[k];
+      S[k] = v;
+      save();
+      push();
+    };
+    window.__fdPrefKeys = function(p) {
+      return Object.keys(S).filter(function(k) {
+        return k.indexOf(p) === 0 && S[k] === 1;
+      });
+    };
+    function restore(root) {
+      q(root, "details[id]").forEach(function(x) {
+        if (x.id in S && !(root === d && x.closest("#live article.task"))) x.open = !!S[x.id];
+      });
+    }
+    function wanted() {
+      var l = S._lru.filter(function(i) {
+        return (!M.seq || !!M.cards[i]) && i !== F;
+      });
+      if (F) l.unshift(F);
+      M.groups.forEach(function(g) {
+        if (g.k === "you")
+          g.ids.forEach(function(i) {
+            if (l.indexOf(i) < 0) l.push(i);
+          });
+      });
+      return l.slice(0, RECENT);
+    }
+    function have() {
+      var h = {};
+      held.forEach(function(i) {
+        if (BODY[i]) h[i] = BODY[i].hash;
+      });
+      return h;
+    }
+    function hold() {
+      var next = wanted();
+      if (next.join("\n") === held.join("\n")) return [];
+      var moved = next.filter(function(i) {
+        return held.indexOf(i) < 0;
+      }), out = held.filter(function(i) {
+        return next.indexOf(i) < 0;
+      });
+      out.forEach(function(i) {
+        delete BODY[i];
+      });
+      held = next;
+      send({ t: "want", want: held, have: have() });
+      return moved.concat(out);
+    }
+    function recent(id) {
+      S._lru = fdTouch(S._lru, id).list;
+      save();
+    }
+    function touch(id) {
+      recent(id);
+      render([id]);
+    }
+    function focused() {
+      if (S["tn-focus"] !== 1) return null;
+      var k = window.__fdPrefKeys("tn-sel:")[0], id = k ? k.slice(9) : null;
+      return id && M.cards[id] ? id : null;
+    }
+    function look(id) {
+      var h = held.indexOf(id) >= 0;
+      return { S, R, Q, held: h, body: h ? BODY[id] || null : null, focus: id === F };
+    }
+    function parse(html) {
+      var w = d.createElement("div");
+      w.innerHTML = html;
+      anchorIds(w);
+      clocks(w);
+      return w;
+    }
+    var MORPH = {
+      morphStyle: "innerHTML",
+      restoreFocus: true,
+      callbacks: {
+        beforeNodeMorphed: function(n, m) {
+          if (n.nodeName === "IFRAME" && m.nodeName === "IFRAME" && n.getAttribute("srcdoc") === m.getAttribute("srcdoc")) return false;
+          return true;
+        }
+      }
+    };
+    function patch(node, fresh) {
+      [].slice.call(node.attributes).forEach(function(a) {
+        if (!fresh.hasAttribute(a.name)) node.removeAttribute(a.name);
+      });
+      [].slice.call(fresh.attributes).forEach(function(a) {
+        if (node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value);
+      });
+      L.morph(node, [].slice.call(fresh.childNodes), MORPH);
+    }
+    function draw(id) {
+      var c = M.cards[id];
+      if (!c) {
+        delete els[id];
+        return;
+      }
+      var html = fdCardHtml(c, look(id)), had = els[id];
+      if (had && had.html === html) return;
+      var w = parse(html);
+      if (held.indexOf(id) >= 0)
+        q(w, ".lzb").forEach(function(z) {
+          restore(z);
+          if (id === F)
+            q(z, "details.cv-d").forEach(function(x) {
+              x.open = true;
+            });
+        });
+      var fresh = w.firstElementChild;
+      if (!had) els[id] = { node: fresh, html };
+      else {
+        patch(had.node, fresh);
+        had.html = html;
+        clocks(had.node);
+      }
+    }
+    function place(box, nodes) {
+      var ref = box.firstElementChild;
+      nodes.forEach(function(n) {
+        while (ref && nodes.indexOf(ref) < 0) ref = ref.nextElementSibling;
+        if (n === ref) {
+          ref = ref.nextElementSibling;
+          return;
+        }
+        if (box.moveBefore && n.isConnected && box.isConnected) box.moveBefore(n, ref);
+        else box.insertBefore(n, ref);
+      });
+    }
+    function sweep(box, nodes) {
+      [].slice.call(box.children).forEach(function(n) {
+        if (nodes.indexOf(n) < 0) box.removeChild(n);
+      });
+    }
+    var parts = {};
+    function block(key, html) {
+      var p = parts[key];
+      if (p && p.html === html) return p.node;
+      var fresh = parse(html).firstElementChild;
+      if (!p || p.node.tagName !== fresh.tagName) p = parts[key] = { node: fresh, html };
+      else {
+        patch(p.node, fresh);
+        p.html = html;
+        clocks(p.node);
+      }
+      return p.node;
+    }
+    function list() {
+      var el = live();
+      if (!el || !M.seq) return;
+      var top = [block("summary", fdSummary(M, R))], todo = [];
+      fdGroups(M, R).forEach(function(g) {
+        var key = "g:" + g.id, x = parts[key];
+        if (!x || x.node.tagName.toLowerCase() !== g.tag || !!x.rows !== g.rows) {
+          var n = d.createElement(g.tag);
+          n.className = "grp";
+          n.id = g.id;
+          x = parts[key] = { node: n, rows: null, open: false };
+          if (g.rows) {
+            x.rows = d.createElement("div");
+            x.rows.className = "rows";
+          }
+        }
+        var box = x.node, head = block("h:" + g.id, g.head), cards = g.ids.map(function(i) {
+          if (!els[i]) draw(i);
+          return els[i].node;
+        });
+        if (box.hidden !== g.hidden) box.hidden = g.hidden;
+        if (g.tag === "details" && x.open !== !!S[g.id]) box.open = x.open = !!S[g.id];
+        if (x.rows) {
+          todo.push([box, [head, x.rows]], [x.rows, cards]);
+        } else todo.push([box, [head].concat(cards)]);
+        top.push(box);
+      });
+      if (top.length === 1) top.push(block("empty", EMPTY));
+      todo.unshift([el, top]);
+      todo.forEach(function(t) {
+        place(t[0], t[1]);
+      });
+      todo.forEach(function(t) {
+        sweep(t[0], t[1]);
+      });
+    }
+    function fill() {
+      var g = M.globals;
+      if (!g) return;
+      q(d, "[data-trail-slot]").forEach(function(s) {
+        var h2 = g.trails[s.getAttribute("data-trail-slot")] || "";
+        if (s.__h !== h2) {
+          s.__h = h2;
+          s.innerHTML = h2;
+          clocks(s);
+        }
+      });
+      var b = g.banner, h = b ? '<div class="banner ' + (b.kind === "ended" ? "b-off" : "b-bad") + '" role="status">' + fdEsc(b.text) + "</div>" : "";
+      q(d, '[data-slot="banner"]').forEach(function(s) {
+        if (s.__h !== h) {
+          s.__h = h;
+          s.innerHTML = h;
+        }
+      });
+    }
+    function tn() {
+      if (window.__tn && M.seq)
+        try {
+          window.__tn(fdNavHtml(M));
+        } catch {
+        }
+    }
+    function fkey() {
+      var a = d.activeElement, el = live();
+      if (!a || !el || !el.contains || !el.contains(a)) return null;
+      if (a.id) return a.id;
+      var p = a.parentElement;
+      return a.tagName === "SUMMARY" && p && p.id ? "sum:" + p.id : null;
+    }
+    function refocus(k) {
+      if (!k || d.activeElement && d.activeElement !== d.body) return;
+      var t = null;
+      if (k.indexOf("sum:") === 0) {
+        var x = $(k.slice(4));
+        t = x && x.querySelector("summary");
+      } else t = $(k);
+      if (t && t.focus)
+        try {
+          t.focus({ preventScroll: true });
+        } catch {
+        }
+    }
+    function render(ids) {
+      if (!M.seq) {
+        hold();
+        return;
+      }
+      var fk = fkey(), was = F;
+      F = focused();
+      if (F && F !== was && S._lru[0] !== F) recent(F);
+      var todo = (ids === null ? Object.keys(M.cards) : ids).concat(hold());
+      if (F !== was) todo.push(was, F);
+      todo.forEach(function(i, n) {
+        if (i && todo.indexOf(i) === n) draw(i);
+      });
+      list();
+      fill();
+      refocus(fk);
+      tn();
+      attn();
+    }
+    function css(t) {
+      var st = $("fd-cv-css");
+      if (!st) {
+        if (!t) return;
+        st = d.createElement("style");
+        st.id = "fd-cv-css";
+        d.head.appendChild(st);
+      }
+      if (st.textContent !== t) st.textContent = t;
+    }
+    function bodyCss(t) {
+      if (!t || CSSK[t]) return;
+      CSSK[t] = 1;
+      var st = d.createElement("style");
+      st.setAttribute("data-cv-snap", "");
+      st.textContent = t;
+      d.head.appendChild(st);
+    }
+    d.addEventListener("click", function(e) {
+      var b = e.target.closest && e.target.closest("button.mr,button.mra");
+      if (!b) return;
+      var cards = b.classList.contains("mr") ? [b.closest(".task")] : q(d, "#g-doneu .task");
+      cards.forEach(function(t) {
+        var h = t && t.getAttribute("data-h");
+        if (h) R[t.id] = h;
+      });
+      save();
+      render([]);
+      push();
+    });
+    d.addEventListener("click", function(e) {
+      var s = e.target.closest && e.target.closest("summary");
+      if (!s || e.defaultPrevented || e.target.closest("a,button")) return;
+      var x = s.parentElement, c = x && x.closest && x.closest("#live article.task"), id = c && c.id.slice(2);
+      if (id && held.indexOf(id) < 0) {
+        e.preventDefault();
+        if (x.id) S[x.id] = 1;
+        touch(id);
+        return;
+      }
+      if (x.id) {
+        S[x.id] = x.open ? 0 : 1;
+        save();
+      }
+      if (id && S._lru[0] !== id)
+        setTimeout(function() {
+          touch(id);
+        }, 0);
+    });
+    function reveal(id) {
+      var t = id && $(id);
+      if (!t) return;
+      var c = t.closest && t.closest("#live article.task");
+      if (c) {
+        var tid = c.id.slice(2);
+        if (c === t && c.querySelector(":scope > details.lz")) S["lz-" + tid] = 1;
+        if (S._lru[0] !== tid || c === t) touch(tid);
+        t = $(id);
+      }
+      for (var p = t && t.parentElement; p; p = p.parentElement)
+        if (p.tagName === "DETAILS" && !p.open) {
+          p.open = true;
+          if (p.id) S[p.id] = 1;
+        }
+      save();
+    }
+    window.__fdOpen = function(id) {
+      reveal(id);
+    };
+    window.__fdFocus = function() {
+      render([]);
+    };
+    d.addEventListener("click", function(e) {
+      var a = e.target.closest && e.target.closest('a[href^="#"]');
+      if (a) reveal(a.getAttribute("href").slice(1));
+    });
+    var A = null, SEEN = null, SA = "", SV = null, metaSig = null, staleNow = false;
+    function unseen() {
+      var u = [];
+      if (!A || !SEEN) return u;
+      Object.keys(A.keys).forEach(function(k) {
+        if (SEEN[k] !== A.keys[k]) u.push(k);
+      });
+      return u;
+    }
+    function dots(u) {
+      var st = $("fd-new");
+      if (!st) {
+        st = d.createElement("style");
+        st.id = "fd-new";
+        d.head.appendChild(st);
+      }
+      var rules = u.filter(function(k) {
+        return /^t-[\w.-]+$/.test(k);
+      }).map(function(k) {
+        return '[id="' + k + '"] .ttl::after{content:"new";margin-left:8px;padding:1px 6px;border-radius:9px;background:#2563eb;color:#fff;font:600 10px/14px system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;vertical-align:2px}.tn-a[data-t="' + k + '"]::after{content:"";position:absolute;right:7px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#2563eb}';
+      }).join("");
+      if (st.textContent !== rules) st.textContent = rules;
+    }
+    function icon(n, newer) {
+      var bad = staleNow, s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="' + (bad ? "#9ca3af" : "#1c1b19") + '"/><text x="16" y="23" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="20" fill="#fff">F</text>';
+      if (!bad && n > 0)
+        s += '<circle cx="22" cy="22" r="10" fill="#d97706"/><text x="22" y="26.5" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="13" fill="#fff">' + (n > 9 ? "9+" : n) + "</text>";
+      if (!bad && newer) s += '<circle cx="25" cy="7" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>';
+      return "data:image/svg+xml," + encodeURIComponent(s + "</svg>");
+    }
+    function meta() {
+      if (!A) return;
+      var u = unseen(), lv = window.lavish;
+      if (!lv || !lv.setDocumentMeta) return;
+      var t = staleNow ? "\u26A0 " + A.title : (A.n > 0 ? "(" + A.n + ") " : "") + (u.length ? "* " : "") + A.title, sig = t + "|" + (staleNow ? "s" : A.n + "/" + (u.length ? 1 : 0));
+      if (sig === metaSig) return;
+      try {
+        lv.setDocumentMeta({ title: t, icon: icon(A.n, u.length > 0) });
+        metaSig = sig;
+      } catch {
+      }
+    }
+    function seeSoon(u) {
+      if (SV && (!u.length || d.visibilityState !== "visible")) {
+        clearTimeout(SV);
+        SV = null;
+      }
+      if (SV || !u.length || d.visibilityState !== "visible") return;
+      var shown2 = JSON.parse(JSON.stringify(A.keys));
+      SV = setTimeout(function() {
+        SV = null;
+        if (d.visibilityState !== "visible") return;
+        var at = (/* @__PURE__ */ new Date()).toISOString();
+        if (at <= SA) at = new Date(Date.parse(SA) + 1).toISOString();
+        SA = at;
+        SEEN = shown2;
+        send({ t: "marks", s: { at, keys: shown2 } });
+        attn();
+      }, 3e3);
+    }
+    function attn() {
+      var g = M.globals;
+      if (!g) return;
+      var keys = {};
+      Object.keys(M.cards).forEach(function(i) {
+        if (M.cards[i].attn) keys["t-" + i] = M.cards[i].attn;
+      });
+      if (g.attention.page) keys.page = g.attention.page;
+      A = { n: g.attention.n, title: g.attention.title, keys };
+      var u = unseen();
+      dots(u);
+      meta();
+      seeSoon(u);
+    }
+    d.addEventListener("visibilitychange", function() {
+      attn();
+      if (d.visibilityState === "visible" && !ws) connect();
+    });
+    var shiftOn = false;
+    function shifted(on) {
+      on = !!on;
+      if (on === shiftOn) return;
+      shiftOn = on;
+      d.documentElement.classList.toggle("fd-shift", on);
+    }
+    d.addEventListener("keydown", function(e) {
+      if (e.key === "Shift") shifted(true);
+    });
+    d.addEventListener("keyup", function(e) {
+      if (e.key === "Shift") shifted(false);
+    });
+    d.addEventListener(
+      "mousemove",
+      function(e) {
+        shifted(e.shiftKey);
+      },
+      { passive: true }
+    );
+    d.addEventListener(
+      "mouseover",
+      function(e) {
+        shifted(e.shiftKey);
+      },
+      { passive: true }
+    );
+    window.addEventListener("blur", function() {
+      shifted(false);
+    });
+    d.addEventListener("click", function(e) {
+      var b = e.target.closest && e.target.closest("button.opt");
+      if (b) choose(b, e.shiftKey);
+    });
+    d.addEventListener("keydown", function(e) {
+      if (!e.shiftKey || e.key !== "Enter") return;
+      var b = e.target.closest && e.target.closest("button.opt");
+      if (!b) return;
+      e.preventDefault();
+      choose(b, true);
+    });
+    function choose(b, shift) {
+      if (b.disabled || b.classList.contains("on")) return;
+      var box = b.closest(".opts"), card = b.closest("article") || b, lv = window.lavish, task = b.getAttribute("data-task"), k = box.getAttribute("data-key");
+      function say(t) {
+        var l = card.querySelector('.opts[data-key="' + k + '"] .pickline');
+        if (l) {
+          l.hidden = false;
+          l.textContent = t;
+        }
+      }
+      if (!lv || !lv.queuePrompt) {
+        say("open this page in Lavish to answer");
+        return;
+      }
+      var opt = b.getAttribute("data-opt"), title = b.getAttribute("data-title"), ask = b.getAttribute("data-ask");
+      Q[k] = { opt, task, at: Date.now() };
+      recent(task);
+      render([task]);
+      card = (els[task] || {}).node || card;
+      try {
+        lv.queuePrompt("Picked: " + opt, {
+          tag: "choice",
+          text: title + ": " + opt,
+          element: card,
+          queueKey: k,
+          data: shift ? { kind: "ask-choice", task, ask, option: opt, shift: true } : { kind: "ask-choice", task, ask, option: opt }
+        });
+        if (lv.sendQueuedPrompts) lv.sendQueuedPrompts();
+      } catch {
+        delete Q[k];
+        render([task]);
+        say("could not send, comment on the card instead");
+      }
+    }
+    function expire() {
+      var now = Date.now(), old = [];
+      Object.keys(Q).forEach(function(k) {
+        if (now - Q[k].at > 12e4) {
+          old.push(Q[k].task);
+          delete Q[k];
+        }
+      });
+      if (old.length) render(old);
+    }
+    function dur(sec) {
+      var m = Math.floor(sec / 60);
+      return m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60 < 10 ? "0" : "") + m % 60 + " min" : Math.floor(m / 1440) + " d";
+    }
+    var CHG = 0;
+    function p2(n) {
+      return n < 10 ? "0" + n : "" + n;
+    }
+    function chgText(kind) {
+      if (!CHG) return "";
+      var t = new Date(CHG);
+      if (kind === "time") return p2(t.getHours()) + ":" + p2(t.getMinutes()) + ":" + p2(t.getSeconds());
+      try {
+        var o = {};
+        new Intl.DateTimeFormat("en-GB", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+          timeZoneName: "short"
+        }).formatToParts(t).forEach(function(x) {
+          o[x.type] = x.value;
+        });
+        return o.year + "-" + o.month + "-" + o.day + " " + o.hour + ":" + o.minute + " " + o.timeZoneName;
+      } catch {
+        return t.toISOString();
+      }
+    }
+    function clocks(root) {
+      root = root || d;
+      var now = Date.now();
+      q(root, "[data-chg]").forEach(function(e) {
+        var t = chgText(e.getAttribute("data-chg"));
+        if (t && e.textContent !== t) e.textContent = t;
+      });
+      q(root, "[data-so]").forEach(function(e) {
+        var t = dur(Math.max(0, (now - Number(e.getAttribute("data-so"))) / 1e3)) + " so far";
+        if (e.textContent !== t) e.textContent = t;
+      });
+      q(root, "[data-ago]").forEach(function(e) {
+        var t = dur(Math.max(0, (now - Number(e.getAttribute("data-ago"))) / 1e3));
+        if (e.textContent !== t) e.textContent = t;
+      });
+      q(root, ".st-send[data-late]").forEach(function(e) {
+        var o = e.__t || (e.__t = now);
+        if (now - o > Number(e.getAttribute("data-late"))) e.classList.add("st-late");
+      });
+    }
+    setInterval(function() {
+      clocks();
+      expire();
+    }, 15e3);
+    function marks(ui) {
+      if (!ui) return false;
+      var ch = false, rr = ui.r || {}, oo = ui.o || {};
+      Object.keys(rr).forEach(function(k) {
+        if (R[k] !== rr[k]) {
+          R[k] = rr[k];
+          ch = true;
+        }
+      });
+      Object.keys(oo).forEach(function(k) {
+        if (!(k in S)) {
+          S[k] = oo[k];
+          ch = true;
+        }
+      });
+      if (ui.s && ui.s.at > SA) {
+        SA = ui.s.at;
+        SEEN = ui.s.keys || {};
+        ch = true;
+      }
+      if (ch) save();
+      return ch;
+    }
+    function stamp() {
+      var c = Date.parse(M.at);
+      if (c && c !== CHG) {
+        CHG = c;
+        clocks();
+      }
+    }
+    function take(m) {
+      heardAt = Date.now();
+      stale();
+      if (m.t === "body") {
+        if (held.indexOf(m.id) < 0) return;
+        BODY[m.id] = m;
+        bodyCss(m.css);
+        render([m.id]);
+        return;
+      }
+      if (m.t !== "snap" && m.t !== "delta") return;
+      var ch = fdApply(M, m);
+      if (!ch) {
+        M.epoch = "";
+        M.seq = 0;
+        hello();
+        return;
+      }
+      var mine = marks(m.ui);
+      stamp();
+      css(M.css);
+      ch.gone.forEach(function(i) {
+        delete els[i];
+        delete BODY[i];
+      });
+      render(shown ? ch.cards.concat(mine ? held : []) : null);
+      if (!shown) {
+        shown = true;
+        restore(d);
+        reveal(location.hash.slice(1));
+      }
+    }
+    window.__fdFeed = take;
+    var ws = null, wait = null, back = 0, heardAt = Date.now(), triedAt = 0, ever = false, unsent = false;
+    function conn(t) {
+      var b = $("fd-conn");
+      if (!b) return;
+      b.hidden = !t;
+      if (t && b.textContent !== t) b.textContent = t;
+    }
+    function send(m) {
+      if (ws && ws.readyState === 1) {
+        try {
+          ws.send(JSON.stringify(m));
+          return true;
+        } catch {
+        }
+      }
+      return false;
+    }
+    function hello() {
+      send({ t: "hello", epoch: M.epoch, seq: M.seq, want: held, have: have() });
+    }
+    var pt = null;
+    function push() {
+      unsent = true;
+      clearTimeout(pt);
+      pt = setTimeout(flushMarks, 400);
+    }
+    function flushMarks() {
+      if (!unsent) return;
+      var o = {};
+      Object.keys(S).forEach(function(k) {
+        if (k.charAt(0) !== "_") o[k] = S[k];
+      });
+      if (send({ t: "marks", o, r: R })) unsent = false;
+    }
+    function address() {
+      var u = new URL(FEED.base), h = /^https?:$/.test(location.protocol) && location.hostname ? location.hostname : u.hostname;
+      return "ws://" + (h.indexOf(":") >= 0 && h.charAt(0) !== "[" ? "[" + h + "]" : h) + ":" + u.port + "/" + PR + "/feed?k=" + encodeURIComponent(FEED.key);
+    }
+    function lost() {
+      var s = ws;
+      ws = null;
+      if (s) {
+        s.onopen = s.onmessage = s.onclose = s.onerror = null;
+        try {
+          s.close();
+        } catch {
+        }
+      }
+      conn(ever ? "Reconnecting to the deck\u2026 what you see may be behind." : "Connecting to the deck\u2026");
+      clearTimeout(wait);
+      wait = setTimeout(connect, Math.min(8e3, 500 * Math.pow(2, back++)));
+    }
+    function connect() {
+      clearTimeout(wait);
+      if (ws) return;
+      if (!FEED) {
+        conn("This page gets its tasks from the deck's web server, which is switched off (read-marks port).");
+        return;
+      }
+      if (!window.WebSocket) return;
+      triedAt = Date.now();
+      try {
+        ws = new WebSocket(address());
+      } catch {
+        ws = null;
+        lost();
+        return;
+      }
+      ws.onopen = function() {
+        ever = true;
+        back = 0;
+        triedAt = Date.now();
+        conn("");
+        hello();
+        flushMarks();
+      };
+      ws.onmessage = function(e) {
+        try {
+          take(JSON.parse(e.data));
+        } catch (err) {
+          if (window.console) console.error(err);
+        }
+      };
+      ws.onclose = ws.onerror = function() {
+        lost();
+      };
+    }
+    function stale() {
+      var b = $("fd-stale"), was = staleNow;
+      staleNow = Date.now() - heardAt > 7e4;
+      if (b) b.hidden = !staleNow;
+      if (was !== staleNow) meta();
+    }
+    setInterval(function() {
+      stale();
+      if (ws && Date.now() - Math.max(heardAt, triedAt) > 45e3) lost();
+    }, 5e3);
+    held = wanted();
+    restore(d);
+    connect();
+  })();
 })();
 </script>
 </main></body></html>

@@ -50,24 +50,50 @@ export class FakeWorld {
   hang = false;
   observers = new Set<Observer>();
   /** Change an agent and push the upsert to the agent-list subscribers. */
-  upsert(a: FakeAgent) { this.add(a); for (const o of [...this.observers]) o.update({ type: "agent_update", payload: { kind: "upsert", agent: snapshot(a, this.startedBy) } }); return this; }
-  add(...as: FakeAgent[]) { for (const a of as) this.agents.set(a.id, a); return this; }
-  count(prefix: string) { return this.calls.filter((c) => c.startsWith(prefix)).length; }
+  upsert(a: FakeAgent) {
+    this.add(a);
+    for (const o of [...this.observers]) o.update({ type: "agent_update", payload: { kind: "upsert", agent: snapshot(a, this.startedBy) } });
+    return this;
+  }
+  add(...as: FakeAgent[]) {
+    for (const a of as) this.agents.set(a.id, a);
+    return this;
+  }
+  count(prefix: string) {
+    return this.calls.filter((c) => c.startsWith(prefix)).length;
+  }
 }
 
 const PARENT = "paseo.parent-server-id";
 
 export function snapshot(a: FakeAgent, startedBy?: string): PaseoAgent {
-  const labels = startedBy && !a.bare && !(PARENT in (a.labels ?? {})) ? { ...a.labels, [PARENT]: startedBy } : a.labels ?? {};
+  const labels = startedBy && !a.bare && !(PARENT in (a.labels ?? {})) ? { ...a.labels, [PARENT]: startedBy } : (a.labels ?? {});
   return {
-    id: a.id, provider: "claude", cwd: a.cwd ?? "/tmp", model: a.model === undefined ? "claude-sonnet-5-5" : a.model,
-    createdAt: a.createdAt ?? "2026-10-21T10:00:00.000Z", updatedAt: a.updatedAt ?? "2026-10-21T10:05:00.000Z", lastUserMessageAt: a.lastUserMessageAt ?? null,
+    id: a.id,
+    provider: "claude",
+    cwd: a.cwd ?? "/tmp",
+    model: a.model === undefined ? "claude-sonnet-5-5" : a.model,
+    createdAt: a.createdAt ?? "2026-10-21T10:00:00.000Z",
+    updatedAt: a.updatedAt ?? "2026-10-21T10:05:00.000Z",
+    lastUserMessageAt: a.lastUserMessageAt ?? null,
     status: a.status ?? "idle",
-    capabilities: { supportsStreaming: true, supportsSessionPersistence: true, supportsDynamicModes: true, supportsMcpServers: true, supportsReasoningStream: true, supportsToolInvocations: true },
-    currentModeId: null, availableModes: [], pendingPermissions: (a.pendingPermissions ?? []) as never[], persistence: null,
+    capabilities: {
+      supportsStreaming: true,
+      supportsSessionPersistence: true,
+      supportsDynamicModes: true,
+      supportsMcpServers: true,
+      supportsReasoningStream: true,
+      supportsToolInvocations: true,
+    },
+    currentModeId: null,
+    availableModes: [],
+    pendingPermissions: (a.pendingPermissions ?? []) as never[],
+    persistence: null,
     ...(a.activeTurn !== undefined ? { activeTurn: a.activeTurn } : {}),
-    title: a.title ?? null, labels,
-    effectiveThinkingOptionId: a.thinking ?? null, archivedAt: a.archivedAt ?? null,
+    title: a.title ?? null,
+    labels,
+    effectiveThinkingOptionId: a.thinking ?? null,
+    archivedAt: a.archivedAt ?? null,
   };
 }
 
@@ -93,7 +119,9 @@ export class FakeHosts {
   hosts: FakeHost[];
   lists = 0;
   listFails = false;
-  constructor(...hosts: FakeHost[]) { this.hosts = hosts; }
+  constructor(...hosts: FakeHost[]) {
+    this.hosts = hosts;
+  }
   actions() {
     return {
       list: async () => {
@@ -102,8 +130,17 @@ export class FakeHosts {
         return {
           self: { serverId: this.self, label: "linux" },
           hosts: this.hosts.map((h) => ({
-            registrationId: `r-${h.serverId}`, serverId: h.serverId, label: h.label, source: { id: "s", key: "k" }, metadata: {}, enabled: h.enabled ?? true,
-            status: h.status ?? "online", targetDescription: `tcp://${h.label}:6767`, lastOnlineAt: h.lastOnlineAt ?? null, nextRetryAt: null, error: null,
+            registrationId: `r-${h.serverId}`,
+            serverId: h.serverId,
+            label: h.label,
+            source: { id: "s", key: "k" },
+            metadata: {},
+            enabled: h.enabled ?? true,
+            status: h.status ?? "online",
+            targetDescription: `tcp://${h.label}:6767`,
+            lastOnlineAt: h.lastOnlineAt ?? null,
+            nextRetryAt: null,
+            error: null,
           })),
         };
       },
@@ -112,7 +149,12 @@ export class FakeHosts {
         if (!h || h.clientFails || (h.status ?? "online") !== "online") throw new Error(`Host ${serverId} is offline`);
         h.built = (h.built ?? 0) + 1;
         h.world.startedBy = this.self;
-        return { ...fakePaseo(h.world), dispose: async () => { h.disposed = (h.disposed ?? 0) + 1; } } as unknown as PaseoApi;
+        return {
+          ...fakePaseo(h.world),
+          dispose: async () => {
+            h.disposed = (h.disposed ?? 0) + 1;
+          },
+        } as unknown as PaseoApi;
       },
     };
   }
@@ -146,7 +188,12 @@ export function fakePaseo(world: FakeWorld, hosts?: FakeHosts): PaseoApi {
         world.responded.push({ id, requestId: o.requestId, response: o.response });
       },
       timeline: {
-        append: async (item: unknown) => { world.calls.push(`append:${id}`); if (!get()) throw new Error(`agent ${id} not found`); world.rows.push({ agentId: id, item }); return { seq: 1, epoch: "e" }; },
+        append: async (item: unknown) => {
+          world.calls.push(`append:${id}`);
+          if (!get()) throw new Error(`agent ${id} not found`);
+          world.rows.push({ agentId: id, item });
+          return { seq: 1, epoch: "e" };
+        },
         refetch: async (opts?: { limit?: number; direction?: string; projection?: string }): Promise<Page> => {
           world.calls.push(`refetch:${id}`);
           await reach();
@@ -154,9 +201,31 @@ export function fakePaseo(world: FakeWorld, hosts?: FakeHosts): PaseoApi {
           if (!a || world.refetchFails.has(id)) throw new Error(`agent ${id} unavailable`);
           const items = (a.items ?? []).slice(-(opts?.limit ?? 200));
           return {
-            requestId: "r", agentId: id, agent: snapshot(a, world.startedBy), direction: "tail", projection: "projected", epoch: "e", reset: true, staleCursor: false, gap: false,
-            window: { minSeq: 1, maxSeq: items.length, nextSeq: items.length + 1 }, startCursor: null, endCursor: null, hasOlder: !!a.hasOlder, hasNewer: false, error: null,
-            entries: items.map((item, i) => ({ provider: "claude", item, ...(a.turnId ? { turnId: a.turnId } : {}), timestamp: "2026-10-21T10:00:00.000Z", seqStart: i + 1, seqEnd: i + 1, sourceSeqRanges: [], collapsed: [] })),
+            requestId: "r",
+            agentId: id,
+            agent: snapshot(a, world.startedBy),
+            direction: "tail",
+            projection: "projected",
+            epoch: "e",
+            reset: true,
+            staleCursor: false,
+            gap: false,
+            window: { minSeq: 1, maxSeq: items.length, nextSeq: items.length + 1 },
+            startCursor: null,
+            endCursor: null,
+            hasOlder: !!a.hasOlder,
+            hasNewer: false,
+            error: null,
+            entries: items.map((item, i) => ({
+              provider: "claude",
+              item,
+              ...(a.turnId ? { turnId: a.turnId } : {}),
+              timestamp: "2026-10-21T10:00:00.000Z",
+              seqStart: i + 1,
+              seqEnd: i + 1,
+              sourceSeqRanges: [],
+              collapsed: [],
+            })),
           };
         },
       },
@@ -171,14 +240,27 @@ export function fakePaseo(world: FakeWorld, hosts?: FakeHosts): PaseoApi {
       if (world.listFails) throw new Error("list failed");
       const want = Object.entries(o?.filter?.labels ?? {});
       const entries = [...world.agents.values()]
-        .filter((a) => (o?.filter?.includeArchived || !a.archivedAt) && (o?.filter?.includeBackground || !a.background) && want.every(([k, v]) => a.labels?.[k] === v))
+        .filter(
+          (a) =>
+            (o?.filter?.includeArchived || !a.archivedAt) && (o?.filter?.includeBackground || !a.background) && want.every(([k, v]) => a.labels?.[k] === v),
+        )
         .map((a) => ({ agent: snapshot(a, world.startedBy), project: null }));
       let mine: Observer | null = null;
-      const subscription = o?.subscribe ? {
-        ready: Promise.resolve({}),
-        subscribe: (ob: Observer) => { mine = ob; world.observers.add(ob); return () => { world.observers.delete(ob); }; },
-        release: async () => { if (mine) world.observers.delete(mine); },
-      } : undefined;
+      const subscription = o?.subscribe
+        ? {
+            ready: Promise.resolve({}),
+            subscribe: (ob: Observer) => {
+              mine = ob;
+              world.observers.add(ob);
+              return () => {
+                world.observers.delete(ob);
+              };
+            },
+            release: async () => {
+              if (mine) world.observers.delete(mine);
+            },
+          }
+        : undefined;
       return { requestId: "r", entries, pageInfo: { nextCursor: null, prevCursor: null, hasMore: false }, ...(subscription ? { subscription } : {}) };
     },
   };

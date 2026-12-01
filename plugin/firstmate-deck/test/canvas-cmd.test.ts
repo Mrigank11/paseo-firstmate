@@ -9,12 +9,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), "..", "server", "canvas-cmd.ts");
-const run = (args: string[], env: Record<string, string>) => new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
-  const p = spawn("node", [cli, ...args], { env: { ...process.env, NODE_NO_WARNINGS: "1", ...env } });
-  let out = "", err = "";
-  p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d));
-  p.on("close", (code) => resolve({ code, out, err }));
-});
+const run = (args: string[], env: Record<string, string>) =>
+  new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
+    const p = spawn("node", [cli, ...args], { env: { ...process.env, NODE_NO_WARNINGS: "1", ...env } });
+    let out = "",
+      err = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (err += d));
+    p.on("close", (code) => resolve({ code, out, err }));
+  });
 
 const KEY = "k".repeat(40);
 
@@ -22,13 +25,36 @@ async function rig() {
   const root = mkdtempSync(join(tmpdir(), "deck-cc-"));
   mkdirSync(join(root, "state", "projects", "demo"), { recursive: true });
   writeFileSync(join(root, "state", "projects", "demo", "project.json"), "{}");
-  writeFileSync(join(root, "state", "fleet.json"), JSON.stringify({ version: 2, tasks: [
-    { id: "t-one", intent: "x", state: "active", since: "2026-10-24T09:00:00Z", project: "demo" },
-    { id: "t-two", intent: "y", state: "active", since: "2026-10-24T09:00:00Z", project: "demo" },
-  ] }));
-  const rec = (id: string, task: string, labels: Record<string, string>, over = {}) => ({ id, task, status: "running", archived: false, createdAt: "2026-10-24T10:00:00Z", lastActivityAt: null, pending: 0, labels, ...over });
+  writeFileSync(
+    join(root, "state", "fleet.json"),
+    JSON.stringify({
+      version: 2,
+      tasks: [
+        { id: "t-one", intent: "x", state: "active", since: "2026-10-24T09:00:00Z", project: "demo" },
+        { id: "t-two", intent: "y", state: "active", since: "2026-10-24T09:00:00Z", project: "demo" },
+      ],
+    }),
+  );
+  const rec = (id: string, task: string, labels: Record<string, string>, over = {}) => ({
+    id,
+    task,
+    status: "running",
+    archived: false,
+    createdAt: "2026-10-24T10:00:00Z",
+    lastActivityAt: null,
+    pending: 0,
+    labels,
+    ...over,
+  });
   const agents = join(root, "agents.json");
-  writeFileSync(agents, JSON.stringify([rec("ag-1", "t-one", { "canvas.relay": "fm-old" }), rec("ag-2", "t-two", { "canvas.relay": "fm-new" }), rec("ag-0", "t-one", { "canvas.relay": "fm-old" }, { archived: true })]));
+  writeFileSync(
+    agents,
+    JSON.stringify([
+      rec("ag-1", "t-one", { "canvas.relay": "fm-old" }),
+      rec("ag-2", "t-two", { "canvas.relay": "fm-new" }),
+      rec("ag-0", "t-one", { "canvas.relay": "fm-old" }, { archived: true }),
+    ]),
+  );
   const keyFile = join(root, "relay.key");
   writeFileSync(keyFile, `${KEY}\n`);
   const hits: { path: string; key?: string; body?: any }[] = [];
@@ -40,11 +66,25 @@ async function rig() {
     req.on("end", () => {
       const u = new URL(req.url ?? "/", "http://x");
       hits.push({ path: u.pathname + u.search, key: req.headers["x-canvas-key"] as string | undefined, body: raw ? JSON.parse(raw) : undefined });
-      const send = (code: number, type: string, body: string) => { res.writeHead(code, { "content-type": type }); res.end(body); };
-      if (u.pathname === "/api/fm/deliver") return req.headers["x-canvas-key"] === KEY ? send(200, "application/json", JSON.stringify({ ok: true, ...(state.queued ? { queued: true } : {}) })) : send(403, "application/json", JSON.stringify({ ok: false, error: "wrong key" }));
+      const send = (code: number, type: string, body: string) => {
+        res.writeHead(code, { "content-type": type });
+        res.end(body);
+      };
+      if (u.pathname === "/api/fm/deliver")
+        return req.headers["x-canvas-key"] === KEY
+          ? send(200, "application/json", JSON.stringify({ ok: true, ...(state.queued ? { queued: true } : {}) }))
+          : send(403, "application/json", JSON.stringify({ ok: false, error: "wrong key" }));
       if (u.pathname === "/api/fm/css") return send(200, "text/css", ".acv .blk{color:red}");
-      if (u.pathname === "/api/fm/card/ag-1") return send(200, "text/html", `<p class="lede">see [PR](https://x.test/pr/1)</p><div class="blk">CANVAS ag-1</div><img src="/asset/${"d".repeat(32)}" alt="shot"><img src="http://127.0.0.1:6790/asset/${"e".repeat(32)}" alt="tag">`);
-      if (u.pathname === `/asset/${"d".repeat(32)}` || u.pathname === `/asset/${"e".repeat(32)}`) { res.writeHead(200, { "content-type": "image/png" }); return void res.end(Buffer.from("PNGBYTES")); }
+      if (u.pathname === "/api/fm/card/ag-1")
+        return send(
+          200,
+          "text/html",
+          `<p class="lede">see [PR](https://x.test/pr/1)</p><div class="blk">CANVAS ag-1</div><img src="/asset/${"d".repeat(32)}" alt="shot"><img src="http://127.0.0.1:6790/asset/${"e".repeat(32)}" alt="tag">`,
+        );
+      if (u.pathname === `/asset/${"d".repeat(32)}` || u.pathname === `/asset/${"e".repeat(32)}`) {
+        res.writeHead(200, { "content-type": "image/png" });
+        return void res.end(Buffer.from("PNGBYTES"));
+      }
       if (u.pathname === "/api/canvas/ag-1") return send(200, "text/plain", `<Canvas title="x" status="done"><Bluf>shipped</Bluf></Canvas>`);
       send(404, "text/plain", "no");
     });
@@ -52,7 +92,17 @@ async function rig() {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const env = { STAGE_AGENTS_JSON: agents, AGENT_CANVAS_URL: url, AGENT_CANVAS_KEY_FILE: keyFile };
-  return { root, env, hits, keyFile, state, stop: () => { server.closeAllConnections?.(); server.close(); } };
+  return {
+    root,
+    env,
+    hits,
+    keyFile,
+    state,
+    stop: () => {
+      server.closeAllConnections?.();
+      server.close();
+    },
+  };
 }
 
 test("canvas-snippet: the agent-canvas recipe for the configured port, the shape's starting canvas, the ask contract", async () => {
@@ -67,12 +117,27 @@ test("canvas-snippet: the agent-canvas recipe for the configured port, the shape
   assert.match(ship.out, /RECIPE port 6791/);
   assert.match(ship.out, /<Step id="implement"/);
   assert.match(ship.out, /BLOCKED: canvas ask <id>/);
-  assert.match(ship.out, /### What your canvas must say[\s\S]*BLUF first[\s\S]*Rewrite, never append[\s\S]*Pick the visual[\s\S]*Code detail only when[\s\S]*### Set your canvas first/);
+  assert.match(
+    ship.out,
+    /### What your canvas must say[\s\S]*BLUF first[\s\S]*Rewrite, never append[\s\S]*Pick the visual[\s\S]*Code detail only when[\s\S]*### Set your canvas first/,
+  );
   // the asking structure: the seven parts in the captain's order, with the section ids agent-canvas checks, then only closed folds
-  const at = (needle: string) => { const i = ship.out.indexOf(needle, ship.out.indexOf("### Questions for the captain")); assert.ok(i > 0, needle); return i; };
-  const order = ['<Bluf>', 'id="recap"', 'id="issue"', 'id="impact"', 'id="context"', 'id="changes"', 'id="fix"', '<Ask id="q1"', '<Collapse id="done"'].map(at);
-  assert.deepEqual(order, [...order].sort((a, b) => a - b));
-  assert.match(ship.out, /rewrite the canvas into this order[\s\S]*BLUF → recap → issue → impact → context and components → changes by component[\s\S]*fix plan → the Ask/);
+  const at = (needle: string) => {
+    const i = ship.out.indexOf(needle, ship.out.indexOf("### Questions for the captain"));
+    assert.ok(i > 0, needle);
+    return i;
+  };
+  const order = ["<Bluf>", 'id="recap"', 'id="issue"', 'id="impact"', 'id="context"', 'id="changes"', 'id="fix"', '<Ask id="q1"', '<Collapse id="done"'].map(
+    at,
+  );
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+  );
+  assert.match(
+    ship.out,
+    /rewrite the canvas into this order[\s\S]*BLUF → recap → issue → impact → context and components → changes by component[\s\S]*fix plan → the Ask/,
+  );
   assert.match(ship.out, /<Collapse id="done" title="Done so far">/);
   assert.match(ship.out, /\*\*Recap block, required\.\*\*[\s\S]*You asked:[\s\S]*I did:/);
   assert.match(ship.out, /Do not append a new block/);
@@ -139,7 +204,11 @@ test("canvas-snapshot: writes the final canvas (standalone html + source) into t
   assert.equal(out.code, 0, out.err);
   const html = readFileSync(join(r.root, "state", "tasks", "t-one", "canvas.final.html"), "utf8");
   assert.match(html, /CANVAS ag-1/);
-  assert.match(html, /<p class="lede">see <a href="https:\/\/x\.test\/pr\/1" target="_blank" rel="noopener noreferrer">PR<\/a><\/p>/, "the saved canvas's BLUF links are anchors");
+  assert.match(
+    html,
+    /<p class="lede">see <a href="https:\/\/x\.test\/pr\/1" target="_blank" rel="noopener noreferrer">PR<\/a><\/p>/,
+    "the saved canvas's BLUF links are anchors",
+  );
   assert.match(html, /\.acv \.blk\{color:red\}/);
   const uri = `data:image/png;base64,${Buffer.from("PNGBYTES").toString("base64")}`;
   assert.equal(html.split(uri).length - 1, 2, "the picture is inside the snapshot: it must outlive the daemon's asset cache and render with no host");

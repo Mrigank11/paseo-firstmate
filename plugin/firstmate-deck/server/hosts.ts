@@ -34,7 +34,8 @@ export class HostTimeoutError extends Error {}
 
 const LINK_NAMES = new Set(["DaemonConnectionError", "PingTimeoutError"]);
 /** The SDK's words for a link that is gone or not answering; anything else is about the one call. */
-const LINK_MESSAGE = /daemon client (is )?(closed|disposed)|api is disposed|transport (is )?(not connected|disconnected|closed|unavailable)|websocket (is )?(not open|closed)|(host \S+|daemon) is (offline|unavailable)|host (route|handshake) failed|(connection|link) (is )?(closed|lost|reset|down)|\bECONN[A-Z]+\b|\bEPIPE\b|\bETIMEDOUT\b|socket hang up|timed out|timeout waiting/i;
+const LINK_MESSAGE =
+  /daemon client (is )?(closed|disposed)|api is disposed|transport (is )?(not connected|disconnected|closed|unavailable)|websocket (is )?(not open|closed)|(host \S+|daemon) is (offline|unavailable)|host (route|handshake) failed|(connection|link) (is )?(closed|lost|reset|down)|\bECONN[A-Z]+\b|\bEPIPE\b|\bETIMEDOUT\b|socket hang up|timed out|timeout waiting/i;
 
 /** Did the call fail because the link to the host did? */
 export const linkFailed = (e: unknown): boolean =>
@@ -44,17 +45,31 @@ export const linkFailed = (e: unknown): boolean =>
 export function within<T>(p: Promise<T>, ms: number, what: string, late?: (v: T) => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let done = false;
-    const t = setTimeout(() => { done = true; reject(new HostTimeoutError(`${what} timed out after ${ms} ms`)); }, ms);
+    const t = setTimeout(() => {
+      done = true;
+      reject(new HostTimeoutError(`${what} timed out after ${ms} ms`));
+    }, ms);
     p.then(
-      (v) => { if (done) return late?.(v); clearTimeout(t); resolve(v); },
-      (e) => { clearTimeout(t); reject(e); },
+      (v) => {
+        if (done) return late?.(v);
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
     );
   });
 }
 
 type Directory = Awaited<ReturnType<NonNullable<PaseoApi["hosts"]>["list"]>>;
 
-const dispose = (api: PaseoApi): void => { try { void api.dispose?.()?.catch(() => {}); } catch {} };
+const dispose = (api: PaseoApi): void => {
+  try {
+    void api.dispose?.()?.catch(() => {});
+  } catch {}
+};
 
 export class Hosts {
   private api: PaseoApi;
@@ -82,16 +97,24 @@ export class Hosts {
   }
 
   /** False for a daemon (or SDK) without a host directory. */
-  get supported(): boolean { return !!(this.api as Partial<PaseoApi>).hosts; }
+  get supported(): boolean {
+    return !!(this.api as Partial<PaseoApi>).hosts;
+  }
 
-  private now(): number { return (this.o.now ?? Date.now)(); }
-  private timeout(): number { return this.o.timeoutMs ?? HOST_TIMEOUT_MS; }
+  private now(): number {
+    return (this.o.now ?? Date.now)();
+  }
+  private timeout(): number {
+    return this.o.timeoutMs ?? HOST_TIMEOUT_MS;
+  }
 
   /** Every registered host but this daemon, from cache while it is fresh. Null when the directory was never read. */
   async list(): Promise<HostInfo[] | null> {
     if (this.stopped || !this.supported) return this.dir;
     if (this.readAt === null || this.now() - this.readAt >= (this.o.ttlMs ?? HOSTS_TTL_MS)) {
-      this.reading ??= this.read().finally(() => { this.reading = null; });
+      this.reading ??= this.read().finally(() => {
+        this.reading = null;
+      });
       await this.reading;
     }
     return this.dir;
@@ -99,7 +122,13 @@ export class Hosts {
 
   private async read(): Promise<void> {
     try {
-      this.apply(await within(Promise.resolve().then(() => this.api.hosts.list()), this.timeout(), "host list"));
+      this.apply(
+        await within(
+          Promise.resolve().then(() => this.api.hosts.list()),
+          this.timeout(),
+          "host list",
+        ),
+      );
       this.lastError = "";
       this.observe();
     } catch (e) {
@@ -115,10 +144,16 @@ export class Hosts {
     try {
       const sub = this.api.hosts.observe();
       this.observer = sub;
-      const drop = () => { if (this.observer === sub) this.observer = null; void sub.release().catch(() => {}); };
+      const drop = () => {
+        if (this.observer === sub) this.observer = null;
+        void sub.release().catch(() => {});
+      };
       sub.subscribe({
         snapshot: (d) => this.apply(d),
-        update: (m) => { const x = m as { type?: string; payload?: { directory?: Directory } }; if (x.type === "hosts.changed" && x.payload?.directory) this.apply(x.payload.directory); },
+        update: (m) => {
+          const x = m as { type?: string; payload?: { directory?: Directory } };
+          if (x.type === "hosts.changed" && x.payload?.directory) this.apply(x.payload.directory);
+        },
         error: drop,
       });
     } catch (e) {
@@ -134,8 +169,12 @@ export class Hosts {
     for (const h of d.hosts) {
       if (!h.serverId || h.serverId === this.self) continue;
       const info: HostInfo = {
-        serverId: h.serverId, label: h.label || h.serverId, target: h.targetDescription, enabled: h.enabled,
-        online: h.enabled && h.status === "online", lastOnlineAt: h.lastOnlineAt ?? null,
+        serverId: h.serverId,
+        label: h.label || h.serverId,
+        target: h.targetDescription,
+        enabled: h.enabled,
+        online: h.enabled && h.status === "online",
+        lastOnlineAt: h.lastOnlineAt ?? null,
       };
       if (!by.get(h.serverId)?.online) by.set(h.serverId, info); // registered twice: the online one wins
     }
@@ -169,8 +208,16 @@ export class Hosts {
 
   private async build(info: HostInfo): Promise<HostClient | null> {
     try {
-      const api = await within(Promise.resolve().then(() => this.api.hosts.client(info.serverId)), this.timeout(), `connecting to ${info.label}`, dispose);
-      if (this.stopped) { dispose(api); return null; }
+      const api = await within(
+        Promise.resolve().then(() => this.api.hosts.client(info.serverId)),
+        this.timeout(),
+        `connecting to ${info.label}`,
+        dispose,
+      );
+      if (this.stopped) {
+        dispose(api);
+        return null;
+      }
       const c = { serverId: info.serverId, label: info.label, api };
       this.built.set(info.serverId, c);
       if (this.dropped.delete(info.serverId)) queueMicrotask(() => this.emit());
@@ -197,7 +244,11 @@ export class Hosts {
     const label = c?.label ?? this.labelOf(serverId);
     if (!c) throw new Error(`host ${label} is unavailable`);
     try {
-      return await within(Promise.resolve().then(() => fn(c.api)), ms, "call");
+      return await within(
+        Promise.resolve().then(() => fn(c.api)),
+        ms,
+        "call",
+      );
     } catch (e) {
       if (linkFailed(e)) this.drop(serverId, c.api);
       if (e instanceof HostTimeoutError) this.cooling.set(serverId, this.now() + (this.o.cooldownMs ?? HOST_COOLDOWN_MS));
@@ -222,7 +273,10 @@ export class Hosts {
     const root = this.o.root?.();
     if (!root) return undefined;
     for (const [serverId, h] of Object.entries(readRemoteStore(root, this.self).hosts)) {
-      if (h.agents.some((a) => a.id === agentId)) { this.note(agentId, serverId, h.label); return this.owners.get(agentId); }
+      if (h.agents.some((a) => a.id === agentId)) {
+        this.note(agentId, serverId, h.label);
+        return this.owners.get(agentId);
+      }
     }
     return undefined;
   }
@@ -234,12 +288,20 @@ export class Hosts {
   /** The directory changed, or a dropped client was replaced. */
   onChange(cb: () => void): () => void {
     this.listeners.add(cb);
-    return () => { this.listeners.delete(cb); };
+    return () => {
+      this.listeners.delete(cb);
+    };
   }
 
   private emit(): void {
     if (this.stopped) return;
-    for (const cb of [...this.listeners]) { try { cb(); } catch (e) { this.o.log?.(`host listener failed: ${e}`); } }
+    for (const cb of [...this.listeners]) {
+      try {
+        cb();
+      } catch (e) {
+        this.o.log?.(`host listener failed: ${e}`);
+      }
+    }
   }
 
   stop(): void {

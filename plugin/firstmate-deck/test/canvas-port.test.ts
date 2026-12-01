@@ -9,8 +9,24 @@ const rig = async (o: { url?: string; graceMs?: number } = {}) => {
   const fc = await new FakeCanvas().start();
   const changes: string[][] = [];
   const logs: string[] = [];
-  const port = new CanvasPort({ url: () => o.url ?? fc.url, onChange: (ids) => changes.push(ids), log: (m) => logs.push(m), pollMs: 20, maxBackoffMs: 80, graceMs: o.graceMs });
-  return { fc, port, changes, logs, done: async () => { port.stop(); await fc.stop(); } };
+  const port = new CanvasPort({
+    url: () => o.url ?? fc.url,
+    onChange: (ids) => changes.push(ids),
+    log: (m) => logs.push(m),
+    pollMs: 20,
+    maxBackoffMs: 80,
+    graceMs: o.graceMs,
+  });
+  return {
+    fc,
+    port,
+    changes,
+    logs,
+    done: async () => {
+      port.stop();
+      await fc.stop();
+    },
+  };
 };
 
 test("a poll reads the summary, fetches a card once per rev, and tells who changed", async () => {
@@ -24,7 +40,8 @@ test("a poll reads the summary, fetches a card once per rev, and tells who chang
   assert.match(d.cards["ag-1"], /FULL CANVAS ag-1 rev 1/);
   assert.match(d.css, /\.acv/);
   assert.deepEqual(r.changes.flat(), ["ag-1"]);
-  await r.port.poll(); await r.port.poll();
+  await r.port.poll();
+  await r.port.poll();
   assert.equal(r.fc.count("/api/fm/card/"), 1, "same rev: no new card fetch");
   assert.equal(r.fc.count("/api/fm/css"), 1);
   assert.equal(r.fc.cssTheme, "light", "the page is light: the canvas css is asked for that theme, not left to prefers-color-scheme");
@@ -39,10 +56,16 @@ test("a poll reads the summary, fetches a card once per rev, and tells who chang
 
 test("only the wanted agents are asked for, and one want() per project is unioned", async () => {
   const r = await rig();
-  r.fc.set(summary("a")); r.fc.set(summary("b")); r.fc.set(summary("c"));
-  r.port.want("p1", ["a"]); r.port.want("p2", ["b"]);
+  r.fc.set(summary("a"));
+  r.fc.set(summary("b"));
+  r.fc.set(summary("c"));
+  r.port.want("p1", ["a"]);
+  r.port.want("p2", ["b"]);
   await r.port.poll();
-  assert.ok(r.fc.hits.some((h) => h.includes("agents=a%2Cb")), r.fc.hits.join(" "));
+  assert.ok(
+    r.fc.hits.some((h) => h.includes("agents=a%2Cb")),
+    r.fc.hits.join(" "),
+  );
   assert.deepEqual(Object.keys(r.port.data().summaries).sort(), ["a", "b"]);
   r.port.want("p2", []);
   assert.deepEqual(Object.keys(r.port.data().summaries), ["a"]);
@@ -57,7 +80,8 @@ test("a transient failure keeps the last good canvases: nothing drops until the 
   r.port.stop(); // this test drives every poll itself
   r.changes.length = 0;
   r.fc.down = true;
-  await r.port.poll(); await r.port.poll();
+  await r.port.poll();
+  await r.port.poll();
   assert.equal(r.port.status, "ok", "one bad read is not an outage");
   assert.equal(r.port.data(["ag-1"]).summaries["ag-1"].rev, 1, "the last good summary is still shown");
   assert.match(r.port.data(["ag-1"]).cards["ag-1"], /rev 1/, "and the last good card");
@@ -144,16 +168,21 @@ test("it keeps polling by itself while an agent is wanted, and stops when none i
 });
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-const H1 = "a".repeat(32), H2 = "b".repeat(32), H3 = "c".repeat(32);
+const H1 = "a".repeat(32),
+  H2 = "b".repeat(32),
+  H3 = "c".repeat(32);
 
 test("a card's pictures become data: URIs: a Markdown image (no host) and an <Image> (daemon address) both survive the page and the snapshot", async () => {
   const r = await rig();
   r.fc.assets.set(H1, { mime: "image/png", bytes: PNG });
   r.fc.assets.set(H2, { mime: "image/png", bytes: PNG });
   r.fc.set(summary("ag-1"));
-  r.fc.cardHtml.set("ag-1", `<figure class="fig"><img src="/asset/${H1}" alt="md" width="1" height="1" loading="lazy"></figure>`
-    + `<figure class="fig"><img src="http://127.0.0.1:6790/asset/${H2}" alt="tag" loading="lazy"></figure>`
-    + `<figure class="fig"><img src="/asset/${H3}" alt="gone"></figure>`);
+  r.fc.cardHtml.set(
+    "ag-1",
+    `<figure class="fig"><img src="/asset/${H1}" alt="md" width="1" height="1" loading="lazy"></figure>` +
+      `<figure class="fig"><img src="http://127.0.0.1:6790/asset/${H2}" alt="tag" loading="lazy"></figure>` +
+      `<figure class="fig"><img src="/asset/${H3}" alt="gone"></figure>`,
+  );
   r.port.want("demo", ["ag-1"]);
   await r.port.poll();
   const card = r.port.data(["ag-1"]).cards["ag-1"];

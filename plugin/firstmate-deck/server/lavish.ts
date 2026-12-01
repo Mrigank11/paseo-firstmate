@@ -13,7 +13,9 @@ import { classifyPoll, decodePoll, type PollOutcome, type Prompt } from "./toon.
 function versionOf(cli: string): number[] {
   try {
     const pkg = JSON.parse(readFileSync(join(cli, "..", "..", "package.json"), "utf8"));
-    return String(pkg.version).split(".").map((n) => parseInt(n, 10) || 0);
+    return String(pkg.version)
+      .split(".")
+      .map((n) => parseInt(n, 10) || 0);
   } catch {
     return [0];
   }
@@ -28,7 +30,11 @@ const cmpVersion = (a: number[], b: number[]) => {
 export function scanNpxCache(home = homedir()): string[] {
   const base = join(home, ".npm", "_npx");
   let dirs: string[] = [];
-  try { dirs = readdirSync(base); } catch { return []; }
+  try {
+    dirs = readdirSync(base);
+  } catch {
+    return [];
+  }
   return dirs
     .map((d) => join(base, d, "node_modules", "lavish-axi", "dist", "cli.mjs"))
     .filter((p) => existsSync(p))
@@ -103,7 +109,11 @@ const defaultSleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((res) => {
     if (signal.aborted) return res();
     const t = setTimeout(done, ms);
-    function done() { clearTimeout(t); signal.removeEventListener("abort", done); res(); }
+    function done() {
+      clearTimeout(t);
+      signal.removeEventListener("abort", done);
+      res();
+    }
     signal.addEventListener("abort", done);
   });
 
@@ -120,9 +130,15 @@ export class PagePoller {
     this.ownerLabel = ownerLabel;
   }
 
-  start(): void { this.done = this.loop(); }
-  stop(): void { this.ac.abort(); }
-  get stopped(): boolean { return this.ac.signal.aborted; }
+  start(): void {
+    this.done = this.loop();
+  }
+  stop(): void {
+    this.ac.abort();
+  }
+  get stopped(): boolean {
+    return this.ac.signal.aborted;
+  }
 
   private async loop(): Promise<void> {
     const h = this.hooks;
@@ -152,7 +168,9 @@ export class PagePoller {
         // Otherwise someone else (the first mate running `lavish-axi poll` out of habit) holds it: say so.
         const own = (h.ownAlive?.() ?? false) && this.ownRetries < 10;
         if (own) this.ownRetries++;
-        log(`LISTENER_ACTIVE (holder ${outcome.holder ?? "?"}); ${own ? "our own earlier poll is still alive" : "held elsewhere"}; retry in ${own ? OWN_LISTENER_RETRY_MS : LISTENER_RETRY_MS} ms`);
+        log(
+          `LISTENER_ACTIVE (holder ${outcome.holder ?? "?"}); ${own ? "our own earlier poll is still alive" : "held elsewhere"}; retry in ${own ? OWN_LISTENER_RETRY_MS : LISTENER_RETRY_MS} ms`,
+        );
         if (!own) h.onListener?.("active-elsewhere", `held by ${outcome.holder ?? "another process"}`);
         await sleep(own ? OWN_LISTENER_RETRY_MS : LISTENER_RETRY_MS, this.ac.signal);
         continue;
@@ -189,7 +207,11 @@ export type SpawnedPoll = { child: ChildProcess; result: Promise<PollRun> };
 const spawned = new Map<ChildProcess, string>();
 /** Kill every poll process this module started (plugin cleanup). */
 export function killAllPolls(): void {
-  for (const c of spawned.keys()) { try { c.kill("SIGTERM"); } catch {} }
+  for (const c of spawned.keys()) {
+    try {
+      c.kill("SIGTERM");
+    } catch {}
+  }
   spawned.clear();
 }
 
@@ -213,7 +235,10 @@ export function hasLivePoll(page: string, except?: ChildProcess | null): boolean
  * bubble on the page. Unowned, the page shows "Working" only while picked-up comments await `lavish-axi reply`.
  */
 export function spawnPoll(bin: string, page: string, env: NodeJS.ProcessEnv, owner?: string): SpawnedPoll {
-  const child = spawn(process.execPath, ["-e", POLL_WRAPPER_SOURCE, "--", POLL_WRAPPER_MARKER, bin, "poll", page, ...(owner ? ["--owner", owner] : [])], { env, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["-e", POLL_WRAPPER_SOURCE, "--", POLL_WRAPPER_MARKER, bin, "poll", page, ...(owner ? ["--owner", owner] : [])], {
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
   child.stdin!.on("error", () => {}); // the wrapper may already be gone
   spawned.set(child, page);
   let out = "";
@@ -225,8 +250,14 @@ export function spawnPoll(bin: string, page: string, env: NodeJS.ProcessEnv, own
     if (i >= 0) settle({ code: 0, stdout: out.slice(0, i + 1) });
   });
   child.stderr!.on("data", () => {});
-  child.on("error", () => { spawned.delete(child); settle({ code: -1, stdout: out }); });
-  child.on("close", (code) => { spawned.delete(child); settle({ code, stdout: out }); });
+  child.on("error", () => {
+    spawned.delete(child);
+    settle({ code: -1, stdout: out });
+  });
+  child.on("close", (code) => {
+    spawned.delete(child);
+    settle({ code, stdout: out });
+  });
   return { child, result };
 }
 
@@ -236,22 +267,35 @@ export function spawnPoll(bin: string, page: string, env: NodeJS.ProcessEnv, own
  */
 export function killStalePoll(pidFile: string, page: string): boolean {
   let pid = NaN;
-  try { pid = parseInt(readFileSync(pidFile, "utf8").trim(), 10); } catch { return false; }
+  try {
+    pid = parseInt(readFileSync(pidFile, "utf8").trim(), 10);
+  } catch {
+    return false;
+  }
   if (!Number.isInteger(pid) || pid <= 1) return false;
   try {
     const argv = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
     const ours = argv.includes(POLL_WRAPPER_MARKER) || argv.some((a) => a.includes("lavish-axi"));
     if (ours && argv.includes("poll") && argv.includes(page)) {
       process.kill(pid, "SIGTERM");
-      try { unlinkSync(pidFile); } catch {}
+      try {
+        unlinkSync(pidFile);
+      } catch {}
       return true;
     }
   } catch {}
-  try { unlinkSync(pidFile); } catch {}
+  try {
+    unlinkSync(pidFile);
+  } catch {}
   return false;
 }
 
-export const writePid = (pidFile: string, pid: number | undefined) => { if (pid) try { writeFileSync(pidFile, String(pid)); } catch {} };
+export const writePid = (pidFile: string, pid: number | undefined) => {
+  if (pid)
+    try {
+      writeFileSync(pidFile, String(pid));
+    } catch {}
+};
 /** Remove the pid file, but only if it still names `pid` (a newer poll may have written its own). */
 export const removePid = (pidFile: string, pid?: number) => {
   try {

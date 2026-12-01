@@ -40,20 +40,15 @@ export function ProjectCard({
           <Dot color={stateColor(theme, p)} />
           <Text style={{ color: theme.colors.foreground, fontSize: 17, fontWeight: "700", flexShrink: 1 }}>{p.title}</Text>
         </View>
-        {p.pageUrl ? (
-          <Button theme={theme} label="Open page" onPress={() => openPage(p.pageUrl!, nav)} />
-        ) : (
-          <Muted theme={theme}>{cardText(p, "").link}</Muted>
-        )}
+        {p.pageUrl ? <Button theme={theme} label="Open page" onPress={() => openPage(p.pageUrl!, nav)} /> : <Muted theme={theme}>{cardText(p, "").link}</Muted>}
       </View>
-      <Muted theme={theme} size={14}>{countsLine(p)}</Muted>
+      <Muted theme={theme} size={14}>
+        {countsLine(p)}
+      </Muted>
       {p.banner ? <Text style={{ color: theme.colors.statusWarning, fontSize: 13 }}>{p.banner}</Text> : null}
       {showAsks
         ? p.needsYou.map((a) => (
-            <View
-              key={`${a.taskId}#${a.askId ?? ""}`}
-              style={{ gap: 4, paddingLeft: 12, borderLeftWidth: 3, borderLeftColor: theme.colors.accent }}
-            >
+            <View key={`${a.taskId}#${a.askId ?? ""}`} style={{ gap: 4, paddingLeft: 12, borderLeftWidth: 3, borderLeftColor: theme.colors.accent }}>
               <Text style={{ color: theme.colors.foreground, fontSize: 15, lineHeight: 21 }}>{a.text}</Text>
               <Muted theme={theme}>
                 {a.taskTitle} · {sinceText(a.since)}
