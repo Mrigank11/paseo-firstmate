@@ -17,20 +17,40 @@ export function crewStateOf(a: { status: string; archived: boolean; pendingPermi
   return { ok: true };
 }
 
-/** What the page shows on a pick's row: where it goes by default and, when the crew is there, where Shift sends it. */
-export function routeFor(kind: Kind, crew: CrewState): Route {
-  const def: Side = kind === "canvas-pick" ? "crew" : "fm";
+export type Where = "canvas-question" | "registry-ask" | "card";
+
+/**
+ * The one rule for where a click goes by default: whoever asked gets the answer (a crew's canvas question: the crew; a registry
+ * ask or a plain card comment: the first mate). Shift flips it. A crew that cannot take it means the first mate, with the reason
+ * and nothing to flip to. Pure and self-contained: its source is inlined in the page (route-switch.ts), so keep it free of imports.
+ */
+export function defaultSide(where: Where, crew: CrewState, shift?: boolean): { to: Side; alt?: Side; why?: string } {
   if (!crew.ok) return { to: "fm", why: crew.why };
-  return { to: def, alt: def === "crew" ? "fm" : "crew" };
+  const def: Side = where === "canvas-question" ? "crew" : "fm";
+  const other: Side = def === "crew" ? "fm" : "crew";
+  return shift ? { to: other, alt: def } : { to: def, alt: other };
 }
 
-/** The final say, made by the server on the click that arrived (the page's tag is only a preview). */
-export function decideRoute(i: { kind: Kind; crew: CrewState; shift?: boolean; prefix?: Side }): { to: Side; why?: string } {
+/** Which block a pick or a comment is on, from the kind and the inbox target (`t-<task>`, `t-<task>#a1`, `t-<task>#c-<id>`). */
+export function whereOf(kind: Kind, target?: string): Where {
+  if (kind === "canvas-pick") return "canvas-question";
+  if (kind === "ask-pick") return "registry-ask";
+  return /#c-/.test(target ?? "") ? "canvas-question" : /#a[1-9]/.test(target ?? "") ? "registry-ask" : "card";
+}
+
+/** What the page shows on a pick's row: where it goes by default and, when the crew is there, where Shift sends it. */
+export function routeFor(kind: Kind, crew: CrewState, target?: string): Route {
+  const r = defaultSide(whereOf(kind, target), crew);
+  return crew.ok ? { to: r.to, alt: r.alt } : { to: "fm", why: r.why };
+}
+
+/** The final say, made by the server on the click that arrived (the page's tag is only a preview). An unstamped comment goes
+ * where the pop-up would have opened: crew on a crew canvas question, first mate elsewhere. */
+export function decideRoute(i: { kind: Kind; crew: CrewState; shift?: boolean; prefix?: Side; target?: string }): { to: Side; why?: string } {
   if (i.kind === "page-comment") return { to: "fm", why: "a page comment has no crew" };
-  const r = routeFor(i.kind, i.crew);
   if (!i.crew.ok) return { to: "fm", why: i.crew.why };
-  if (i.kind === "comment") return { to: i.prefix ?? "fm" };
-  return { to: i.shift ? r.alt! : r.to };
+  if (i.kind === "comment") return { to: i.prefix ?? defaultSide(whereOf(i.kind, i.target), i.crew).to };
+  return { to: defaultSide(whereOf(i.kind, i.target), i.crew, i.shift).to };
 }
 
 /** The stamp the comment pop-up puts on a sent comment, so Lavish's chat shows the target: `→ crew:` / `→ first mate:`. */

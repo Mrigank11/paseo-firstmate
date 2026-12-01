@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { crewMessage, crewStateOf, decideRoute, fyiLines, parseRoutePrefix, routeFor } from "../server/direct.ts";
+import { crewMessage, crewStateOf, decideRoute, defaultSide, fyiLines, parseRoutePrefix, routeFor } from "../server/direct.ts";
 
 const OK = { ok: true } as const;
 const GONE = { ok: false, why: "crew gone" } as const;
@@ -84,4 +84,24 @@ test("fyiLines: one line per crew delivery, with the target and what was said", 
   assert.match(lines[1], /^- \[t-deck-x\] \(c-1\) "also cover the iPad flow"$/);
   assert.match(lines[2], /^- \[t-deck-x#c-q1\] \(c-2\) picked option "A"$/);
   assert.deepEqual(fyiLines([]), []);
+});
+
+test("defaultSide: the one rule (where x crew x Shift)", () => {
+  const T = (w: any, c: any, s?: boolean) => defaultSide(w, c, s);
+  assert.deepEqual(T("canvas-question", OK), { to: "crew", alt: "fm" });
+  assert.deepEqual(T("canvas-question", OK, true), { to: "fm", alt: "crew" });
+  assert.deepEqual(T("registry-ask", OK), { to: "fm", alt: "crew" });
+  assert.deepEqual(T("registry-ask", OK, true), { to: "crew", alt: "fm" });
+  assert.deepEqual(T("card", OK), { to: "fm", alt: "crew" });
+  assert.deepEqual(T("card", OK, true), { to: "crew", alt: "fm" });
+  // crew gone: first mate with the reason, Shift cannot flip it
+  for (const w of ["canvas-question", "registry-ask", "card"]) for (const s of [false, true]) assert.deepEqual(T(w, GONE, s), { to: "fm", why: "crew gone" });
+});
+
+test("an unstamped comment goes where the pop-up would have opened", () => {
+  assert.deepEqual(decideRoute({ kind: "comment", crew: OK, target: "t-x#c-q1" }), { to: "crew" });
+  assert.deepEqual(decideRoute({ kind: "comment", crew: OK, target: "t-x#a1" }), { to: "fm" });
+  assert.deepEqual(decideRoute({ kind: "comment", crew: OK, target: "t-x" }), { to: "fm" });
+  assert.deepEqual(decideRoute({ kind: "comment", crew: OK, target: "t-x#c-q1", prefix: "fm" }), { to: "fm" });
+  assert.deepEqual(decideRoute({ kind: "comment", crew: GONE, target: "t-x#c-q1" }), { to: "fm", why: "crew gone" });
 });

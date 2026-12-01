@@ -108,3 +108,11 @@ test("deliverCanvasPick: posts the key and the pick; a refusal throws", async ()
   await assert.rejects(deliverCanvasPick("http://x", join(dir, "relay.key"), "ag-1", "q1", "A", no), /no such ask/);
   await assert.rejects(deliverCanvasPick("http://x", join(dir, "missing.key"), "ag-1", "q1", "A", ok), /ENOENT/);
 });
+
+test("an unstamped comment on a crew canvas question goes to the crew; on an ask or the card, to the first mate", () => {
+  const { d } = rig();
+  assert.equal(planEntry(comment("hi", "t-x#c-q1"), d).route, "crew");
+  assert.equal(planEntry(comment("hi", "t-x#a1"), d).route, undefined);
+  assert.equal(planEntry(comment("hi", "t-x"), d).route, undefined);
+  assert.equal(planEntry(comment("@fm hi", "t-x#c-q1"), d).route, undefined);
+});

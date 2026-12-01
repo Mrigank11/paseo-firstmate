@@ -38,8 +38,8 @@ export function planEntry(e: InboxEntry, d: LaneDeps): InboxEntry {
   }
   const have = task ? d.crewOf(task) : undefined;
   const crew: CrewState = have ? have.state : GONE;
-  const wants = kind === "page-comment" ? { to: prefix ?? "fm" } : decideRoute({ kind, crew: { ok: true }, shift: e.shift, prefix });
-  const got = decideRoute({ kind, crew, shift: e.shift, prefix });
+  const wants = kind === "page-comment" ? { to: prefix ?? "fm" } : decideRoute({ kind, crew: { ok: true }, shift: e.shift, prefix, target: e.target });
+  const got = decideRoute({ kind, crew, shift: e.shift, prefix, target: e.target });
   const out: InboxEntry = { ...e, text };
   if (got.to === "crew") out.route = "crew";
   else if ((wants.to === "crew" || (kind === "page-comment" && prefix === "crew")) && got.why) out.routeNote = got.why;
