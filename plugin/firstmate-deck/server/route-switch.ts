@@ -6,30 +6,43 @@
 // crew cannot take a message (the card says so in data-crew / data-crew-off), and on Queue puts "→ crew:" or "→ first mate:" in
 // front of the text (replacing a typed @crew / @fm) so Lavish's chat bubble shows the target; the deck server strips it (parseRoutePrefix) and keeps the final
 // say. It relies on Lavish internals: if the pop-up is not shaped as expected it does nothing and comments work as before.
+// The default side is direct.ts's defaultSide (inlined below): on a crew's canvas question the pop-up opens on Crew, elsewhere on
+// First mate, and a Shift held on the click that opened it flips that. Shift is read once, when the pop-up is built; pressing it
+// later changes nothing.
 // Source of `fdRouteSwitch(doc)` inlined in the page script; `doc` is the page's document.
 
-export const ROUTE_JS = `function fdRouteSwitch(doc){
+import { defaultSide } from "./direct.ts";
+
+export const ROUTE_JS = `${defaultSide.toString()}
+function fdRouteSwitch(doc){
   var CSS=".fd-to{display:flex;align-items:center;gap:6px;margin:6px 0 8px;font:12px system-ui,sans-serif;color:#aeb6c6}"+
     ".fd-to button{font:600 12px system-ui,sans-serif;padding:4px 10px;border-radius:7px;border:1px solid #303745;background:#2a2f3a;color:#f7f3ea;cursor:pointer}"+
     ".fd-to button[aria-pressed=true]{background:#f4c95d;border-color:#f4c95d;color:#17130a}"+
     ".fd-to button:disabled{color:#8b93a5;cursor:not-allowed;opacity:.75}"+
     ".fd-to-note{font:11px system-ui,sans-serif;color:#aeb6c6;margin:-2px 0 6px}.fd-to-note.fd-off{color:#ff9d7a}";
   var SIDE={crew:"crew",fm:"first mate"},last=null;
-  doc.addEventListener("click",function(e){last=e.target},true);
-  function cardOf(){
+  var shiftAt=null;
+  // which click opened the pop-up, and whether Shift was down on it (read once in setup; Lavish may open on press, release or click)
+  ["mousedown","mouseup","click"].forEach(function(n){doc.addEventListener(n,function(e){
+    if(e.target&&e.target.classList&&e.target.classList.contains("lavish-annotation-root"))return;
+    last=e.target;shiftAt={s:!!e.shiftKey,t:Date.now()}},true)});
+  function elOf(){
     var el=null;try{el=doc.querySelector('[style*="--lavish-annotate-outline"]')}catch(e){}
     if(!el){try{var s=doc.getSelection&&doc.getSelection();if(s&&s.rangeCount&&!s.isCollapsed)el=s.anchorNode}catch(e){}}
     if(!el)el=last;
     if(el&&el.nodeType===3)el=el.parentElement;
-    return el&&el.closest?el.closest("article.task"):null}
+    return el&&el.closest?el:null}
+  function cardOf(el){return el?el.closest("article.task"):null}
+  function whereOf(el){var b=el&&el.closest?el.closest(".askbox"):null;return b?(b.classList.contains("raw")?"canvas-question":"registry-ask"):"card"}
   function prefix(v){var m=/^\\s*(?:(?:→|->)\\s*(crew|first mate):(?=\\s|$)|@(crew|fm)(?=[\\s,:;.-]|$)|(crew|fm):(?=\\s|$))[\\s,:;.-]*/i.exec(v);
     if(!m)return{text:v};return{to:((m[1]||m[2]||m[3]).toLowerCase()==="crew")?"crew":"fm",text:v.slice(m[0].length),stamp:/^\\s*(?:→|->)/.test(m[0])}}
   function setup(card){
     if(card.__fdTo)return;card.__fdTo=1;
     var ta=card.querySelector("textarea"),head=card.querySelector(".lavish-heading"),send=card.querySelector(".lavish-send");
     if(!ta||!head||!send||!head.parentNode)return;
-    var art=cardOf(),off=art?art.getAttribute("data-crew-off"):null,here=!!art;
-    var mode="fm",seen=null,orig=ta.placeholder,sendWas=send.textContent,hint=card.querySelector(".lavish-hint");
+    var el=elOf(),art=cardOf(el),off=art?art.getAttribute("data-crew-off"):null,here=!!art;
+    var shift=!!(shiftAt&&shiftAt.s&&Date.now()-shiftAt.t<2000);shiftAt=null;
+    var mode=here?defaultSide(whereOf(el),off?{ok:false,why:off}:{ok:true},shift).to:"fm",seen=null,orig=ta.placeholder,sendWas=send.textContent,hint=card.querySelector(".lavish-hint");
     var row=doc.createElement("div"),note=doc.createElement("div"),st=doc.createElement("style");
     st.textContent=CSS;card.appendChild(st);
     row.className="fd-to";note.className="fd-to-note";
