@@ -15,7 +15,8 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test test/*.test.ts",
+    "e2e": "node e2e/run.mjs"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.17.4",
