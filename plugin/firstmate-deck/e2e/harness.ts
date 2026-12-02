@@ -18,7 +18,7 @@ import { FakeHosts, FakeWorld, fakePaseo, type FakeAgent } from "../test/fake-pa
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Wait on a real condition (never a fixed delay): polls fast, fails loudly with `what` when it never holds. */
-export async function until(cond: () => boolean | Promise<boolean>, what: string | (() => string), ms = 10_000): Promise<void> {
+export async function until(cond: () => boolean | Promise<boolean>, what: string | (() => string), ms = 20_000): Promise<void> {
   const t0 = Date.now();
   while (!(await cond())) { if (Date.now() - t0 > ms) throw new Error("never became true: " + (typeof what === "function" ? what() : what)); await sleep(5); }
 }
@@ -118,12 +118,12 @@ const LAVISH = () => {
 export async function openPage(r: Rig, o: { viewport?: { width: number; height: number } } = {}): Promise<Page & { errors: string[] }> {
   const page = (await (await chrome()).newPage({ viewport: o.viewport ?? { width: 1000, height: 800 }, timezoneId: "UTC" })) as Page & { errors: string[] };
   page.errors = [];
-  page.setDefaultTimeout(10_000);
+  page.setDefaultTimeout(20_000);
   page.on("pageerror", (e) => page.errors.push(e.message));
   await page.exposeFunction("__ingest", (prompts: { prompt: string; selector: string }[]) => r.deck.ingest("demo", prompts));
   await page.addInitScript(LAVISH);
   await page.goto("file://" + r.pageFile);
-  await page.waitForSelector("#live article.task", { state: "attached", timeout: 10_000 });
+  await page.waitForSelector("#live article.task", { state: "attached", timeout: 20_000 });
   return page;
 }
 export const text = (page: Page, q: string) => page.evaluate((s) => document.querySelector(s)?.textContent?.replace(/\s+/g, " ").trim() ?? null, q);

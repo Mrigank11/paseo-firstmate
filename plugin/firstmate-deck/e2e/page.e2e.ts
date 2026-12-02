@@ -3,14 +3,15 @@
 // The captain's page in real Chrome, fed by the real deck over its real websocket. Flows: what the page draws, how it stays
 // live, and what a click or comment does all the way to the first mate and the crew. One Chrome for the file.
 process.env.TZ = "UTC";
-import { after, describe, it as test } from "node:test";
+import { after, before, describe, it as test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { closeChrome, openPage, rig, text, until, type Task } from "./harness.ts";
+import { chrome, closeChrome, openPage, rig, text, until, type Task } from "./harness.ts";
 import { FakeCanvas, summary } from "../test/fake-canvas.ts";
 
+before(async () => { await chrome(); }); // the browser starts before the first test is timed
 after(closeChrome);
 void chromium;
 
